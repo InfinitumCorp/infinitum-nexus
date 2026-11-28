@@ -15,18 +15,21 @@ import { SpectreError, type SpectreCRM } from "./crm.ts";
 import { STAGES, OPEN_STAGES, type Stage } from "./model.ts";
 import { normalizeTag } from "./contacts-plus.ts";
 import { personalize, sendMessage, type Providers } from "./messaging.ts";
+import { requestReviews } from "./reputation.ts";
 import type { GrowthEvent, Trigger, TriggerType, Workflow, WorkflowJob, WorkflowStep } from "./growth-model.ts";
 
 export const MAX_DEPTH = 3;
 const MAX_STEPS = 25;
 const MAX_WAIT_MIN = 90 * 24 * 60;
-const TRIGGERS: TriggerType[] = ["contact.created", "tag.added", "form.submitted", "appointment.booked", "deal.stage_changed"];
+const TRIGGERS: TriggerType[] = ["contact.created", "tag.added", "form.submitted", "appointment.booked", "deal.stage_changed", "invoice.paid", "review.rated", "link.clicked"];
 
 export interface AutomationEngine {
   crm: SpectreCRM;
   providers: Providers;
   /** Raise an event caused by a step (re-enters `dispatch` and any outside listener). */
   raise: (ws: string, event: GrowthEvent) => Promise<void>;
+  /** Public origin for links that steps send (review requests). */
+  origin?: string;
 }
 
 /* ---------------- Builder validation ---------------- */
@@ -67,6 +70,8 @@ function cleanStep(crm: SpectreCRM, raw: any, i: number): WorkflowStep {
       if (!(minutes >= 1 && minutes <= MAX_WAIT_MIN)) throw new SpectreError("invalid", `${n}: wait between 1 minute and 90 days`);
       return { type: "wait", minutes };
     }
+    case "request_review":
+      return { type: "request_review", channel: raw.channel === "sms" ? "sms" : "email" };
     case "note": {
       const t = text(raw.text, 2000);
       if (!t) throw new SpectreError("invalid", `${n}: write the note`);
@@ -94,6 +99,19 @@ function cleanTrigger(crm: SpectreCRM, ws: string, raw: any): Trigger {
     const c = crm.store.calendars.get(String(raw.calendarId));
     if (!c || c.workspace !== ws) throw new SpectreError("invalid", "That calendar doesn't exist");
     t.calendarId = c.id;
+  }
+  if (raw.type === "link.clicked" && raw.linkId) {
+    const l = crm.store.triggerLinks.get(String(raw.linkId));
+    if (!l || l.workspace !== ws) throw new SpectreError("invalid", "That link doesn't exist");
+    t.linkId = l.id;
+  }
+  if (raw.type === "review.rated") {
+    const r = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : Number(v));
+    const min = r(raw.minRating), max = r(raw.maxRating);
+    for (const v of [min, max]) if (v !== undefined && (!Number.isInteger(v) || v < 1 || v > 5)) throw new SpectreError("invalid", "Ratings are 1 to 5 stars");
+    if (min !== undefined && max !== undefined && min > max) throw new SpectreError("invalid", "The lowest rating is above the highest");
+    if (min !== undefined && min > 1) t.minRating = min;
+    if (max !== undefined && max < 5) t.maxRating = max;
   }
   if (raw.type === "deal.stage_changed" && raw.toStage) {
     if (!STAGES.includes(raw.toStage)) throw new SpectreError("invalid", "Unknown stage");
@@ -163,6 +181,8 @@ export function matches(trigger: Trigger, e: GrowthEvent) {
   if (e.type === "form.submitted") return !trigger.formId || trigger.formId === e.formId;
   if (e.type === "appointment.booked") return !trigger.calendarId || trigger.calendarId === e.calendarId;
   if (e.type === "deal.stage_changed") return !trigger.toStage || trigger.toStage === e.toStage;
+  if (e.type === "link.clicked") return !trigger.linkId || trigger.linkId === e.linkId;
+  if (e.type === "review.rated") return e.rating >= (trigger.minRating ?? 1) && e.rating <= (trigger.maxRating ?? 5);
   return true;
 }
 
@@ -297,6 +317,14 @@ async function runStep(engine: AutomationEngine, wf: Workflow, job: WorkflowJob,
       const m = await sendMessage(crm, engine.providers, ws, actor, { contactId: c.id, channel, subject: step.type === "send_email" ? step.subject : undefined, body: step.body });
       if (m.status === "failed") throw new Error(m.error ?? "provider refused the message");
       return m.status === "sent" ? `${channel === "email" ? "Email" : "SMS"} sent` : `Saved as a draft (no ${channel === "email" ? "email" : "SMS"} provider connected)`;
+    }
+    case "request_review": {
+      const c = needContact();
+      if (!engine.origin) throw new Error("Review links need the app's public address");
+      const r = await requestReviews(crm, engine.providers, ws, actor, { contactIds: [c.id], channel: step.channel, origin: engine.origin });
+      if (r.skipped.length) return `Skipped: ${r.skipped[0]!.reason}`;
+      if (r.failed) throw new Error("provider refused the review request");
+      return r.sent ? `Review request sent by ${step.channel === "sms" ? "SMS" : "email"}` : "Review request saved as a draft (no provider connected)";
     }
     case "wait":
       return "";

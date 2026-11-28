@@ -111,7 +111,7 @@ export interface Appointment {
 
 /* ---------------- Automations ---------------- */
 
-export type TriggerType = "contact.created" | "tag.added" | "form.submitted" | "appointment.booked" | "deal.stage_changed";
+export type TriggerType = "contact.created" | "tag.added" | "form.submitted" | "appointment.booked" | "deal.stage_changed" | "invoice.paid" | "review.rated" | "link.clicked";
 
 /** Events that start automations. `depth` counts how many automations led to it (loop guard). */
 export type GrowthEvent = (
@@ -120,6 +120,9 @@ export type GrowthEvent = (
   | { type: "form.submitted"; contactId: string; formId: string }
   | { type: "appointment.booked"; contactId: string; calendarId: string; appointmentId: string }
   | { type: "deal.stage_changed"; dealId: string; toStage: string }
+  | { type: "invoice.paid"; contactId: string; invoiceId: string }
+  | { type: "review.rated"; contactId: string; rating: number }
+  | { type: "link.clicked"; contactId: string; linkId: string }
 ) & { depth?: number };
 
 export interface Trigger {
@@ -129,6 +132,11 @@ export interface Trigger {
   formId?: string;
   calendarId?: string;
   toStage?: string;
+  /** review.rated: only ratings in this range (1–5). */
+  /** link.clicked: only this trigger link. */
+  linkId?: string;
+  minRating?: number;
+  maxRating?: number;
 }
 
 export type WorkflowStep =
@@ -139,7 +147,9 @@ export type WorkflowStep =
   | { type: "send_email"; subject: string; body: string }
   | { type: "send_sms"; body: string }
   | { type: "wait"; minutes: number }
-  | { type: "note"; text: string };
+  | { type: "note"; text: string }
+  /** Ask for a review (Reputation): uses the workspace review link and skips anyone asked in the last 30 days. */
+  | { type: "request_review"; channel: "email" | "sms" };
 
 export interface Workflow {
   id: string;

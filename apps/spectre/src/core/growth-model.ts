@@ -111,7 +111,7 @@ export interface Appointment {
 
 /* ---------------- Automations ---------------- */
 
-export type TriggerType = "contact.created" | "tag.added" | "form.submitted" | "appointment.booked" | "deal.stage_changed" | "invoice.paid" | "review.rated";
+export type TriggerType = "contact.created" | "tag.added" | "form.submitted" | "appointment.booked" | "deal.stage_changed" | "invoice.paid" | "review.rated" | "link.clicked";
 
 /** Events that start automations. `depth` counts how many automations led to it (loop guard). */
 export type GrowthEvent = (
@@ -122,6 +122,7 @@ export type GrowthEvent = (
   | { type: "deal.stage_changed"; dealId: string; toStage: string }
   | { type: "invoice.paid"; contactId: string; invoiceId: string }
   | { type: "review.rated"; contactId: string; rating: number }
+  | { type: "link.clicked"; contactId: string; linkId: string }
 ) & { depth?: number };
 
 export interface Trigger {
@@ -132,6 +133,8 @@ export interface Trigger {
   calendarId?: string;
   toStage?: string;
   /** review.rated: only ratings in this range (1–5). */
+  /** link.clicked: only this trigger link. */
+  linkId?: string;
   minRating?: number;
   maxRating?: number;
 }

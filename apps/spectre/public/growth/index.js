@@ -313,7 +313,9 @@ const TRIGGERS = [
   ["contact.created", "A person is added"], ["tag.added", "A tag is added"], ["form.submitted", "A form is submitted"],
   ["appointment.booked", "An appointment is booked"], ["deal.stage_changed", "A deal changes stage"],
   ["invoice.paid", "An invoice is paid"], ["review.rated", "A customer leaves a rating"],
+  ["link.clicked", "A trigger link is clicked"],
 ];
+let LINKS = [];
 const RATING_RANGES = [["", "Any rating"], ["5-5", "5 stars"], ["4-5", "4 or 5 stars"], ["1-3", "3 stars or fewer"], ["1-2", "1 or 2 stars"]];
 const ratingLabel = (t) => { const k = `${t.minRating ?? 1}-${t.maxRating ?? 5}`; return k === "1-5" ? "" : `: ${RATING_RANGES.find(([v]) => v === k)?.[1] ?? `${t.minRating ?? 1}–${t.maxRating ?? 5} stars`}`; };
 const STEPS = {
@@ -330,7 +332,7 @@ const STEPS = {
 const STAGES = ["lead", "qualified", "discovery", "proposal", "negotiation", "won", "lost"];
 const describeTrigger = (t, forms, cals) => {
   const base = TRIGGERS.find(([v]) => v === t.type)?.[1] ?? t.type;
-  const narrow = t.type === "review.rated" ? ratingLabel(t) : t.tag ? `: ${t.tag}` : t.formId ? `: ${forms.get(t.formId) ?? "a form"}` : t.calendarId ? `: ${cals.get(t.calendarId) ?? "a calendar"}` : t.toStage ? ` to ${t.toStage}` : "";
+  const narrow = t.type === "review.rated" ? ratingLabel(t) : t.linkId ? `: ${LINKS.find((l) => l.id === t.linkId)?.name ?? "a deleted link"}` : t.tag ? `: ${t.tag}` : t.formId ? `: ${forms.get(t.formId) ?? "a form"}` : t.calendarId ? `: ${cals.get(t.calendarId) ?? "a calendar"}` : t.toStage ? ` to ${t.toStage}` : "";
   return base + narrow;
 };
 const describeStep = (s) => {
@@ -350,7 +352,8 @@ const describeStep = (s) => {
 
 async function renderAutomations() {
   const id = S.route().id;
-  const [flows, forms, cals] = await Promise.all([api("GET", "/api/crm/workflows"), api("GET", "/api/crm/forms"), api("GET", "/api/crm/calendars")]);
+  const [flows, forms, cals, links] = await Promise.all([api("GET", "/api/crm/workflows"), api("GET", "/api/crm/forms"), api("GET", "/api/crm/calendars"), api("GET", "/api/crm/links").catch(() => [])]);
+  LINKS = links;
   const fm = new Map(forms.map((f) => [f.id, f.name]));
   const cm = new Map(cals.map((c) => [c.id, c.name]));
   if (id) return renderWorkflow(id, fm, cm, forms, cals);
@@ -431,7 +434,8 @@ function workflowEditor(existing, forms, cals) {
     const type = f.get("trigger");
     const trigger = { type };
     const n = f.get("narrow");
-    if (n && type === "review.rated") { const [lo, hi] = n.split("-").map(Number); trigger.minRating = lo; trigger.maxRating = hi; }
+    if (n && type === "link.clicked") trigger.linkId = n;
+    else if (n && type === "review.rated") { const [lo, hi] = n.split("-").map(Number); trigger.minRating = lo; trigger.maxRating = hi; }
     else if (n) trigger[{ "tag.added": "tag", "form.submitted": "formId", "appointment.booked": "calendarId", "deal.stage_changed": "toStage" }[type]] = n;
     const out = [...document.querySelectorAll("#step-rows .step-row")].map((r) => {
       const s = { type: r.querySelector("[name=type]").value };
@@ -455,6 +459,7 @@ function workflowEditor(existing, forms, cals) {
       : v === "form.submitted" ? `Which form<select class="input" name="narrow"><option value="">Any form</option>${forms.map((f) => `<option value="${esc(f.id)}" ${f.id === t.formId ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select>`
       : v === "appointment.booked" ? `Which calendar<select class="input" name="narrow"><option value="">Any calendar</option>${cals.map((c) => `<option value="${esc(c.id)}" ${c.id === t.calendarId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`
       : v === "deal.stage_changed" ? `To stage<select class="input" name="narrow"><option value="">Any stage</option>${STAGES.map((s) => `<option ${s === t.toStage ? "selected" : ""}>${s}</option>`).join("")}</select>`
+      : v === "link.clicked" ? `Which link<select class="input" name="narrow"><option value="">Any link</option>${LINKS.map((l) => `<option value="${esc(l.id)}" ${l.id === t.linkId ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
       : v === "review.rated" ? `Which ratings<select class="input" name="narrow">${RATING_RANGES.map(([k, l]) => `<option value="${k}" ${k && k === `${t.minRating ?? 1}-${t.maxRating ?? 5}` ? "selected" : ""}>${l}</option>`).join("")}</select>`
       : "";
   };
@@ -947,6 +952,56 @@ async function renderTemplates() {
 }
 
 S.view("templates", renderTemplates);
+/* ---------------- Trigger links ---------------- */
+
+async function renderLinks() {
+  const id = S.route().id;
+  const links = await api("GET", "/api/crm/links");
+  if (id) {
+    const l = links.find((x) => x.id === id);
+    if (!l) { main().innerHTML = `<div class="page"><div class="empty">Link not found. <a href="#/links">All links</a></div></div>`; return; }
+    const clicks = await api("GET", `/api/crm/links/${encodeURIComponent(id)}/clicks`);
+    main().innerHTML = `
+      <div class="page">
+        <div class="page-head"><h1>${esc(l.name)}</h1><div class="row"><button class="btn" id="edit-link">Edit</button><button class="btn" id="del-link">Delete</button></div></div>
+        <a class="faint small" href="#/links">‹ All trigger links</a>
+        <p class="muted">Goes to ${esc(l.url)}${l.tag ? ` · tags people <span class="pill">#${esc(l.tag)}</span>` : ""}</p>
+        <div class="stats"><div class="stat"><div class="num">${l.clicks}</div><div class="faint small">Clicks</div></div><div class="stat"><div class="num">${l.people}</div><div class="faint small">People who clicked</div></div></div>
+        ${copyable("Put this in an email, text, campaign or template", `{{link.${l.slug}}}`)}
+        ${copyable("Or share this address (clicks are counted but not tied to a person)", l.address)}
+        <div class="section"><h2>Who clicked</h2>${clicks.length ? `<div class="list">${clicks.map((c) => `
+          <a class="item" href="#/inbox/${esc(c.contactId)}"><div class="main"><div class="title">${esc(c.name)}</div><div class="sub">first ${ago(c.firstClickAt)} · last ${ago(c.lastClickAt)}</div></div><span class="pill">${c.clicks}×</span></a>`).join("")}</div>` : `<div class="empty">No one has clicked yet.</div>`}</div>
+      </div>`;
+    wireCopy(main());
+    S.$("#edit-link").onclick = () => linkEditor(l);
+    S.$("#del-link").onclick = () => { if (confirm(`Delete “${l.name}”? Links already sent will stop working.`)) act(async () => { await api("DELETE", `/api/crm/links/${l.id}`); location.hash = "#/links"; }, "Link deleted"); };
+    return;
+  }
+  main().innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Trigger links</h1><button class="btn primary" id="new-link">New trigger link</button></div>
+      <p class="muted">Put a trigger link in a message as {{link.…}}. Each person gets their own address, so when they click, +SPCTR™ knows who it was: it can tag them and start an automation, then opens the page.</p>
+      ${links.length ? `<div class="list">${links.map((l) => `
+        <a class="item" href="#/links/${esc(l.id)}"><div class="main"><div class="title">${esc(l.name)}${l.tag ? ` <span class="pill">#${esc(l.tag)}</span>` : ""}</div>
+          <div class="sub">{{link.${esc(l.slug)}}} → ${esc(l.url)}</div></div>
+          <div class="nowrap small">${l.clicks} clicks · ${l.people} people</div></a>`).join("")}</div>` : `<div class="empty">No trigger links yet.</div>`}
+    </div>`;
+  S.$("#new-link").onclick = () => linkEditor();
+}
+
+function linkEditor(l) {
+  S.modal(`<h2>${l ? "Edit trigger link" : "New trigger link"}</h2>
+    <label class="field">Name<input class="input" name="name" required maxlength="80" value="${esc(l?.name ?? "")}" placeholder="Spring offer"></label>
+    <label class="field">Goes to<input class="input" name="url" required value="${esc(l?.url ?? "")}" placeholder="https://"></label>
+    <label class="field">Tag people who click (optional)<input class="input" name="tag" value="${esc(l?.tag ?? "")}" placeholder="clicked-spring"></label>`, async (f) => {
+    const body = { name: f.get("name"), url: f.get("url"), tag: f.get("tag") };
+    const saved = l ? await api("PATCH", `/api/crm/links/${l.id}`, body) : await api("POST", "/api/crm/links", body);
+    toast(l ? "Link saved" : "Link created");
+    if (location.hash === `#/links/${saved.id}`) renderLinks(); else location.hash = `#/links/${saved.id}`;
+  });
+}
+
+S.view("links", renderLinks);
 S.view("contacts", renderContacts);
 S.view("inbox", renderInbox);
 S.view("forms", renderForms);

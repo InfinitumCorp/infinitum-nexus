@@ -21,7 +21,7 @@ import type { GrowthEvent, Trigger, TriggerType, Workflow, WorkflowJob, Workflow
 export const MAX_DEPTH = 3;
 const MAX_STEPS = 25;
 const MAX_WAIT_MIN = 90 * 24 * 60;
-const TRIGGERS: TriggerType[] = ["contact.created", "tag.added", "form.submitted", "appointment.booked", "deal.stage_changed", "invoice.paid", "review.rated"];
+const TRIGGERS: TriggerType[] = ["contact.created", "tag.added", "form.submitted", "appointment.booked", "deal.stage_changed", "invoice.paid", "review.rated", "link.clicked"];
 
 export interface AutomationEngine {
   crm: SpectreCRM;
@@ -100,6 +100,11 @@ function cleanTrigger(crm: SpectreCRM, ws: string, raw: any): Trigger {
     if (!c || c.workspace !== ws) throw new SpectreError("invalid", "That calendar doesn't exist");
     t.calendarId = c.id;
   }
+  if (raw.type === "link.clicked" && raw.linkId) {
+    const l = crm.store.triggerLinks.get(String(raw.linkId));
+    if (!l || l.workspace !== ws) throw new SpectreError("invalid", "That link doesn't exist");
+    t.linkId = l.id;
+  }
   if (raw.type === "review.rated") {
     const r = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : Number(v));
     const min = r(raw.minRating), max = r(raw.maxRating);
@@ -176,6 +181,7 @@ export function matches(trigger: Trigger, e: GrowthEvent) {
   if (e.type === "form.submitted") return !trigger.formId || trigger.formId === e.formId;
   if (e.type === "appointment.booked") return !trigger.calendarId || trigger.calendarId === e.calendarId;
   if (e.type === "deal.stage_changed") return !trigger.toStage || trigger.toStage === e.toStage;
+  if (e.type === "link.clicked") return !trigger.linkId || trigger.linkId === e.linkId;
   if (e.type === "review.rated") return e.rating >= (trigger.minRating ?? 1) && e.rating <= (trigger.maxRating ?? 5);
   return true;
 }

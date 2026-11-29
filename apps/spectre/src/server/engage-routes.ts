@@ -9,6 +9,7 @@ import { limiter, type GrowthApi } from "./growth-routes.ts";
 import { createInvoice, getInvoice, invoiceDashboard, invoiceLink, publicInvoice, saveInvoiceSettings, sendInvoice, setInvoiceStatus, updateInvoice } from "../core/invoices.ts";
 import { openReview, requestReviews, respondToReview, reviewDashboard, saveReviewSettings } from "../core/reputation.ts";
 import { createTemplate, deleteTemplate, getTemplate, listTemplates, updateTemplate } from "../core/templates.ts";
+import { clickLink, createLink, deleteLink, getLink, linkAddress, listLinks, updateLink } from "../core/trigger-links.ts";
 import { growthReport } from "../core/reporting.ts";
 import { audienceOf, createCampaign, deleteCampaign, getCampaign, runDueCampaigns, sendCampaign, updateCampaign } from "../core/campaigns.ts";
 
@@ -34,6 +35,8 @@ export interface EngageApi extends Pick<GrowthApi, "route" | "httpError"> {
   twilioAuthToken?: string;
   /** Public origin, used to rebuild the webhook URL Twilio signed. */
   origin: string;
+  /** A handler result that sends the browser to another address. */
+  redirect: (url: string) => unknown;
 }
 
 const sameSecret = (a: string, b: string) => {
@@ -122,6 +125,36 @@ export function registerEngageRoutes(api: EngageApi) {
   route("GET", "/api/crm/templates/:id", (ctx) => getTemplate(crm, ws(ctx), ctx.params.id));
   route("PATCH", "/api/crm/templates/:id", (ctx) => updateTemplate(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body));
   route("DELETE", "/api/crm/templates/:id", async (ctx) => { await deleteTemplate(crm, ws(ctx), me(ctx), ctx.params.id); return { ok: true }; });
+  /* ---------------- Trigger links ---------------- */
+
+  const goLimit = limiter(120, 60_000);
+  route("GET", "/api/crm/links", (ctx) => listLinks(crm, ws(ctx)));
+  route("POST", "/api/crm/links", async (ctx) => { const l = await createLink(crm, ws(ctx), me(ctx), ctx.body, api.origin); return { ...l, address: linkAddress(l) }; });
+  route("PATCH", "/api/crm/links/:id", (ctx) => updateLink(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body));
+  route("DELETE", "/api/crm/links/:id", async (ctx) => { await deleteLink(crm, ws(ctx), me(ctx), ctx.params.id); return { ok: true }; });
+  route("GET", "/api/crm/links/:id/clicks", (ctx) => {
+    const l = getLink(crm, ws(ctx), ctx.params.id);
+    const names = new Map(crm.list("contacts", ws(ctx)).map((c) => [c.id, c.name]));
+    return crm.list("linkVisits", ws(ctx)).filter((v) => v.linkId === l.id && v.clicks > 0)
+      .sort((a, b) => (b.lastClickAt ?? "").localeCompare(a.lastClickAt ?? ""))
+      .map((v) => ({ contactId: v.contactId, name: names.get(v.contactId) ?? "Removed", clicks: v.clicks, firstClickAt: v.firstClickAt, lastClickAt: v.lastClickAt }));
+  });
+  /** Public: the tracked address in messages. Counts the click, tags the person, starts automations, then redirects. */
+  route("GET", "/api/public/go/:slug", async (ctx) => {
+    if (!goLimit(ctx.req, "go")) throw httpError(429, "Too many requests. Please try again in a minute.");
+    const r = await clickLink(crm, ctx.params.slug, ctx.query.get("c"));
+    if (r.contact) {
+      const c = r.contact;
+      if (r.link.tag && !c.tags?.includes(r.link.tag)) {
+        await crm.updateContact(c.workspace, `link:${r.link.id}`, c.id, { tags: [...(c.tags ?? []), r.link.tag].sort() });
+        await engine.raise(c.workspace, { type: "tag.added", contactId: c.id, tag: r.link.tag });
+      }
+      // Automations start on a person's first click, so reopening the email doesn't repeat them.
+      if (r.first) await engine.raise(c.workspace, { type: "link.clicked", contactId: c.id, linkId: r.link.id });
+    }
+    return api.redirect(r.url);
+  }, false);
+
   route("GET", "/api/crm/reports/growth", (ctx) => growthReport(crm, ws(ctx), Number(ctx.query.get("days") ?? 30)));
   route("GET", "/api/crm/invoices", (ctx) => invoiceDashboard(crm, ws(ctx)));
   route("PUT", "/api/crm/invoices/settings", (ctx) => saveInvoiceSettings(crm, ws(ctx), me(ctx), ctx.body));

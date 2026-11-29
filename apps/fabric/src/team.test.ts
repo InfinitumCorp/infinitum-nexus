@@ -1121,3 +1121,33 @@ test("following threads: automatic, explicit follow and unfollow, and who is tol
     t.close();
   }
 });
+
+test("profile pronouns and time zone: set, cleared, validated, and the schedule's zone as a fallback", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const bobSees = () => t.team.people(t.bob, ws.id).find((p) => p.username === "alice")!;
+    assert.equal(bobSees().pronouns, null);
+    assert.equal(bobSees().timeZone, null);
+
+    const me = t.team.updateProfile(t.alice, ws.id, { pronouns: "  she/her ", timeZone: "Europe/Moscow" });
+    assert.equal(me.pronouns, "she/her");
+    assert.equal(me.timeZone, "Europe/Moscow");
+    assert.equal(bobSees().pronouns, "she/her");
+    assert.ok(t.events.some((e) => e.subs.includes(t.bob.sub) && e.event.type === "members"));
+
+    assert.throws(() => t.team.updateProfile(t.alice, ws.id, { timeZone: "Mars/Olympus" }), status(400));
+    assert.throws(() => t.team.updateProfile(t.alice, ws.id, { pronouns: "x".repeat(31) }), status(400));
+    assert.equal(bobSees().timeZone, "Europe/Moscow");
+
+    // Clearing the profile zone falls back to the zone in the notification schedule.
+    t.team.setNotifySchedule(t.alice, ws.id, { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00", timeZone: "Asia/Tokyo" });
+    assert.equal(bobSees().timeZone, "Europe/Moscow");
+    t.team.updateProfile(t.alice, ws.id, { timeZone: "", pronouns: null });
+    assert.equal(bobSees().timeZone, "Asia/Tokyo");
+    assert.equal(bobSees().pronouns, null);
+  } finally {
+    t.close();
+  }
+});

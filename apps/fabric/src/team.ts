@@ -99,6 +99,9 @@ export interface PersonView {
   name: string | null;
   displayName: string;
   title: string | null;
+  pronouns: string | null;
+  /** The person's time zone (from their profile, else their notification schedule), for showing their local time. */
+  timeZone: string | null;
   role: Role;
   statusEmoji: string | null;
   statusText: string | null;
@@ -347,8 +350,10 @@ export class TeamService {
       .sort((a, b) => Number(a.deactivated) - Number(b.deactivated) || a.displayName.localeCompare(b.displayName));
   }
 
-  updateProfile(me: FabricIdentity, workspaceId: string, input: { displayName?: unknown; title?: unknown }): PersonView {
+  updateProfile(me: FabricIdentity, workspaceId: string, input: { displayName?: unknown; title?: unknown; pronouns?: unknown; timeZone?: unknown }): PersonView {
     this.member(me, workspaceId);
+    if (input.pronouns !== undefined) this.store.run("UPDATE team_members SET pronouns = ? WHERE workspace_id = ? AND sub = ?", optional(input.pronouns, "pronouns", 30), workspaceId, me.sub);
+    if (input.timeZone !== undefined) this.store.run("UPDATE team_members SET time_zone = ? WHERE workspace_id = ? AND sub = ?", validZone(input.timeZone), workspaceId, me.sub);
     if (input.displayName !== undefined) this.store.run("UPDATE team_members SET display_name = ? WHERE workspace_id = ? AND sub = ?", optional(input.displayName, "display name", 80), workspaceId, me.sub);
     if (input.title !== undefined) this.store.run("UPDATE team_members SET title = ? WHERE workspace_id = ? AND sub = ?", optional(input.title, "title", 100), workspaceId, me.sub);
     this.publish(this.workspaceSubs(workspaceId), { type: "members", workspaceId, sub: me.sub });
@@ -2483,7 +2488,7 @@ export class TeamService {
     if (m) return this.personFromMember(m);
     const user = this.users.findUserBySub(sub);
     return {
-      sub, username: user?.username ?? "unknown", name: user?.name ?? null, displayName: user?.name || user?.username || "unknown", title: null, role: "guest",
+      sub, username: user?.username ?? "unknown", name: user?.name ?? null, displayName: user?.name || user?.username || "unknown", title: null, pronouns: null, timeZone: null, role: "guest",
       statusEmoji: null, statusText: null, statusUntil: null, presence: "away", dnd: false, dndUntil: null, quietHours: false, deactivated: true,
     };
   }
@@ -2503,6 +2508,8 @@ export class TeamService {
       name: user?.name ?? null,
       displayName: m.displayName || user?.name || user?.username || "unknown",
       title: m.title,
+      pronouns: m.pronouns ?? null,
+      timeZone: m.timeZone || parseSchedule(m.notifySchedule)?.timeZone || null,
       role: m.role,
       statusEmoji: statusLive ? m.statusEmoji : null,
       statusText: statusLive ? m.statusText : null,
@@ -2690,6 +2697,18 @@ export interface ChannelInsights {
   topPeople: { person: PersonView; messages: number }[];
 }
 /** Days are 0 (Sunday) to 6; `from` and `to` are minutes after local midnight, `from` before `to`. */
+/** A profile time zone: an IANA name such as Europe/Moscow, or empty / null to clear it. */
+function validZone(input: unknown): string | null {
+  if (input === null || input === "") return null;
+  if (typeof input !== "string" || input.length > 64) throw fail(400, "timeZone must be a time zone like Europe/Moscow");
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: input });
+  } catch {
+    throw fail(400, "timeZone must be a time zone like Europe/Moscow");
+  }
+  return input;
+}
+
 export interface NotifySchedule { days: number[]; from: number; to: number; timeZone: string }
 
 function validSchedule(input: unknown): NotifySchedule {

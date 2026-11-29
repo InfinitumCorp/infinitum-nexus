@@ -2,20 +2,20 @@
  * Emit JavaScript for the SCALVS runtime.
  * Source imports end in .ts so Node can run them directly. The emitted files
  * use .js specifiers, which Node loads from dist/.
+ *
+ * Types are removed with Node's built-in stripTypeScriptTypes, the same
+ * type stripping that `node --experimental-strip-types` applies when the
+ * sources run directly. TypeScript 7 is a native compiler and no longer ships
+ * the JavaScript API (transpileModule) this script used before; `tsc` still
+ * typechecks the sources.
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { dirname, join, relative } from "node:path";
-import * as ts from "typescript";
 
 const packageRoot = join(import.meta.dirname, "..");
 const srcDir = join(packageRoot, "src");
 const outDir = join(packageRoot, "dist");
-
-const options: ts.CompilerOptions = {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  verbatimModuleSyntax: true,
-};
 
 function sourceFiles(dir: string): string[] {
   const found: string[] = [];
@@ -37,20 +37,15 @@ let count = 0;
 
 for (const file of sourceFiles(srcDir)) {
   const source = readFileSync(file, "utf8");
-  const result = ts.transpileModule(source, { compilerOptions: options, fileName: file, reportDiagnostics: true });
-  const errors = (result.diagnostics ?? []).filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
-  if (errors.length > 0) {
+  let stripped: string;
+  try {
+    stripped = stripTypeScriptTypes(source, { mode: "strip" });
+  } catch (error) {
     failed = true;
-    for (const diagnostic of errors) {
-      const where = diagnostic.file && diagnostic.start !== undefined
-        ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start)
-        : undefined;
-      const line = where ? `:${where.line + 1}` : "";
-      console.error(`${file}${line}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`);
-    }
+    console.error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
     continue;
   }
-  const js = rewriteSpecifiers(result.outputText);
+  const js = rewriteSpecifiers(stripped);
   if (/(?:from\s+|import\s*\(\s*)["']\.{1,2}\/[^"']+\.ts["']/.test(js)) {
     failed = true;
     console.error(`${file}: a relative import still ends in .ts`);

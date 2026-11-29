@@ -913,6 +913,20 @@ export class TeamService {
     return { message: this.view(me, result.row), notInChannel: result.notInChannel, channelId: channel.id };
   }
 
+  /**
+   * Jump to a date: the first message in the channel at or after `at`. With none that late, the latest message
+   * before it, so a jump past the end lands on the newest. Null for an empty channel.
+   */
+  messageAt(me: FabricIdentity, channelId: string, at: unknown): { messageId: string | null; exact: boolean } {
+    this.readable(me, channelId);
+    const time = isoOf(at, "at");
+    const visible = "channel_id = ? AND (parent_id IS NULL OR also_in_channel = 1) AND (deleted_at IS NULL OR reply_count > 0)";
+    const next = this.store.one<{ id: string }>(`SELECT id FROM team_messages WHERE ${visible} AND created_at >= ? ORDER BY created_at ASC LIMIT 1`, channelId, time);
+    if (next) return { messageId: next.id, exact: true };
+    const last = this.store.one<{ id: string }>(`SELECT id FROM team_messages WHERE ${visible} ORDER BY created_at DESC LIMIT 1`, channelId);
+    return { messageId: last?.id ?? null, exact: false };
+  }
+
   list(me: FabricIdentity, channelId: string, opts: { before?: string; after?: string; around?: string; limit?: number } = {}): { messages: MessageView[]; hasMore: boolean; hasNewer: boolean } {
     this.readable(me, channelId);
     const limit = Math.min(Math.max(Math.floor(opts.limit ?? TEAM_LIMITS.page), 1), 200);

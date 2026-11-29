@@ -1076,6 +1076,40 @@ test("huddles: raise hand, the host can lower it, and quick reactions go only to
   }
 });
 
+test("jump to a date: first message at or after the time, else the latest, and only for people who can read", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const ideas = t.team.createChannel(t.alice, ws.id, { name: "ideas" });
+    // A new channel already has its "joined" note, so jumping to the start lands there.
+    const start = t.team.messageAt(t.alice, ideas.id, "2026-11-01T00:00:00Z");
+    assert.equal(start.exact, true);
+    assert.equal(t.team.getMessage(t.alice, start.messageId!).kind, "system");
+
+    const a = t.team.send(t.alice, ideas.id, { text: "Thursday" }).message!;
+    t.advance(86_400_000);
+    const b = t.team.send(t.alice, ideas.id, { text: "Friday" }).message!;
+    t.team.send(t.alice, ideas.id, { text: "a reply", parentId: b.id });
+    t.advance(86_400_000);
+    const c = t.team.send(t.alice, ideas.id, { text: "Saturday" }).message!;
+
+    assert.deepEqual(t.team.messageAt(t.alice, ideas.id, a.createdAt), { messageId: a.id, exact: true });
+    assert.deepEqual(t.team.messageAt(t.alice, ideas.id, "2026-11-13T00:00:00Z"), { messageId: b.id, exact: true });
+    assert.deepEqual(t.team.messageAt(t.alice, ideas.id, b.createdAt), { messageId: b.id, exact: true });
+    // Thread replies aren't stops in the channel; the next top-level message is.
+    assert.deepEqual(t.team.messageAt(t.alice, ideas.id, new Date(Date.parse(b.createdAt) + 1).toISOString()), { messageId: c.id, exact: true });
+    // Past the end: the latest message.
+    assert.deepEqual(t.team.messageAt(t.alice, ideas.id, "2030-01-01T00:00:00Z"), { messageId: c.id, exact: false });
+
+    assert.throws(() => t.team.messageAt(t.alice, ideas.id, "not a date"), status(400));
+    const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true });
+    assert.throws(() => t.team.messageAt(t.bob, secret.id, "2026-11-12T00:00:00Z"), (e: { status?: number }) => e.status === 403 || e.status === 404);
+  } finally {
+    t.close();
+  }
+});
+
 test("following threads: automatic, explicit follow and unfollow, and who is told about replies", () => {
   const t = setup();
   try {

@@ -310,6 +310,32 @@ async function applyRoute(r) {
 }
 window.addEventListener("popstate", () => { const r = routeNow(); if (r && state.bar) tryRun(applyRoute)(r); });
 
+/** Jump to a date in the open channel: the first message from that day on. */
+function jumpToDate(anchor) {
+  const c = state.channel;
+  if (!c) return;
+  const midnight = (daysAgo) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - daysAgo); return d; };
+  const go = async (at, label) => {
+    const r = await api(T(`/channels/${c.id}/message-at?at=${encodeURIComponent(at.toISOString())}`));
+    if (!r.messageId) { showNote("There are no messages here yet."); return; }
+    await openChannel(c.id, r.messageId);
+    if (!r.exact) showNote(`Nothing since ${label}. This is the latest message.`);
+  };
+  menu(anchor, [
+    ["Today", () => go(midnight(0), "today")],
+    ["Yesterday", () => go(midnight(1), "yesterday")],
+    ["Last week", () => go(midnight(7), "a week ago")],
+    ["Last month", () => { const d = midnight(0); d.setMonth(d.getMonth() - 1); return go(d, "a month ago"); }],
+    ["The very beginning", () => go(new Date(0), "the beginning")],
+    ["Jump to a specific date…", async () => {
+      const r = await dialog("Jump to a date", [{ name: "date", label: "Date", type: "date", value: midnight(0).toLocaleDateString("en-CA"), required: true }], "Jump");
+      if (!r?.date) return;
+      const [y, m, d] = r.date.split("-").map(Number);
+      await go(new Date(y, m - 1, d), r.date);
+    }],
+  ]);
+}
+
 async function jumpTo(messageId) {
   const m = await api(T(`/messages/${messageId}`));
   await openChannel(m.channelId, messageId);
@@ -497,7 +523,11 @@ function renderMessages(focusId, stick = true) {
   let markedNew = false;
   for (const m of state.messages) {
     const d = day(m.createdAt);
-    if (d !== lastDay) { list.append(h("li", { class: "t-day" }, h("span", {}, d))); lastDay = d; prev = null; }
+    if (d !== lastDay) {
+      list.append(h("li", { class: "t-day" }, h("button", { type: "button", class: "t-day-jump", title: "Jump to a date", "aria-label": `${d}: jump to a date`, onclick: (e) => jumpToDate(e.currentTarget) }, d)));
+      lastDay = d;
+      prev = null;
+    }
     if (!markedNew && unreadAfter && m.createdAt > unreadAfter && m.sender.sub !== state.me.sub) { list.append(h("li", { class: "t-new" }, h("span", {}, "New"))); markedNew = true; prev = null; }
     const compact = prev && prev.sender.sub === m.sender.sub && m.kind === "user" && prev.kind === "user" && Date.parse(m.createdAt) - Date.parse(prev.createdAt) < 5 * 60_000;
     list.append(messageItem(m, { compact, focus: m.id === focusId }));

@@ -73,6 +73,8 @@
 .t-actions button:hover { background: #f3f5f7; }
 .t-day, .t-new { display: flex; align-items: center; gap: 8px; padding: 8px 20px; font-size: var(--text-sm); color: var(--muted); }
 .t-day::before, .t-day::after, .t-new::before, .t-new::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.t-day-jump { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+.t-day-jump:hover, .t-day-jump:focus-visible { color: var(--ink); border-color: var(--ink); }
 .t-new { color: #b42318; }
 .t-new::before, .t-new::after { border-color: #b42318; }
 .t-first { padding: 20px; }

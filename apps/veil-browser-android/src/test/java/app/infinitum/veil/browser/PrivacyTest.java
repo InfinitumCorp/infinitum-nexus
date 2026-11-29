@@ -32,7 +32,7 @@ public final class PrivacyTest {
         eq("localhost stays http", "http://localhost:3000/", Privacy.httpsFirst("http://localhost:3000/"));
 
         eq("bare host becomes https", "https://example.com", Privacy.fromInput("example.com"));
-        eq("words become a private search", "https://duckduckgo.com/?q=tor+browser", Privacy.fromInput("tor browser"));
+        eq("words become a Google search", "https://www.google.com/search?q=tor+browser", Privacy.fromInput("tor browser"));
         eq("typed URL is cleaned", "https://example.com/?a=1", Privacy.fromInput("http://example.com/?a=1&utm_medium=x"));
         eq("empty input", null, Privacy.fromInput("   "));
 
@@ -70,6 +70,9 @@ public final class PrivacyTest {
         Matcher h = Pattern.compile("\"([^\"]+)\"").matcher(list.group(1));
         while (h.find()) blFromJs.add(h.group(1));
         eq("blocklist matches apps/veil/lib/blocklist.js", blFromJs, new HashSet<>(Blocklist.HOSTS));
+        eq("geosite extra adds a host", true, Blocklist.matchesExtra("a.tracker.example", java.util.List.of("tracker.example")));
+        eq("geosite extra does not replace the curated list", false, Blocklist.isBlocked("tracker.example"));
+        eq("onion is never a geosite bypass", java.util.List.of("direct.example"), Blocklist.bypassHosts(java.util.List.of("hidden.onion", "direct.example")));
 
         System.out.println(failures == 0 ? "\nall passed" : "\n" + failures + " failed");
         System.exit(failures == 0 ? 0 : 1);

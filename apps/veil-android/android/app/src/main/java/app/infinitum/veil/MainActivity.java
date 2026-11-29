@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 
@@ -45,6 +46,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Analytics.start(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         View content = getLayoutInflater().inflate(R.layout.activity_main, root, false);
@@ -61,6 +63,10 @@ public final class MainActivity extends Activity {
         publicView = findViewById(R.id.peer_public);
         privateView = findViewById(R.id.private_key);
         statusView.setText(describe("down"));
+        CheckBox geo = findViewById(R.id.geo_routing);
+        geo.setChecked(getSharedPreferences("veil", MODE_PRIVATE).getBoolean("geo_routing", false));
+        geo.setOnCheckedChangeListener((button, checked) ->
+                getSharedPreferences("veil", MODE_PRIVATE).edit().putBoolean("geo_routing", checked).apply());
         Button connect = findViewById(R.id.connect);
         connect.setOnClickListener(v -> requestConsent(this::connectOperator));
         Button disconnect = findViewById(R.id.disconnect);

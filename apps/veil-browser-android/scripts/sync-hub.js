@@ -3,7 +3,7 @@
  * render launcher icons. Downloads, the service worker and the PWA manifest
  * stay out of the APK.
  */
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { render } from "../../veil-web/scripts/brand-icon.js";
@@ -19,7 +19,9 @@ rmSync(hub, { recursive: true, force: true });
 mkdirSync(`${hub}lib`, { recursive: true });
 mkdirSync(`${hub}icons`, { recursive: true });
 mkdirSync(`${hub}brand`, { recursive: true });
-for (const f of ["index.html", "app.js", "lib/trackers.js", "firm-suite.js", "firm-suite.css", "icons/icon-192.png", "brand/horizontal-white-bg.png"]) {
+mkdirSync(`${hub}i18n`, { recursive: true });
+for (const f of ["index.html", "app.js", "search.html", "search.js", "lib/trackers.js", "firm-suite.js", "firm-suite.css", "icons/icon-192.png", "brand/horizontal-white-bg.png",
+  "i18n/i18n.js", "i18n/i18n.css", "i18n/start.js", "i18n/catalogs.js"]) {
   cpSync(`${web}public/${f}`, `${hub}${f}`);
 }
 
@@ -27,7 +29,8 @@ const DENSITIES = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 for (const [d, px] of Object.entries(DENSITIES)) {
   const dir = `${root}src/main/res/mipmap-${d}/`;
   mkdirSync(dir, { recursive: true });
-  writeFileSync(`${dir}ic_launcher.png`, render(px));
+  // The checked-in icons carry the ™ (drawn by hand, #113): only render missing ones.
+  if (!existsSync(`${dir}ic_launcher.png`)) writeFileSync(`${dir}ic_launcher.png`, render(px));
 }
 // Same blocklist as the extension (apps/veil/lib/blocklist.js).
 const javaHosts = BLOCKED_HOSTS.map((h) => `        "${h}"`).join(",\n");
@@ -56,6 +59,36 @@ ${javaHosts}
         if (h.isEmpty()) return false;
         for (String b : HOSTS) if (h.equals(b) || h.endsWith("." + b)) return true;
         return false;
+    }
+
+    /** Opt-in geosite hosts. They add to HOSTS and never replace it. */
+    public static boolean matchesExtra(String host, java.util.Collection<String> extra) {
+        if (host == null || extra == null) return false;
+        String h = host.toLowerCase(java.util.Locale.ROOT);
+        if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+        if (h.isEmpty()) return false;
+        for (String raw : extra) {
+            if (raw == null) continue;
+            String b = raw.toLowerCase(java.util.Locale.ROOT);
+            if (b.endsWith(".")) b = b.substring(0, b.length() - 1);
+            if (b.isEmpty()) continue;
+            if (h.equals(b) || h.endsWith("." + b)) return true;
+        }
+        return false;
+    }
+
+    /** Bypass names from an opt-in category. .onion is never returned. */
+    public static java.util.List<String> bypassHosts(java.util.Collection<String> extra) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        if (extra == null) return out;
+        for (String raw : extra) {
+            if (raw == null) continue;
+            String b = raw.toLowerCase(java.util.Locale.ROOT);
+            if (b.endsWith(".")) b = b.substring(0, b.length() - 1);
+            if (b.isEmpty() || b.equals("onion") || b.endsWith(".onion")) continue;
+            out.add(b);
+        }
+        return out;
     }
 }
 `);

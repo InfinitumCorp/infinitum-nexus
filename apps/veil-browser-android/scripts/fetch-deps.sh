@@ -9,8 +9,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Ubuntu ships python3 only. Windows Git still has python on PATH.
+PY="$(command -v python3 || command -v python || true)"
+if [ -z "$PY" ]; then echo "Python 3 is required" >&2; exit 1; fi
+
 TOR_VERSION=16.0
-TOR_URL="https://dist.torproject.org/torbrowser/$TOR_VERSION"
+TOR_URL="https://archive.torproject.org/tor-package-archive/torbrowser/$TOR_VERSION" # dist.torproject.org drops old releases; the archive keeps them
 # Tor Browser ABI name, Android ABI, SHA-256 of tor-expert-bundle-android-<abi>-<version>.tar.gz
 TOR_BUNDLES="
 aarch64 arm64-v8a   bf8f4c63652fd7daa62288713c7fa512f244a5b972808f6251450e5fdfca9120
@@ -56,6 +60,6 @@ done
 
 fetch "$MAVEN/androidx/webkit/webkit/$WEBKIT/webkit-$WEBKIT.aar" "$D/dl/webkit.aar" "$WEBKIT_SHA"
 fetch "$MAVEN/androidx/core/core/$CORE/core-$CORE.aar" "$D/dl/core.aar" "$CORE_SHA"
-python scripts/extract-aar.py "$D"
+"$PY" scripts/extract-aar.py "$D"
 touch "$STAMP"
 echo "Fetched Tor $TOR_VERSION (with lyrebird bridges) and androidx.webkit $WEBKIT into $D/"

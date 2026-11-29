@@ -1,7 +1,7 @@
 {
   "name": "@infinitum/cndctr",
   "version": "0.1.0",
-  "description": "CNDCTR (Conductor): standalone server and web UI for the former Architect product. Infinitum Corporation®.",
+  "description": "CNDCTR (Conductor): standalone server and web UI for the former Architect product. Infinitum Corporation\u00ae.",
   "type": "module",
   "private": true,
   "engines": {
@@ -16,11 +16,12 @@
   },
   "dependencies": {
     "@infinitum/architect": "workspace:*",
-    "@infinitum/firmament": "workspace:*"
+    "@infinitum/firmament": "workspace:*",
+    "@infinitum/geo-dat": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "esbuild": "^0.25.11",
-    "typescript": "^5.9.0"
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   }
 }

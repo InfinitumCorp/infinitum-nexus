@@ -55,6 +55,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads:24.7.0")
     implementation("com.google.android.ump:user-messaging-platform:3.2.0")
     implementation(files("libs/veil.aar"))
+    implementation("com.amplitude:analytics-android:1.37.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")

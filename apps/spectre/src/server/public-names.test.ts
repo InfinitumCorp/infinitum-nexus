@@ -19,7 +19,8 @@ const tsc = join(dirname(createRequire(import.meta.url).resolve("typescript/pack
 const UNDEFINED_NAME = /error TS(2304|2552):/;
 
 test("public browser scripts use no undefined names", () => {
-  const scripts = readdirSync(join(app, "public")).filter((f) => f.endsWith(".js")).map((f) => join("public", f));
+  // Vendored third-party bundles (*.vendor.js) are not ours to check.
+  const scripts = readdirSync(join(app, "public")).filter((f) => f.endsWith(".js") && !f.endsWith(".vendor.js")).map((f) => join("public", f));
   assert.ok(scripts.includes(join("public", "app.js")));
   let out = "";
   try {

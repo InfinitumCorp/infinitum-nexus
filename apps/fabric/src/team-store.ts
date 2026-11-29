@@ -10,11 +10,13 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 export type Role = "owner" | "admin" | "member" | "guest";
 export type ChannelKind = "public" | "private" | "dm" | "group";
 
-export interface WorkspaceRow { id: string; name: string; slug: string; inviteCode: string; createdBy: string; createdAt: string }
+export interface WorkspaceRow { id: string; name: string; slug: string; inviteCode: string; createdBy: string; createdAt: string; retentionDays?: number | null }
 export interface MemberRow {
   workspaceId: string; sub: string; role: Role; displayName: string | null; title: string | null;
   statusEmoji: string | null; statusText: string | null; statusUntil: string | null;
   dndUntil: string | null; away: number; joinedAt: string; deactivatedAt: string | null;
+  /** JSON NotifySchedule, or null for notifications at any time. */
+  notifySchedule?: string | null;
 }
 export interface ChannelRow {
   id: string; workspaceId: string; kind: ChannelKind; name: string | null; topic: string; purpose: string;
@@ -217,6 +219,20 @@ export class TeamStore {
         created_by TEXT NOT NULL REFERENCES users(sub),
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS team_thread_follows (
+        sub TEXT NOT NULL REFERENCES users(sub),
+        parent_id TEXT NOT NULL REFERENCES team_messages(id),
+        following INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (sub, parent_id)
+      );
+      CREATE TABLE IF NOT EXISTS team_drafts (
+        sub TEXT NOT NULL REFERENCES users(sub),
+        channel_id TEXT NOT NULL REFERENCES team_channels(id),
+        ciphertext TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (sub, channel_id)
+      );
       CREATE TABLE IF NOT EXISTS team_scheduled (
         id TEXT PRIMARY KEY,
         channel_id TEXT NOT NULL REFERENCES team_channels(id),
@@ -362,6 +378,9 @@ export class TeamStore {
     if (!memberColumns.has("notify")) this.db.exec("ALTER TABLE team_channel_members ADD COLUMN notify TEXT");
     const workspaceMemberColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_members)").map((c) => c.name));
     if (!workspaceMemberColumns.has("sealed_keywords")) this.db.exec("ALTER TABLE team_members ADD COLUMN sealed_keywords TEXT");
+    if (!workspaceMemberColumns.has("notify_schedule")) this.db.exec("ALTER TABLE team_members ADD COLUMN notify_schedule TEXT");
+    const workspaceColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_workspaces)").map((c) => c.name));
+    if (!workspaceColumns.has("retention_days")) this.db.exec("ALTER TABLE team_workspaces ADD COLUMN retention_days INTEGER");
     const channelColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_channels)").map((c) => c.name));
     if (!channelColumns.has("posting")) this.db.exec("ALTER TABLE team_channels ADD COLUMN posting TEXT");
     if (!channelColumns.has("thread_replies")) this.db.exec("ALTER TABLE team_channels ADD COLUMN thread_replies INTEGER");

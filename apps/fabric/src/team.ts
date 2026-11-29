@@ -60,6 +60,8 @@ export const TEAM_LIMITS = {
   /** Message retention, when an owner turns it on: the shortest and longest allowed, in days. */
   retentionMinDays: 7,
   retentionMaxDays: 3650,
+  /** How many recent statuses each person keeps for one-click reuse. */
+  recentStatuses: 5,
   /** The composer asks before an @channel, @everyone or @here that would notify more people than this. */
   broadcastConfirmAt: 10,
   /** Notification keywords per person per workspace, and the length of each. */
@@ -369,12 +371,39 @@ export class TeamService {
     return this.person(workspaceId, me.sub);
   }
 
+  /** Your last few statuses, newest first. */
+  recentStatuses(me: FabricIdentity, workspaceId: string): { emoji: string | null; text: string | null }[] {
+    const raw = this.member(me, workspaceId).recentStatuses;
+    if (!raw) return [];
+    try {
+      const list = JSON.parse(raw) as unknown;
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter((s): s is { emoji: string | null; text: string | null } => !!s && typeof s === "object")
+        .map((s) => ({ emoji: typeof s.emoji === "string" ? s.emoji : null, text: typeof s.text === "string" ? s.text : null }))
+        .filter((s) => s.emoji || s.text)
+        .slice(0, TEAM_LIMITS.recentStatuses);
+    } catch {
+      return [];
+    }
+  }
+
+  forgetRecentStatuses(me: FabricIdentity, workspaceId: string): void {
+    this.member(me, workspaceId);
+    this.store.run("UPDATE team_members SET recent_statuses = NULL WHERE workspace_id = ? AND sub = ?", workspaceId, me.sub);
+  }
+
   setStatus(me: FabricIdentity, workspaceId: string, input: { emoji?: unknown; text?: unknown; until?: unknown }): PersonView {
     this.member(me, workspaceId);
     const emoji = input.emoji === null || input.emoji === "" || input.emoji === undefined ? null : emojiOf(input.emoji);
     const text = optional(input.text ?? null, "status", 100);
     const until = input.until === null || input.until === undefined || input.until === "" ? null : this.future(input.until, "until");
     this.store.run("UPDATE team_members SET status_emoji = ?, status_text = ?, status_until = ? WHERE workspace_id = ? AND sub = ?", emoji, text, emoji || text ? until : null, workspaceId, me.sub);
+    if (emoji || text) {
+      // Remember it, newest first, so it's one click to set again. Only you see this list.
+      const recent = [{ emoji, text }, ...this.recentStatuses(me, workspaceId).filter((s) => s.emoji !== emoji || s.text !== text)].slice(0, TEAM_LIMITS.recentStatuses);
+      this.store.run("UPDATE team_members SET recent_statuses = ? WHERE workspace_id = ? AND sub = ?", JSON.stringify(recent), workspaceId, me.sub);
+    }
     this.publish(this.workspaceSubs(workspaceId), { type: "members", workspaceId, sub: me.sub });
     return this.person(workspaceId, me.sub);
   }

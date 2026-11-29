@@ -17,6 +17,7 @@ export interface MemberRow {
   dndUntil: string | null; away: number; joinedAt: string; deactivatedAt: string | null;
   /** JSON NotifySchedule, or null for notifications at any time. */
   notifySchedule?: string | null;
+  recentStatuses?: string | null;
   pronouns?: string | null;
   timeZone?: string | null;
 }
@@ -381,6 +382,7 @@ export class TeamStore {
     const workspaceMemberColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_members)").map((c) => c.name));
     if (!workspaceMemberColumns.has("sealed_keywords")) this.db.exec("ALTER TABLE team_members ADD COLUMN sealed_keywords TEXT");
     if (!workspaceMemberColumns.has("notify_schedule")) this.db.exec("ALTER TABLE team_members ADD COLUMN notify_schedule TEXT");
+    if (!workspaceMemberColumns.has("recent_statuses")) this.db.exec("ALTER TABLE team_members ADD COLUMN recent_statuses TEXT");
     if (!workspaceMemberColumns.has("pronouns")) this.db.exec("ALTER TABLE team_members ADD COLUMN pronouns TEXT");
     if (!workspaceMemberColumns.has("time_zone")) this.db.exec("ALTER TABLE team_members ADD COLUMN time_zone TEXT");
     const workspaceColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_workspaces)").map((c) => c.name));

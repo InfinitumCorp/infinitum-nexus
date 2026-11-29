@@ -181,6 +181,7 @@ export function teamRoutes(): Route[] {
     r("POST", `/channels/${ID}/huddle/join`, ({ team, me, params }) => team.joinHuddle(me, params[0]!)),
     r("POST", `/channels/${ID}/huddle/leave`, ({ team, me, params }) => team.leaveHuddle(me, params[0]!)),
     r("PUT", `/channels/${ID}/huddle`, ({ team, me, params, body }) => team.updateHuddle(me, params[0]!, body)),
+    r("POST", `/channels/${ID}/huddle/react`, ({ team, me, params, body }) => team.reactHuddle(me, params[0]!, body.emoji), { bucket: { name: "huddle-react", max: 240 } }),
     r("POST", `/channels/${ID}/huddle/signal`, ({ team, me, params, body }) => team.signalHuddle(me, params[0]!, body), { bucket: { name: "signal", max: 1200 } }),
     r("POST", `/channels/${ID}/polls`, ({ team, me, params, body }) => team.createPoll(me, params[0]!, body), { status: 201 }),
     r("POST", `/channels/${ID}/schedule`, ({ team, me, params, body }) => team.schedule(me, params[0]!, body), { status: 201 }),
@@ -195,6 +196,7 @@ export function teamRoutes(): Route[] {
     r("PUT", `/messages/${ID}/save`, ({ team, me, params, body }) => team.save(me, params[0]!, body)),
     r("POST", `/messages/${ID}/vote`, ({ team, me, params, body }) => team.vote(me, params[0]!, body.choice, typeof body.on === "boolean" ? body.on : undefined)),
     r("POST", `/messages/${ID}/close`, ({ team, me, params }) => team.closePoll(me, params[0]!)),
+    r("PUT", `/messages/${ID}/follow`, ({ team, me, params, body }) => team.setFollow(me, params[0]!, body.following)),
     r("POST", `/messages/${ID}/share`, ({ team, me, params, body }) => team.share(me, params[0]!, body)),
 
     r("DELETE", `/bookmarks/${ID}`, ({ team, me, params }) => team.removeBookmark(me, params[0]!)),

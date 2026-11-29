@@ -55,6 +55,8 @@ export const TEAM_LIMITS = {
   tasks: 500,
   taskTitle: 300,
   taskNotes: 4_000,
+  /** The shortest gap between one person's emoji reactions in a huddle. */
+  huddleReactionMs: 300,
   /** Message retention, when an owner turns it on: the shortest and longest allowed, in days. */
   retentionMinDays: 7,
   retentionMaxDays: 3650,
@@ -156,10 +158,10 @@ export interface ChannelView {
   huddle: { people: number; startedAt: string } | null;
 }
 
-export interface HuddlePerson { sub: string; username: string; displayName: string; muted: boolean; video: boolean; screen: boolean; joinedAt: string }
+export interface HuddlePerson { sub: string; username: string; displayName: string; muted: boolean; video: boolean; screen: boolean; hand: boolean; joinedAt: string }
 export interface HuddleView { channelId: string; startedAt: string; startedBy: string; people: HuddlePerson[]; iceServers: IceServer[] }
 export interface IceServer { urls: string | string[]; username?: string; credential?: string }
-interface Huddle { channelId: string; workspaceId: string; startedAt: string; startedBy: string; people: Map<string, { joinedAt: string; muted: boolean; video: boolean; screen: boolean }> }
+interface Huddle { channelId: string; workspaceId: string; startedAt: string; startedBy: string; people: Map<string, { joinedAt: string; muted: boolean; video: boolean; screen: boolean; hand: boolean }> }
 
 export interface ReactionView { emoji: string; count: number; subs: string[]; mine: boolean }
 export interface FileView { id: string; name: string; mime: string; size: number; createdAt: string; channelId: string; uploader: string }
@@ -241,6 +243,8 @@ export class TeamService {
   private readonly lastSeen = new Map<string, number>();
   private readonly connected = new Map<string, number>();
   private readonly huddles = new Map<string, Huddle>();
+  /** When each person last sent a huddle reaction, by channel and sub, to keep them from flooding a call. */
+  private readonly huddleReactedAt = new Map<string, number>();
   private readonly iceServers: IceServer[];
   private lastStamp = 0;
 
@@ -926,12 +930,46 @@ export class TeamService {
     return { messages: rows.map((r) => this.view(me, r)), hasMore, hasNewer };
   }
 
-  thread(me: FabricIdentity, messageId: string): { parent: MessageView; replies: MessageView[]; channel: ChannelView } {
+  thread(me: FabricIdentity, messageId: string): { parent: MessageView; replies: MessageView[]; channel: ChannelView; following: boolean } {
     let parent = this.message(messageId);
     if (parent.parentId) parent = this.message(parent.parentId);
     const { channel } = this.readable(me, parent.channelId);
     const replies = this.store.all<TeamMessageRow>("SELECT * FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL ORDER BY created_at", parent.id);
-    return { parent: this.view(me, parent), replies: replies.map((r) => this.view(me, r)), channel: this.channelView(me, channel) };
+    return {
+      parent: this.view(me, parent), replies: replies.map((r) => this.view(me, r)), channel: this.channelView(me, channel),
+      following: this.threadFollowers(parent).has(me.sub),
+    };
+  }
+
+  // ---------- following threads ----------
+  //
+  // You follow a thread you started, replied to or were mentioned in, and get told about new replies.
+  // You can follow any other thread you can read, or unfollow one, which wins over all of that.
+
+  setFollow(me: FabricIdentity, messageId: string, following: unknown): { following: boolean } {
+    if (typeof following !== "boolean") throw fail(400, "following must be true or false");
+    let parent = this.message(messageId);
+    if (parent.parentId) parent = this.message(parent.parentId);
+    this.readable(me, parent.channelId);
+    if (parent.deletedAt && parent.replyCount === 0) throw fail(404, "not found");
+    this.store.run(
+      `INSERT INTO team_thread_follows (sub, parent_id, following, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (sub, parent_id) DO UPDATE SET following = excluded.following, updated_at = excluded.updated_at`,
+      me.sub, parent.id, following ? 1 : 0, this.stamp(),
+    );
+    return { following };
+  }
+
+  /** Who follows a thread: its starter, repliers and people mentioned in it, plus explicit follows, minus unfollows. */
+  private threadFollowers(parent: TeamMessageRow): Set<string> {
+    const subs = new Set<string>([parent.sender]);
+    for (const r of this.store.all<{ sub: string }>(
+      `SELECT sender AS sub FROM team_messages WHERE parent_id = ? AND kind = 'user'
+       UNION SELECT x.sub FROM team_mentions x JOIN team_messages m ON m.id = x.message_id WHERE m.id = ? OR m.parent_id = ?
+       UNION SELECT sub FROM team_thread_follows WHERE parent_id = ? AND following = 1`, parent.id, parent.id, parent.id, parent.id,
+    )) subs.add(r.sub);
+    for (const r of this.store.all<{ sub: string }>("SELECT sub FROM team_thread_follows WHERE parent_id = ? AND following = 0", parent.id)) subs.delete(r.sub);
+    return subs;
   }
 
   getMessage(me: FabricIdentity, messageId: string): MessageView {
@@ -1581,8 +1619,10 @@ export class TeamService {
     for (const r of this.store.all<TeamMessageRow>(
       `SELECT r.* FROM team_messages r JOIN team_channels c ON c.id = r.channel_id
        WHERE c.workspace_id = ? AND ${visible} AND r.parent_id IS NOT NULL AND r.sender <> ? AND r.deleted_at IS NULL
-         AND r.parent_id IN (SELECT id FROM team_messages WHERE sender = ? UNION SELECT parent_id FROM team_messages WHERE sender = ? AND parent_id IS NOT NULL)
-       ORDER BY r.created_at DESC LIMIT 50`, workspaceId, me.sub, me.sub, me.sub, me.sub,
+         AND r.parent_id IN (SELECT id FROM team_messages WHERE sender = ? UNION SELECT parent_id FROM team_messages WHERE sender = ? AND parent_id IS NOT NULL
+                             UNION SELECT parent_id FROM team_thread_follows WHERE sub = ? AND following = 1)
+         AND r.parent_id NOT IN (SELECT parent_id FROM team_thread_follows WHERE sub = ? AND following = 0)
+       ORDER BY r.created_at DESC LIMIT 50`, workspaceId, me.sub, me.sub, me.sub, me.sub, me.sub, me.sub,
     )) {
       if (items.some((i) => i.message.id === r.id)) continue;
       items.push({ kind: "reply", at: r.createdAt, actor: this.person(workspaceId, r.sender), message: this.view(me, r) });
@@ -1602,8 +1642,10 @@ export class TeamService {
       `SELECT p.* FROM team_messages p JOIN team_channels c ON c.id = p.channel_id
        WHERE c.workspace_id = ? AND p.parent_id IS NULL AND p.reply_count > 0
          AND (p.sender = ? OR EXISTS (SELECT 1 FROM team_messages r WHERE r.parent_id = p.id AND r.sender = ?)
-              OR EXISTS (SELECT 1 FROM team_mentions x JOIN team_messages r ON r.id = x.message_id WHERE x.sub = ? AND (r.id = p.id OR r.parent_id = p.id)))
-       ORDER BY p.last_reply_at DESC LIMIT 30`, workspaceId, me.sub, me.sub, me.sub,
+              OR EXISTS (SELECT 1 FROM team_mentions x JOIN team_messages r ON r.id = x.message_id WHERE x.sub = ? AND (r.id = p.id OR r.parent_id = p.id))
+              OR EXISTS (SELECT 1 FROM team_thread_follows f WHERE f.parent_id = p.id AND f.sub = ? AND f.following = 1))
+         AND NOT EXISTS (SELECT 1 FROM team_thread_follows f WHERE f.parent_id = p.id AND f.sub = ? AND f.following = 0)
+       ORDER BY p.last_reply_at DESC LIMIT 30`, workspaceId, me.sub, me.sub, me.sub, me.sub, me.sub,
     ).filter((p) => this.canRead(me, p.channelId)).map((p) => ({
       parent: this.view(me, p),
       latest: this.store.all<TeamMessageRow>("SELECT * FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 3", p.id).reverse().map((r) => this.view(me, r)),
@@ -1828,7 +1870,7 @@ export class TeamService {
       this.huddles.set(channelId, h);
       this.system(channel, me.sub, "started a huddle");
     }
-    if (!h.people.has(me.sub)) h.people.set(me.sub, { joinedAt: now, muted: false, video: false, screen: false });
+    if (!h.people.has(me.sub)) h.people.set(me.sub, { joinedAt: now, muted: false, video: false, screen: false, hand: false });
     this.publishHuddle(h, me.sub, "joined");
     return this.huddleView(h);
   }
@@ -1839,14 +1881,24 @@ export class TeamService {
     this.endIfEmpty(h, me.sub);
   }
 
-  /** Tell the others whether you are muted, on camera or sharing your screen. */
-  updateHuddle(me: FabricIdentity, channelId: string, input: { muted?: unknown; video?: unknown; screen?: unknown }): HuddleView {
+  /**
+   * Tell the others whether you are muted, on camera, sharing your screen or have your hand raised.
+   * `lower` lowers someone else's hand; the person who started the huddle can do that, like a host.
+   */
+  updateHuddle(me: FabricIdentity, channelId: string, input: { muted?: unknown; video?: unknown; screen?: unknown; hand?: unknown; lower?: unknown }): HuddleView {
     const h = this.huddles.get(channelId);
     const p = h?.people.get(me.sub);
     if (!h || !p) throw fail(404, "you are not in this huddle");
     if (typeof input.muted === "boolean") p.muted = input.muted;
     if (typeof input.video === "boolean") p.video = input.video;
     if (typeof input.screen === "boolean") p.screen = input.screen;
+    if (typeof input.hand === "boolean") p.hand = input.hand;
+    if (input.lower !== undefined) {
+      const other = typeof input.lower === "string" ? h.people.get(input.lower) : undefined;
+      if (!other) throw fail(404, "that person is not in this huddle");
+      if (h.startedBy !== me.sub && input.lower !== me.sub) throw fail(403, "only the person who started the huddle can lower someone's hand");
+      other.hand = false;
+    }
     this.publishHuddle(h, me.sub, "updated");
     return this.huddleView(h);
   }
@@ -1874,6 +1926,18 @@ export class TeamService {
     });
   }
 
+  /** Send a quick emoji reaction to everyone in the huddle. Nothing is stored. */
+  reactHuddle(me: FabricIdentity, channelId: string, emoji: unknown): void {
+    const h = this.huddles.get(channelId);
+    if (!h || !h.people.has(me.sub)) throw fail(404, "you are not in this huddle");
+    const e = emojiOf(emoji);
+    const key = `${channelId}:${me.sub}`;
+    const now = this.clock().getTime();
+    if (now - (this.huddleReactedAt.get(key) ?? -Infinity) < TEAM_LIMITS.huddleReactionMs) throw fail(429, "slow down");
+    this.huddleReactedAt.set(key, now);
+    this.publish([...h.people.keys()], { type: "huddle-reaction", workspaceId: h.workspaceId, channelId, from: me.sub, emoji: e });
+  }
+
   private leaveAllHuddles(sub: string): void {
     for (const h of [...this.huddles.values()]) if (h.people.delete(sub)) this.endIfEmpty(h, sub);
   }
@@ -1884,6 +1948,7 @@ export class TeamService {
       return;
     }
     this.huddles.delete(h.channelId);
+    for (const key of this.huddleReactedAt.keys()) if (key.startsWith(`${h.channelId}:`)) this.huddleReactedAt.delete(key);
     const minutes = Math.max(1, Math.round((this.clock().getTime() - Date.parse(h.startedAt)) / 60_000));
     try {
       this.system(this.channel(h.channelId), sub, `ended the huddle after ${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
@@ -2199,6 +2264,12 @@ export class TeamService {
       type: "message", workspaceId: channel.workspaceId, channelId: channel.id, messageId: row.id, parentId: row.parentId,
       sub: sender, mentioned, kind: channel.kind, alsoInChannel: opts.alsoInChannel,
     });
+    if (opts.parent) {
+      // Tell people following the thread, apart from the sender and anyone the reply already mentions.
+      const members = new Set(this.channelSubs(channel.id));
+      const followers = [...this.threadFollowers(opts.parent)].filter((s) => s !== sender && members.has(s) && !mentioned.includes(s));
+      if (followers.length) this.publish(followers, { type: "thread-reply", workspaceId: channel.workspaceId, channelId: channel.id, messageId: row.id, parentId: opts.parent.id, sub: sender });
+    }
     return { row, notInChannel };
   }
 

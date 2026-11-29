@@ -6,6 +6,7 @@
  */
 import { randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { fillLinks } from "./trigger-links.ts";
+import { fillCustomValues } from "./custom-values.ts";
 import { SpectreError, type SpectreCRM } from "./crm.ts";
 import type { Contact } from "./model.ts";
 import type { Message } from "./growth-model.ts";
@@ -122,8 +123,8 @@ export async function sendMessage(
   if (contact.optedOut) throw new SpectreError("opted_out", "This contact opted out; they can't be messaged");
   if (input.channel !== "email" && input.channel !== "sms") throw new SpectreError("invalid", "Channel must be email, sms or note");
   const companyName = contact.companyId ? crm.list("companies", ws).find((c) => c.id === contact.companyId)?.name : undefined;
-  const body = personalize(fillLinks(crm, ws, contact.id, String(input.body ?? "")), contact, companyName).trim().slice(0, MAX_BODY);
-  const subject = input.channel === "email" ? personalize(String(input.subject ?? ""), contact, companyName).trim().slice(0, 300) : undefined;
+  const body = personalize(fillCustomValues(crm, ws, fillLinks(crm, ws, contact.id, String(input.body ?? ""))), contact, companyName).trim().slice(0, MAX_BODY);
+  const subject = input.channel === "email" ? personalize(fillCustomValues(crm, ws, String(input.subject ?? "")), contact, companyName).trim().slice(0, 300) : undefined;
   if (!body) throw new SpectreError("invalid", "Write a message first");
   if (input.channel === "email" && !subject) throw new SpectreError("invalid", "Add a subject");
   const to = input.channel === "email" ? contact.email : contact.phone ? normalizePhone(contact.phone) : "";

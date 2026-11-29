@@ -12,6 +12,7 @@ import { createTemplate, deleteTemplate, getTemplate, listTemplates, updateTempl
 import { clickLink, createLink, deleteLink, getLink, linkAddress, listLinks, updateLink } from "../core/trigger-links.ts";
 import { SpectreError } from "../core/crm.ts";
 import { chatSettings, publicChat, receiveChat, saveChatSettings } from "../core/webchat.ts";
+import { createCustomValue, deleteCustomValue, listCustomValues, updateCustomValue } from "../core/custom-values.ts";
 import { createProduct, getProduct, listProducts, updateProduct } from "../core/products.ts";
 import { growthReport } from "../core/reporting.ts";
 import { audienceOf, createCampaign, deleteCampaign, getCampaign, runDueCampaigns, sendCampaign, updateCampaign } from "../core/campaigns.ts";
@@ -179,6 +180,11 @@ export function registerEngageRoutes(api: EngageApi) {
       throw err;
     }
   }, false);
+
+  route("GET", "/api/crm/custom-values", (ctx) => listCustomValues(crm, ws(ctx)));
+  route("POST", "/api/crm/custom-values", (ctx) => createCustomValue(crm, ws(ctx), me(ctx), ctx.body));
+  route("PATCH", "/api/crm/custom-values/:id", (ctx) => updateCustomValue(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body));
+  route("DELETE", "/api/crm/custom-values/:id", (ctx) => deleteCustomValue(crm, ws(ctx), me(ctx), ctx.params.id));
 
   route("GET", "/api/crm/products", (ctx) => listProducts(crm, ws(ctx), ctx.query.get("archived") === "1"));
   route("POST", "/api/crm/products", (ctx) => createProduct(crm, ws(ctx), me(ctx), ctx.body));

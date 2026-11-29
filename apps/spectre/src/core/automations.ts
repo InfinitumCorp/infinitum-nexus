@@ -16,6 +16,7 @@ import { STAGES, OPEN_STAGES, type Stage } from "./model.ts";
 import { normalizeTag } from "./contacts-plus.ts";
 import { personalize, sendMessage, type Providers } from "./messaging.ts";
 import { requestReviews } from "./reputation.ts";
+import { fillCustomValues } from "./custom-values.ts";
 import type { GrowthEvent, Trigger, TriggerType, Workflow, WorkflowJob, WorkflowStep } from "./growth-model.ts";
 
 export const MAX_DEPTH = 3;
@@ -290,12 +291,12 @@ async function runStep(engine: AutomationEngine, wf: Workflow, job: WorkflowJob,
     }
     case "create_task": {
       const due = new Date(crm.now().getTime() + (step.dueInDays ?? 1) * 86_400_000).toISOString();
-      const summary = contact ? personalize(step.summary, contact, company) : step.summary;
+      const summary = contact ? personalize(fillCustomValues(crm, ws, step.summary), contact, company) : fillCustomValues(crm, ws, step.summary);
       await crm.logActivity(ws, actor, { kind: "task", summary, dueAt: due, done: false, contactIds: contact && !contact.optedOut ? [contact.id] : [], dealId, companyId: contact?.companyId });
       return `Task created, due ${due.slice(0, 10)}`;
     }
     case "note": {
-      const text = contact ? personalize(step.text, contact, company) : step.text;
+      const text = contact ? personalize(fillCustomValues(crm, ws, step.text), contact, company) : fillCustomValues(crm, ws, step.text);
       await crm.logActivity(ws, actor, { kind: "note", summary: text, contactIds: contact && !contact.optedOut ? [contact.id] : [], dealId, companyId: contact?.companyId });
       return "Note added";
     }

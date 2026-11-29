@@ -31,6 +31,7 @@ Open http://localhost:3010 and sign in with a passkey.
 | `SCALVS_MODEL` | Model for SCALVS Clean, default `claude-opus-5-5` |
 | Social sign-in | Same variables as +SPCTR; callback `{MAIL_ORIGIN}/api/auth/oauth/{provider}/callback` |
 | `MAIL_BILLING` | `off` turns off `/api/billing/*` and every call to the revenue API (copies Stripe doesn't serve, such as Russia). On by default |
+| `MAIL_WALLET` | `off` turns off the FIRM Wallet: no `/api/wallet/*`, no payments attached to mail, and the Wallet view and Pay field are hidden (copies where FIRM is not offered, such as Russia). On by default |
 | `MAIL_INBOUND_PORT`, `MAIL_INBOUND_TOKEN` / `MAIL_INBOUND_TOKEN_FILE`, `MAIL_INBOUND_AUTHSERV_ID` | Node mode: outside mail from Postfix. See below |
 | `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASSWORD` (secret), `MAIL_SMTP_SECURE`, `MAIL_SMTP_HELO` | Node mode: outside mail out through an SMTP relay. See below |
 

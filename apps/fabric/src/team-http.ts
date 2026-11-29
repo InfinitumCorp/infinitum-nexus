@@ -157,6 +157,7 @@ export function teamRoutes(): Route[] {
       before: query.get("before") ?? undefined, after: query.get("after") ?? undefined, around: query.get("around") ?? undefined,
       limit: query.has("limit") ? Number(query.get("limit")) || undefined : undefined,
     })),
+    r("GET", `/channels/${ID}/message-at`, ({ team, me, params, query }) => team.messageAt(me, params[0]!, query.get("at"))),
     r("POST", `/channels/${ID}/messages`, ({ team, me, params, body }) => team.send(me, params[0]!, {
       text: typeof body.text === "string" ? body.text : "",
       parentId: typeof body.parentId === "string" ? body.parentId : null,

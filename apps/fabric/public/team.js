@@ -1824,14 +1824,62 @@ async function showEmoji() {
   );
 }
 
+// ---------- status presets ----------
+
+const STATUS_PRESETS = [
+  ["📅", "In a meeting", "60"],
+  ["🚌", "Commuting", "30"],
+  ["🤒", "Out sick", "today"],
+  ["🌴", "Vacationing", ""],
+  ["🏡", "Working remotely", "today"],
+  ["🎧", "Focusing", "120"],
+];
+const CLEAR_CHOICES = [["", "Don't clear"], ["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["240", "4 hours"], ["today", "Today"], ["week", "This week"]];
+const clearLabel = (v) => (CLEAR_CHOICES.find(([k]) => k === v) || CLEAR_CHOICES[0])[1];
+
+/** When a "clear after" choice ends: minutes from now, the end of today, or the end of this week (Sunday night). */
+function clearAt(choice) {
+  if (!choice) return null;
+  const d = new Date();
+  if (choice === "today" || choice === "week") {
+    d.setHours(23, 59, 0, 0);
+    if (choice === "week") d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+    return d.toISOString();
+  }
+  return new Date(d.getTime() + Number(choice) * 60_000).toISOString();
+}
+
+async function putStatus(emoji, text, clear) {
+  await api(T(`/workspaces/${state.wsId}/status`), { method: "PUT", body: { emoji: emoji || null, text: text || null, until: clearAt(clear) } });
+  await loadSidebar();
+}
+
+async function customStatus(start = {}) {
+  const me = state.bar.me;
+  const r = await dialog("Set a status", [
+    { name: "emoji", label: "Emoji", value: start.emoji ?? (me.statusEmoji || "💬"), max: 42 },
+    { name: "text", label: "What's your status?", value: start.text ?? (me.statusText || ""), max: 100 },
+    { name: "clear", label: "Clear after", type: "select", value: start.clear ?? "", options: CLEAR_CHOICES },
+  ], "Save");
+  if (r) await putStatus(r.emoji, r.text, r.clear);
+}
+
+async function statusPicker(anchor) {
+  const { statuses } = await api(T(`/workspaces/${state.wsId}/status/recent`));
+  const presetKeys = new Set(STATUS_PRESETS.map(([e, t]) => `${e}|${t}`));
+  const recent = statuses.filter((s) => !presetKeys.has(`${s.emoji}|${s.text}`));
+  menu(anchor, [
+    ...recent.map((s) => [`${[s.emoji, s.text].filter(Boolean).join(" ")} · recent`, () => customStatus({ emoji: s.emoji || "", text: s.text || "" })]),
+    ...STATUS_PRESETS.map(([emoji, text, clear]) => [`${emoji} ${text} · ${clearLabel(clear)}`, () => putStatus(emoji, text, clear)]),
+    ["Custom status…", () => customStatus()],
+    recent.length && ["Forget recent statuses", async () => { await api(T(`/workspaces/${state.wsId}/status/recent`), { method: "DELETE" }); showNote("Recent statuses forgotten."); }],
+  ]);
+}
+
 $("#me-button").addEventListener("click", (e) => {
   const me = state.bar.me;
   menu(e.currentTarget, [
-    ["Set a status", async () => {
-      const r = await dialog("Set a status", [{ name: "emoji", label: "Emoji", value: me.statusEmoji || "💬", max: 42 }, { name: "text", label: "What's your status?", value: me.statusText || "", max: 100 },
-        { name: "clear", label: "Clear after", type: "select", options: [["", "Don't clear"], ["30", "30 minutes"], ["60", "1 hour"], ["240", "4 hours"], ["1440", "Today"], ["10080", "This week"]] }], "Save");
-      if (r) { await api(T(`/workspaces/${state.wsId}/status`), { method: "PUT", body: { emoji: r.emoji || null, text: r.text || null, until: r.clear ? new Date(Date.now() + Number(r.clear) * 60_000).toISOString() : null } }); await loadSidebar(); }
-    }],
+    ["Set a status…", () => statusPicker(e.target.closest("#me-button") || $("#me-button"))],
     (me.statusEmoji || me.statusText) && ["Clear status", async () => { await api(T(`/workspaces/${state.wsId}/status`), { method: "PUT", body: { emoji: null, text: null } }); await loadSidebar(); }],
     [me.presence === "away" ? "Set yourself as active" : "Set yourself as away", async () => { await api(T(`/workspaces/${state.wsId}/presence`), { method: "PUT", body: { away: me.presence !== "away" } }); await loadSidebar(); }],
     ["Notification schedule…", () => editSchedule()],

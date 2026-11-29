@@ -1186,6 +1186,34 @@ test("profile pronouns and time zone: set, cleared, validated, and the schedule'
   }
 });
 
+test("recent statuses: newest first, no duplicates, capped, private, and can be forgotten", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    assert.deepEqual(t.team.recentStatuses(t.alice, ws.id), []);
+
+    t.team.setStatus(t.alice, ws.id, { emoji: "📅", text: "In a meeting" });
+    t.team.setStatus(t.alice, ws.id, { emoji: "🚌", text: "Commuting" });
+    t.team.setStatus(t.alice, ws.id, { emoji: "📅", text: "In a meeting" });
+    // Clearing isn't remembered.
+    t.team.setStatus(t.alice, ws.id, { emoji: null, text: null });
+    assert.deepEqual(t.team.recentStatuses(t.alice, ws.id), [{ emoji: "📅", text: "In a meeting" }, { emoji: "🚌", text: "Commuting" }]);
+
+    for (const n of [1, 2, 3, 4, 5, 6]) t.team.setStatus(t.alice, ws.id, { text: `Focus ${n}` });
+    const recent = t.team.recentStatuses(t.alice, ws.id);
+    assert.equal(recent.length, 5);
+    assert.deepEqual(recent[0], { emoji: null, text: "Focus 6" });
+
+    // Each person has their own list.
+    assert.deepEqual(t.team.recentStatuses(t.bob, ws.id), []);
+    t.team.forgetRecentStatuses(t.alice, ws.id);
+    assert.deepEqual(t.team.recentStatuses(t.alice, ws.id), []);
+  } finally {
+    t.close();
+  }
+});
+
 test("who can notify everyone: admins-only blocks @channel, @everyone and @here for members, in sends and edits", () => {
   const t = setup();
   try {

@@ -98,6 +98,8 @@ export function teamRoutes(): Route[] {
     r("GET", `/workspaces/${ID}/people`, ({ team, me, params, query }) => ({ people: team.people(me, params[0]!, query.get("q") ?? "") })),
     r("PATCH", `/workspaces/${ID}/me`, ({ team, me, params, body }) => team.updateProfile(me, params[0]!, body)),
     r("PUT", `/workspaces/${ID}/status`, ({ team, me, params, body }) => team.setStatus(me, params[0]!, body)),
+    r("GET", `/workspaces/${ID}/status/recent`, ({ team, me, params }) => ({ statuses: team.recentStatuses(me, params[0]!) })),
+    r("DELETE", `/workspaces/${ID}/status/recent`, ({ team, me, params }) => { team.forgetRecentStatuses(me, params[0]!); return { ok: true }; }),
     r("PUT", `/workspaces/${ID}/retention`, ({ team, me, params, body }) => team.setRetention(me, params[0]!, body.days)),
     r("PUT", `/workspaces/${ID}/broadcast`, ({ team, me, params, body }) => team.setBroadcast(me, params[0]!, body.broadcast)),
     r("PUT", `/workspaces/${ID}/presence`, ({ team, me, params, body }) => team.setPresence(me, params[0]!, body)),

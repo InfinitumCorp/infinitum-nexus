@@ -28,6 +28,7 @@ import {
   type SocialProviderId,
 } from "./social.ts";
 import { MapCidRepository, type CidRepository } from "./repository.ts";
+import { isPlatformAdminLocalPart } from "./platform-admin.ts";
 
 export { MAIL_DOMAIN };
 
@@ -344,6 +345,8 @@ const RESERVED = new Set([
   "admin", "root", "support", "security", "odin", "infinitum", "postmaster", "abuse",
   "welcome", "cloud", "wallet", "ledger", "noreply", "no-reply", "mail", "cumulus", "firm",
 ]);
+// "william" is not in RESERVED. William Aaron Turner registers that username at the
+// sign-in screen. Automatic names (social, organization SSO) skip it; see platform-admin.ts.
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -1121,7 +1124,7 @@ export class CidService {
     let base = hint.toLowerCase().replace(/[^a-z0-9._-]/g, "").replace(/^[._-]+/, "").slice(0, 24);
     if (base.length < 3) base = `${base}user`.slice(0, 24);
     let name = base;
-    const free = async (n: string) => !RESERVED.has(n) && !(await this.repo.cidForUsername(n)) && !(await this.addressTaken?.(`${n}@${this.mailDomain}`));
+    const free = async (n: string) => !RESERVED.has(n) && !isPlatformAdminLocalPart(n) && !(await this.repo.cidForUsername(n)) && !(await this.addressTaken?.(`${n}@${this.mailDomain}`));
     for (let i = 2; !(await free(name)); i++) name = `${base}${i}`;
     return name;
   }
@@ -1315,7 +1318,7 @@ export class CidService {
     if (!cid) {
       const base = (claims.email?.split("@")[0] ?? claims.sub).toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 24) || "member";
       let username = base.length >= 3 ? base : `${base}-user`;
-      for (let i = 2; (await this.repo.cidForUsername(username)) || RESERVED.has(username); i++) username = `${base}${i}`;
+      for (let i = 2; (await this.repo.cidForUsername(username)) || RESERVED.has(username) || isPlatformAdminLocalPart(username); i++) username = `${base}${i}`;
       const account = await this.createAccount({ username, orgId });
       account.federated = { issuer: claims.iss, subject: claims.sub };
       await this.repo.putAccount(account);

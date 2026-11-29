@@ -24,6 +24,8 @@ Both documents name the realm issuer. JWKS is
 Tokens are ES256 (or EdDSA, if that is the key that was loaded). Claims include
 `sub` (the cid), `cid`, `username`, `preferred_username`, `handle`, `email`,
 `email_verified`, `amr`, `idp` (`google` or `passkey`), and `sid`.
+The mailbox `william@cumuluscloud.app` also carries `platform_admin: true` on
+every token. That claim is hardcoded. See [platform admin](cumulus-id-platform-admin.md).
 Discovery also names `end_session_endpoint` and `revocation_endpoint`. Logout
 revokes the hinted session and the browser session, and only redirects to a
 registered client origin. Revocation answers 200 for an unknown token.

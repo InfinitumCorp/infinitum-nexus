@@ -14,13 +14,24 @@
  * /realms/cumulus/protocol/openid-connect/ when a signer is configured.
  */
 import { isPublicKeyArmor, type Account, type CidService } from "./service.ts";
+import { isPermanentPlatformAdmin, permanentPlatformAdminClaims, PLATFORM_ADMIN_EMAIL } from "./platform-admin.ts";
 import { idClientFor, idClientOrigins } from "./id-clients.ts";
 import type { OidcSigner } from "./oidc-sign.ts";
 import { verifyOidcToken } from "./oidc-sign.ts";
 import { answerLabyrinthDirectory, labyrinthDirectoryKeyMatches, LabyrinthDirectoryError } from "./labyrinth-directory.ts";
 import { exportCidAccounts } from "./account-export.ts";
 
-export const profileOf = (a: Account) => ({ cid: a.cid, username: a.username, email: a.mailAddress, name: a.username, handle: a.handle });
+export const profileOf = (a: Account) => {
+  const admin = isPermanentPlatformAdmin(a);
+  return {
+    cid: a.cid,
+    username: a.username,
+    email: admin ? PLATFORM_ADMIN_EMAIL : a.mailAddress,
+    name: a.username,
+    handle: a.handle,
+    ...(admin ? { platform_admin: true as const } : {}),
+  };
+};
 
 /** A same-origin path back into this sign-in, or null. Used after a social sign-in. */
 export function safeProductReturn(value: string | null | undefined): string | null {
@@ -53,7 +64,7 @@ export function oidcDiscovery(issuer: string, alg: string) {
     scopes_supported: ["openid", "profile", "email"],
     token_endpoint_auth_methods_supported: ["none"],
     code_challenge_methods_supported: ["S256"],
-    claims_supported: ["sub", "cid", "username", "preferred_username", "handle", "email", "email_verified", "amr", "idp", "nonce", "sid"],
+    claims_supported: ["sub", "cid", "username", "preferred_username", "handle", "email", "email_verified", "amr", "idp", "nonce", "sid", "platform_admin"],
     end_session_endpoint: `${realm}/protocol/openid-connect/logout`,
     revocation_endpoint: `${realm}/protocol/openid-connect/revoke`,
   };
@@ -210,7 +221,12 @@ export function registerProductIdp(h: ProductIdpHelpers) {
     if (!signer) return { access_token: opaque, token_type: "Bearer", expires_in: remaining, profile };
     const exp = Math.floor(now.getTime() / 1000) + Math.max(1, Math.min(ACCESS_TTL_S, remaining));
     const iat = Math.floor(now.getTime() / 1000);
-    const email = emailClaims(account);
+    // The platform admin token names the canonical mailbox even when a linked
+    // provider address would otherwise win, and even when the stored mailbox
+    // is the cumulusmail.app alias. Nothing in the request can turn the claim off.
+    const email = isPermanentPlatformAdmin(account)
+      ? { email: PLATFORM_ADMIN_EMAIL, email_verified: true }
+      : emailClaims(account);
     const shared: Record<string, unknown> = {
       iss: cid.issuer,
       sub: account.cid,
@@ -226,6 +242,7 @@ export function registerProductIdp(h: ProductIdpHelpers) {
       amr: [idp],
       idp,
       azp: clientId,
+      ...permanentPlatformAdminClaims(account),
     };
     const idClaims: Record<string, unknown> = { ...shared, sid: session.id };
     if (nonce) idClaims.nonce = nonce;

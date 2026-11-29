@@ -5,7 +5,11 @@ import { timingSafeEqual } from "node:crypto";
 import type { SpectreCRM } from "../core/crm.ts";
 import { createWorkflow, deleteWorkflow, getWorkflow, runDue, updateWorkflow, type AutomationEngine } from "../core/automations.ts";
 import { receiveSms, sendMessage, threads, verifyTwilioSignature, type Providers } from "../core/messaging.ts";
-import type { GrowthApi } from "./growth-routes.ts";
+import { limiter, type GrowthApi } from "./growth-routes.ts";
+import { createInvoice, getInvoice, invoiceDashboard, invoiceLink, publicInvoice, saveInvoiceSettings, sendInvoice, setInvoiceStatus, updateInvoice } from "../core/invoices.ts";
+import { openReview, requestReviews, respondToReview, reviewDashboard, saveReviewSettings } from "../core/reputation.ts";
+import { growthReport } from "../core/reporting.ts";
+import { audienceOf, createCampaign, deleteCampaign, getCampaign, runDueCampaigns, sendCampaign, updateCampaign } from "../core/campaigns.ts";
 
 /** A non-JSON response (e.g. TwiML for Twilio). */
 export class RawResponse {
@@ -69,8 +73,64 @@ export function registerEngageRoutes(api: EngageApi) {
     if (!api.cronSecret) throw httpError(503, "Set CRON_SECRET on the server to enable the scheduler");
     const given = String(ctx.req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
     if (!given || !sameSecret(given, api.cronSecret)) throw httpError(401, "Wrong scheduler secret");
-    return { resumed: await runDue(engine) };
+    return { resumed: await runDue(engine), campaigns: await runDueCampaigns(crm, providers) };
   }, false, { csrf: false });
+
+  /* ---------------- Campaigns ---------------- */
+
+  const audienceView = (ctx: any, audience: unknown, channel: unknown) => {
+    const ch = channel === "sms" ? "sms" : "email";
+    const a = (audience && typeof audience === "object" ? audience : {}) as { listId?: string; tags?: unknown };
+    const r = audienceOf(crm, ws(ctx), { listId: a.listId ? String(a.listId) : undefined, tags: Array.isArray(a.tags) ? a.tags.map(String) : typeof a.tags === "string" ? a.tags.split(",") : undefined }, ch);
+    return { total: r.total, optedOut: r.optedOut, noAddress: r.noAddress, capped: r.capped, sample: r.contacts.slice(0, 8).map((c) => c.name) };
+  };
+  route("GET", "/api/crm/campaigns", (ctx) => crm.list("campaigns", ws(ctx)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+  route("POST", "/api/crm/campaigns/preview", (ctx) => audienceView(ctx, ctx.body.audience, ctx.body.channel));
+  route("POST", "/api/crm/campaigns", (ctx) => createCampaign(crm, ws(ctx), me(ctx), ctx.body));
+  route("GET", "/api/crm/campaigns/:id", (ctx) => {
+    const c = getCampaign(crm, ws(ctx), ctx.params.id);
+    return { ...c, audienceNow: c.status === "sent" ? undefined : audienceView(ctx, c.audience, c.channel) };
+  });
+  route("PATCH", "/api/crm/campaigns/:id", (ctx) => updateCampaign(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body));
+  route("DELETE", "/api/crm/campaigns/:id", async (ctx) => { await deleteCampaign(crm, ws(ctx), me(ctx), ctx.params.id); return { ok: true }; });
+  route("POST", "/api/crm/campaigns/:id/send", (ctx) => sendCampaign(crm, providers, ws(ctx), me(ctx), ctx.params.id));
+
+  /* ---------------- Reputation ---------------- */
+
+  const reviewLimit = limiter(30, 60_000);
+  route("GET", "/api/crm/reviews", (ctx) => reviewDashboard(crm, ws(ctx)));
+  route("PUT", "/api/crm/reviews/settings", (ctx) => saveReviewSettings(crm, ws(ctx), me(ctx), ctx.body));
+  route("POST", "/api/crm/reviews/request", (ctx) =>
+    requestReviews(crm, providers, ws(ctx), me(ctx), { contactIds: ctx.body.contactIds, channel: ctx.body.channel, message: ctx.body.message, origin: api.origin }));
+  route("GET", "/api/public/reviews/:token", (ctx) => {
+    if (!reviewLimit(ctx.req, "open")) throw httpError(429, "Too many requests. Please try again in a minute.");
+    return openReview(crm, ctx.params.token);
+  }, false);
+  route("POST", "/api/public/reviews/:token", (ctx) => {
+    if (!reviewLimit(ctx.req, "respond")) throw httpError(429, "Too many requests. Please try again in a minute.");
+    return respondToReview(crm, ctx.params.token, ctx.body);
+  }, false);
+
+  /* ---------------- Invoices ---------------- */
+
+  const invoiceLimit = limiter(60, 60_000);
+  route("GET", "/api/crm/reports/growth", (ctx) => growthReport(crm, ws(ctx), Number(ctx.query.get("days") ?? 30)));
+  route("GET", "/api/crm/invoices", (ctx) => invoiceDashboard(crm, ws(ctx)));
+  route("PUT", "/api/crm/invoices/settings", (ctx) => saveInvoiceSettings(crm, ws(ctx), me(ctx), ctx.body));
+  route("POST", "/api/crm/invoices", (ctx) => createInvoice(crm, ws(ctx), me(ctx), ctx.body));
+  route("GET", "/api/crm/invoices/:id", (ctx) => { const { token: _t, ...inv } = getInvoice(crm, ws(ctx), ctx.params.id); return inv; });
+  route("PATCH", "/api/crm/invoices/:id", async (ctx) => { const { token: _t, ...inv } = await updateInvoice(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body); return inv; });
+  route("POST", "/api/crm/invoices/:id/status", async (ctx) => { const { token: _t, ...inv } = await setInvoiceStatus(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body.status); return inv; });
+  route("POST", "/api/crm/invoices/:id/send", async (ctx) => {
+    const r = await sendInvoice(crm, providers, ws(ctx), me(ctx), ctx.params.id, { channel: ctx.body.channel, origin: api.origin });
+    const { token: _t, ...inv } = r.invoice;
+    return { invoice: inv, delivery: r.delivery, error: r.error };
+  });
+  route("GET", "/api/crm/invoices/:id/link", (ctx) => invoiceLink(crm, ws(ctx), ctx.params.id, api.origin));
+  route("GET", "/api/public/invoices/:token", (ctx) => {
+    if (!invoiceLimit(ctx.req, "invoice")) throw httpError(429, "Too many requests. Please try again in a minute.");
+    return publicInvoice(crm, ctx.params.token);
+  }, false);
 
   /* ---------------- Conversations ---------------- */
 

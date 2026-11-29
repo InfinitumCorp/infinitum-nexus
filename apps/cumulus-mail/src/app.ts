@@ -84,6 +84,12 @@ export interface MailAppDeps {
    * Stripe doesn't serve, such as the Russia server. Defaults to on.
    */
   billing?: boolean;
+  /**
+   * false turns off the FIRM Wallet: no /api/wallet routes and no payments attached to mail
+   * (MAIL_WALLET=off), for copies where Firmament and FIRM are not offered, such as the Russia server.
+   * Defaults to on.
+   */
+  wallet?: boolean;
   /** Upstream mode only: how Mail calls the Cumulus://ID token endpoint. Defaults to fetch (tests inject one). */
   upstreamFetch?: typeof fetch;
 }
@@ -213,7 +219,13 @@ export function billingEnabled(env: Record<string, string | undefined> = process
   return !/^(off|false|0|no)$/i.test(env.MAIL_BILLING?.trim() ?? "");
 }
 
+/** MAIL_WALLET=off (or false/0/no) turns the FIRM Wallet off; anything else, or unset, leaves it on. */
+export function walletEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return !/^(off|false|0|no)$/i.test(env.MAIL_WALLET?.trim() ?? "");
+}
+
 export function createMailApp(deps: MailAppDeps) {
+  const walletOn = deps.wallet !== false;
   const { suite } = deps;
   const { cid, mail } = suite;
   const ai = deps.ai ?? sharedRouter();
@@ -470,7 +482,7 @@ export function createMailApp(deps: MailAppDeps) {
     const view = { ...(await mail.view(cidValue)), quota: await mail.quotaOf(cidValue) };
     const prefix = `${cidValue}|`;
     const own = Object.fromEntries([...briefs].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
-    return { ...view, messages: view.messages.map((m) => ({ ...m, kind: classify(m) })), briefs: own, account: await suite.summary(cidValue), tunnel: { fingerprint: mail.fingerprint(cidValue), atRest: suite.tunnel.persistent } };
+    return { ...view, messages: view.messages.map((m) => ({ ...m, kind: classify(m) })), briefs: own, account: await suite.summary(cidValue), tunnel: { fingerprint: mail.fingerprint(cidValue), atRest: suite.tunnel.persistent }, features: { wallet: walletOn } };
   };
 
   /* ---------------- Cumulus://ID sign-in ---------------- */
@@ -611,6 +623,7 @@ export function createMailApp(deps: MailAppDeps) {
   route("POST", "/api/send", async (ctx) => {
     const b = ctx.body;
     const payment = b.payment && str(b.payment.amount) ? { asset: str(b.payment.asset, 10), amount: str(b.payment.amount, 30) } : undefined;
+    if (payment && !walletOn) throw new HttpError(400, "Payments are off on this server");
     const result = await mail.send(me(ctx), {
       to: str(b.to, 4000), cc: str(b.cc ?? "", 4000), subject: str(b.subject, 300), body: str(b.body),
       threadId: b.threadId ? str(b.threadId, 80) : undefined, draftId: b.draftId ? str(b.draftId, 80) : undefined, payment,
@@ -622,6 +635,7 @@ export function createMailApp(deps: MailAppDeps) {
   route("POST", "/api/schedule", async (ctx) => {
     const b = ctx.body;
     const payment = b.payment && str(b.payment.amount) ? { asset: str(b.payment.asset, 10), amount: str(b.payment.amount, 30) } : undefined;
+    if (payment && !walletOn) throw new HttpError(400, "Payments are off on this server");
     const result = await mail.schedule(me(ctx), {
       to: str(b.to, 4000), cc: str(b.cc ?? "", 4000), subject: str(b.subject, 300), body: str(b.body),
       threadId: b.threadId ? str(b.threadId, 80) : undefined, draftId: b.draftId ? str(b.draftId, 80) : undefined, payment,
@@ -793,6 +807,8 @@ export function createMailApp(deps: MailAppDeps) {
 
   /* ---------------- FIRM Wallet, inside Mail ---------------- */
 
+  // Off (MAIL_WALLET=off): no wallet routes at all, so they answer 404.
+  if (walletOn) {
   route("GET", "/api/wallet", async (ctx) => {
     const w = (await suite.wallets.get(me(ctx)))!;
     return { address: w.address, balances: await suite.wallets.balances(me(ctx)), history: await Promise.all((await suite.wallets.history(me(ctx))).map(async (t) => ({ ...t, direction: t.to === me(ctx) ? "in" : "out", counterparty: t.from === null ? "Settlement" : await mail.addressOf(t.to === me(ctx) ? t.from : t.to) }))) };
@@ -802,6 +818,7 @@ export function createMailApp(deps: MailAppDeps) {
     const tx = await suite.pay(me(ctx), str(ctx.body.to, 200), str(ctx.body.asset, 10), str(ctx.body.amount, 30), str(ctx.body.memo ?? "", 140));
     return { tx, state: await state(me(ctx)) };
   });
+  }
 
   /* ---------------- HTTP plumbing ---------------- */
 
@@ -827,7 +844,7 @@ export function createMailApp(deps: MailAppDeps) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Frame-Options", "DENY");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://api2.amplitude.com https://api.amplitude.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const requestOrigin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
     const cors = cumulusCorsHeaders(requestOrigin);
     for (const [name, value] of Object.entries(cors)) res.setHeader(name, value);

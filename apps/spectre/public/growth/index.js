@@ -1002,6 +1002,36 @@ function linkEditor(l) {
 }
 
 S.view("links", renderLinks);
+/* ---------------- Web chat ---------------- */
+
+async function renderWebchat() {
+  const s = await api("GET", "/api/crm/webchat");
+  const link = s.key ? `${location.origin}/chat.html?k=${s.key}` : "";
+  const button = link ? `<a href="${link}" target="_blank" rel="noopener" style="position:fixed;right:20px;bottom:20px;z-index:9999;padding:12px 18px;background:#111;color:#fff;font:600 15px system-ui,sans-serif;text-decoration:none;border-radius:24px">${esc(s.title || "Chat with us")}</a>` : "";
+  main().innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Web chat</h1><span class="pill ${s.enabled ? "low" : ""}">${s.enabled ? "on" : "off"}</span></div>
+      <p class="muted">A “Chat with us” button for your website. Visitors leave their name, an email or phone and a message; it arrives in Conversations, and you reply by email or text. It isn't a live chat, and the page tells visitors so.</p>
+      <form id="wc">
+        <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}>Turn web chat on</label>
+        <label class="field">Title<input class="input" name="title" maxlength="60" value="${esc(s.title)}"></label>
+        <label class="field">Greeting<textarea class="input" name="greeting" rows="2" maxlength="300">${esc(s.greeting)}</textarea></label>
+        <label class="field">Tag people who write in (comma separated)<input class="input" name="tags" value="${esc(s.tags.join(", "))}" placeholder="web-chat"></label>
+        <button class="btn primary">Save</button>
+      </form>
+      ${link ? `<div class="section"><h2>Add it to your website</h2>
+        ${copyable("Chat page", link)}
+        ${copyable("Button for your site (paste before </body>)", button)}
+        <div class="row wrap"><a class="btn small" href="${esc(link)}" target="_blank" rel="noopener">Open the chat page</a><button class="btn ghost small" id="new-key">Make a new address</button></div>
+        <p class="faint small">A new address turns the old one off, for example if it's being misused.</p></div>` : ""}
+    </div>`;
+  wireCopy(main());
+  const f = S.$("#wc");
+  f.onsubmit = (e) => { e.preventDefault(); act(async () => { await api("PUT", "/api/crm/webchat", { enabled: f.enabled.checked, title: f.title.value, greeting: f.greeting.value, tags: tagsIn(f.tags.value) }); renderWebchat(); }, "Saved"); };
+  S.$("#new-key")?.addEventListener("click", () => { if (confirm("Make a new chat address? The current one stops working, so update your website.")) act(async () => { await api("PUT", "/api/crm/webchat", { newKey: true }); renderWebchat(); }, "New address made"); });
+}
+
+S.view("webchat", renderWebchat);
 S.view("contacts", renderContacts);
 S.view("inbox", renderInbox);
 S.view("forms", renderForms);

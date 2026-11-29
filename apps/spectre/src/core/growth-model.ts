@@ -181,7 +181,7 @@ export interface WorkflowJob {
 
 /* ---------------- Conversations ---------------- */
 
-export type Channel = "email" | "sms" | "note";
+export type Channel = "email" | "sms" | "note" | "chat";
 
 export interface Message {
   id: string;

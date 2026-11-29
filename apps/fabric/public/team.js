@@ -1031,7 +1031,7 @@ async function showMembers() {
 }
 
 function personRow(p, extra = []) {
-  return h("li", {}, dot(p), h("button", { type: "button", class: "link", onclick: tryRun(() => showProfile(p)) }, personName(p)), h("span", { class: "meta" }, ` @${p.username}${p.title ? ` · ${p.title}` : ""}${p.role !== "member" ? ` · ${p.role}` : ""}${p.deactivated ? " · deactivated" : ""}`),
+  return h("li", {}, dot(p), h("button", { type: "button", class: "link", onclick: tryRun(() => showProfile(p)) }, personName(p)), h("span", { class: "meta" }, ` @${p.username}${p.pronouns ? ` · ${p.pronouns}` : ""}${p.title ? ` · ${p.title}` : ""}${p.role !== "member" ? ` · ${p.role}` : ""}${p.deactivated ? " · deactivated" : ""}`),
     extra.length ? h("button", { type: "button", class: "link", "aria-label": `More for ${p.username}`, onclick: (e) => menu(e.currentTarget, extra) }, " ⋯") : null);
 }
 
@@ -1041,7 +1041,8 @@ async function showProfile(p) {
   const admin = state.bar.workspace.role === "owner";
   panel(p.displayName,
     h("p", {}, dot(p), ` ${p.presence === "active" ? "Active" : "Away"}${p.dnd ? ` · ${p.quietHours ? "Outside working hours, notifications" : "Do not disturb"} until ${time(p.dndUntil)}` : ""}`),
-    h("p", {}, `@${p.username}`), p.title ? h("p", {}, p.title) : null,
+    h("p", {}, `@${p.username}${p.pronouns ? ` · ${p.pronouns}` : ""}`), p.title ? h("p", {}, p.title) : null,
+    p.timeZone ? h("p", { class: "meta t-local-time" }, localTime(p.timeZone)) : null,
     p.statusEmoji || p.statusText ? h("p", {}, `${p.statusEmoji || ""} ${p.statusText || ""}${p.statusUntil ? ` · until ${when(p.statusUntil)}` : ""}`) : null,
     h("p", { class: "t-row" },
       !isMe ? h("button", { type: "button", class: "btn primary small", onclick: tryRun(async () => { const c = await api(T(`/workspaces/${state.wsId}/conversations`), { method: "POST", body: { people: [p.username] } }); await openChannel(c.id); }) }, "Message") : null,
@@ -1057,10 +1058,44 @@ async function showProfile(p) {
   );
 }
 
+/** "4:05 PM local time", plus how far ahead or behind you they are. */
+function localTime(zone) {
+  try {
+    const now = new Date();
+    const at = new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(now);
+    const minute = Math.floor(now.getTime() / 60000) * 60000;
+    const offset = (z) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(now).map((x) => [x.type, x.value])); return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - minute; };
+    const diff = Math.round((offset(zone) - offset(Intl.DateTimeFormat().resolvedOptions().timeZone)) / 900000) / 4;
+    const rel = diff === 0 ? "same time as you" : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? "hour" : "hours"} ${diff > 0 ? "ahead" : "behind"}`;
+    return `🕒 ${at} local time · ${rel}`;
+  } catch {
+    return "";
+  }
+}
+
+function zoneOptions(current) {
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let zones = [];
+  try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* older browser: offer yours and the current one */ }
+  const all = [...new Set([mine, current, ...zones].filter(Boolean))].sort();
+  return [["", "Not set"], ...all.map((z) => [z, z === mine ? `${z} (this device)` : z])];
+}
+
 async function editProfile() {
   const me = state.bar.me;
-  const r = await dialog("Edit profile", [{ name: "displayName", label: "Display name", value: me.displayName, max: 80 }, { name: "title", label: "Title", value: me.title || "", max: 100 }], "Save");
-  if (r) { await api(T(`/workspaces/${state.wsId}/me`), { method: "PATCH", body: r }); peopleCache.at = 0; await loadSidebar(); }
+  const r = await dialog("Edit profile", [
+    { name: "displayName", label: "Display name", value: me.displayName, max: 80 },
+    { name: "title", label: "Title", value: me.title || "", max: 100 },
+    { name: "pronouns", label: "Pronouns", value: me.pronouns || "", max: 30, placeholder: "e.g. she/her, they/them" },
+    { name: "timeZone", label: "Time zone", type: "select", options: zoneOptions(me.timeZone), value: me.timeZone || "" },
+    { note: "Your time zone lets people see your local time on your profile." },
+  ], "Save");
+  if (!r) return;
+  const updated = await api(T(`/workspaces/${state.wsId}/me`), { method: "PATCH", body: r });
+  peopleCache.at = 0;
+  await loadSidebar();
+  if (location.hash === "#/v/people") await showView("people");
+  await showProfile(updated);
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

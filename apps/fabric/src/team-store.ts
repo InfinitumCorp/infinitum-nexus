@@ -17,6 +17,8 @@ export interface MemberRow {
   dndUntil: string | null; away: number; joinedAt: string; deactivatedAt: string | null;
   /** JSON NotifySchedule, or null for notifications at any time. */
   notifySchedule?: string | null;
+  pronouns?: string | null;
+  timeZone?: string | null;
 }
 export interface ChannelRow {
   id: string; workspaceId: string; kind: ChannelKind; name: string | null; topic: string; purpose: string;
@@ -379,6 +381,8 @@ export class TeamStore {
     const workspaceMemberColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_members)").map((c) => c.name));
     if (!workspaceMemberColumns.has("sealed_keywords")) this.db.exec("ALTER TABLE team_members ADD COLUMN sealed_keywords TEXT");
     if (!workspaceMemberColumns.has("notify_schedule")) this.db.exec("ALTER TABLE team_members ADD COLUMN notify_schedule TEXT");
+    if (!workspaceMemberColumns.has("pronouns")) this.db.exec("ALTER TABLE team_members ADD COLUMN pronouns TEXT");
+    if (!workspaceMemberColumns.has("time_zone")) this.db.exec("ALTER TABLE team_members ADD COLUMN time_zone TEXT");
     const workspaceColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_workspaces)").map((c) => c.name));
     if (!workspaceColumns.has("retention_days")) this.db.exec("ALTER TABLE team_workspaces ADD COLUMN retention_days INTEGER");
     const channelColumns = new Set(this.all<{ name: string }>("PRAGMA table_info(team_channels)").map((c) => c.name));

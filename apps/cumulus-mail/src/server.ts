@@ -13,6 +13,7 @@ import { labyrinthFromEnvironment } from "@infinitum/lbrnth";
  *   Social sign-in variables, as in +SPCTR (GOOGLE_CLIENT_ID, ...). Callback:
  *   {MAIL_ORIGIN}/api/auth/oauth/{provider}/callback
  *   MAIL_BILLING=off  no billing routes and no calls to the revenue API (Stripe doesn't serve Russia)
+ *   MAIL_WALLET=off   no FIRM Wallet and no payments attached to mail (Russia)
  *
  * Outside mail without Cloudflare (README, "Node mode with Postfix"):
  *   MAIL_INBOUND_PORT, MAIL_INBOUND_TOKEN(_FILE), MAIL_INBOUND_AUTHSERV_ID  Postfix -> Mail (node-mail.ts)
@@ -23,7 +24,7 @@ import { join } from "node:path";
 import { Ledger, FileStore, generateSigner, signerFromPrivateKey } from "@infinitum/firmament";
 import { cookieDomainForHost, readCumulusDomain, socialFromEnv, upstreamIssuerFromEnv } from "@infinitum/cid";
 import { createCumulus, emptyCumulusStores, loadCumulusStores, loadOrCreateMasterKey, loadSnapshot, saveCumulusStores, saveSnapshot } from "@infinitum/cumulus";
-import { billingEnabled, createMailApp } from "./app.ts";
+import { billingEnabled, createMailApp, walletEnabled } from "./app.ts";
 import { inboundConfigFromEnv, startInboundListener, startOutboundLoop } from "./node-mail.ts";
 import { deliverOutbound } from "./outbound.ts";
 import { smtpConfigFromEnv, smtpSender } from "./smtp.ts";
@@ -74,6 +75,7 @@ const app = createMailApp({
   suite,
   files,
   billing,
+  wallet: walletEnabled(),
   workspaceStore,
   publicDir: join(import.meta.dirname, "..", "public"),
   origin,

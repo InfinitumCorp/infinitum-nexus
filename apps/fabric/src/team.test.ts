@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { FabricIdentity } from "./auth.ts";
 import { FabricServiceError, touchUser } from "./service.ts";
 import { FabricStore } from "./store.ts";
-import { TeamService, parseIceServers, parseQuery, parseReminder, type TeamEvent } from "./team.ts";
+import { TeamService, dueDate, imageType, nextRun, parseIceServers, parseQuery, parseReminder, quietUntil, type TeamEvent } from "./team.ts";
 
 const ISSUER = "https://id.cumuluscloud.app/realms/cumulus";
 function person(n: number, username: string): FabricIdentity {
@@ -422,4 +422,702 @@ test("FABRIC_ICE_SERVERS parsing", () => {
   ]);
   assert.throws(() => parseIceServers("{}"), /JSON list/);
   assert.throws(() => parseIceServers('[{"urls":"https://example.org"}]'), /stun:/);
+});
+
+test("sharing a message: live link, access-checked, never across workspaces", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true, members: ["bob"] });
+    const original = t.team.send(t.alice, secret.id, { text: "launch is Friday" }).message!;
+
+    // Cara can't see the private channel, so she can't share from it.
+    assert.throws(() => t.team.share(t.cara, original.id, { channelId: general.id }), status(404));
+    const shared = t.team.share(t.bob, original.id, { channelId: general.id, text: "FYI" });
+    assert.equal(shared.channelId, general.id);
+    assert.equal(shared.message!.text, "FYI");
+    const forBob = t.team.getMessage(t.bob, shared.message!.id).shared;
+    assert.ok(forBob && forBob.available);
+    assert.equal(forBob.text, "launch is Friday");
+    assert.equal(forBob.channelName, "secret");
+    assert.equal(forBob.sender.username, "alice");
+    // Cara sees the comment, not the private message.
+    assert.deepEqual(t.team.getMessage(t.cara, shared.message!.id).shared, { available: false });
+
+    // Edits show through; sharing a share shares the original.
+    t.team.edit(t.alice, original.id, "launch is Monday");
+    const again = t.team.share(t.alice, shared.message!.id, { channelId: general.id });
+    const inner = t.team.getMessage(t.alice, again.message!.id).shared;
+    assert.ok(inner && inner.available);
+    assert.equal(inner.id, original.id);
+    assert.equal(inner.text, "launch is Monday");
+
+    // Deleting the original removes it from every share.
+    t.team.remove(t.alice, original.id);
+    assert.equal(t.team.getMessage(t.bob, shared.message!.id).shared, null);
+    assert.throws(() => t.team.share(t.bob, original.id, { channelId: general.id }), status(400));
+
+    // You must be able to post where you share, and it stays in the workspace.
+    const other = t.team.createWorkspace(t.bob, "Other");
+    const otherGeneral = t.team.sidebar(t.bob, other.id).channels.find((c) => c.name === "general")!;
+    const hello = t.team.send(t.bob, general.id, { text: "hello" }).message!;
+    assert.throws(() => t.team.share(t.bob, hello.id, { channelId: otherGeneral.id }), status(400));
+    assert.throws(() => t.team.share(t.cara, hello.id, { channelId: secret.id }), status(404));
+  } finally {
+    t.close();
+  }
+});
+
+test("nextRun: daily, weekday and weekly times in the creator's time zone", () => {
+  // Friday 2026-11-13 10:00 UTC = 13:00 in Moscow (UTC+3).
+  const from = new Date("2026-11-13T10:00:00.000Z");
+  assert.equal(nextRun("day", 9 * 60, null, 180, from), "2026-11-14T06:00:00.000Z", "09:00 Moscow tomorrow");
+  assert.equal(nextRun("day", 14 * 60, null, 180, from), "2026-11-13T11:00:00.000Z", "14:00 Moscow later today");
+  assert.equal(nextRun("weekday", 9 * 60, null, 180, from), "2026-11-16T06:00:00.000Z", "skips the weekend");
+  assert.equal(nextRun("week", 10 * 60, 3, 0, from), "2026-11-18T10:00:00.000Z", "next Wednesday");
+  assert.equal(nextRun("day", 30, null, -300, new Date("2026-11-14T05:00:00.000Z")), "2026-11-14T05:30:00.000Z", "00:30 in New York");
+});
+
+test("workflows: welcome new members, post on a schedule, pause and permissions", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const welcome = t.team.createWorkflow(t.alice, general.id, { kind: "welcome", name: "Hello", text: "Welcome, {name}! Read the pins first." });
+    assert.equal(welcome.kind, "welcome");
+    const raw = t.store.database.prepare("SELECT ciphertext FROM team_workflows").get() as { ciphertext: string };
+    assert.doesNotMatch(raw.ciphertext, /pins/, "workflow text is sealed");
+
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const self = t.team.openConversation(t.bob, ws.id, []);
+    const got = t.team.list(t.bob, self.id).messages.at(-1)!;
+    assert.equal(got.text, "Welcome, Bob! Read the pins first.");
+    assert.equal(got.app!.name, "Hello · #general");
+    assert.ok(t.team.activity(t.bob, ws.id).some((a) => a.message.id === got.id), "the welcome shows in Activity");
+
+    assert.throws(() => t.team.createWorkflow(t.bob, general.id, { kind: "recurring", text: "x", every: "day", at: "25:00" }), status(400));
+    assert.throws(() => t.team.createWorkflow(t.bob, general.id, { kind: "recurring", text: "x", every: "week", at: "09:00" }), status(400));
+    const standup = t.team.createWorkflow(t.bob, general.id, { kind: "recurring", name: "Standup", text: "What are you working on today?", every: "day", at: "10:30", tzOffset: 0 });
+    assert.equal(standup.nextRunAt, "2026-11-12T10:30:00.000Z");
+    assert.equal(standup.at, "10:30");
+
+    t.advance(31 * 60_000);
+    assert.equal(t.team.tick().sent, 1);
+    const posted = t.team.list(t.alice, general.id).messages.at(-1)!;
+    assert.equal(posted.text, "What are you working on today?");
+    assert.deepEqual(posted.app, { id: standup.id, name: "Standup" });
+    assert.equal(posted.sender.username, "bob");
+    assert.equal(t.team.tick().sent, 0, "runs once per day");
+    assert.equal(t.team.workflows(t.alice, general.id).find((w) => w.id === standup.id)!.nextRunAt, "2026-11-13T10:30:00.000Z");
+
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    assert.throws(() => t.team.updateWorkflow(t.cara, standup.id, { paused: true }), status(403));
+    assert.equal(t.team.updateWorkflow(t.alice, standup.id, { paused: true }).paused, true, "admins can pause anyone's workflow");
+    t.advance(24 * 3600_000);
+    assert.equal(t.team.tick().sent, 0, "paused workflows do not run");
+    assert.equal(t.team.updateWorkflow(t.bob, standup.id, { paused: false }).nextRunAt, "2026-11-14T10:30:00.000Z");
+    t.team.deleteWorkflow(t.bob, standup.id);
+    assert.equal(t.team.workflows(t.alice, general.id).length, 1);
+  } finally {
+    t.close();
+  }
+});
+
+test("workspace export: admins get public channels, owners can add private ones, never direct messages", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const root = t.team.send(t.bob, general.id, { text: "Ship it on Friday" }).message!;
+    t.team.send(t.alice, general.id, { text: "Agreed", parentId: root.id });
+    t.team.react(t.cara, root.id, "🚀");
+    t.team.pin(t.alice, root.id, true);
+    t.team.createPoll(t.alice, general.id, { question: "Lunch?", options: ["Pizza", "Soup"] });
+    const gone = t.team.send(t.bob, general.id, { text: "oops" }).message!;
+    t.team.remove(t.bob, gone.id);
+    const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true, members: ["bob"] });
+    t.team.send(t.alice, secret.id, { text: "private plans" });
+    const dm = t.team.openConversation(t.alice, ws.id, ["bob"]);
+    t.team.send(t.alice, dm.id, { text: "just between us" });
+
+    assert.throws(() => t.team.exportWorkspace(t.bob, ws.id), status(403));
+    t.team.setRole(t.alice, ws.id, "bob", "admin");
+    assert.throws(() => t.team.exportWorkspace(t.bob, ws.id, { includePrivate: true }), status(403));
+
+    const pub = t.team.exportWorkspace(t.bob, ws.id);
+    assert.equal(pub.format, "fabric-teams-export/1");
+    assert.deepEqual(pub.channels.map((c) => c.name).sort(), ["general", "random"]);
+    const g = pub.channels.find((c) => c.name === "general")!;
+    const exported = g.messages.find((m) => m.id === root.id)!;
+    assert.equal(exported.text, "Ship it on Friday");
+    assert.equal(exported.user, "bob");
+    assert.equal(exported.replyCount, 1);
+    assert.equal(exported.pinned, true);
+    assert.deepEqual(exported.reactions, [{ emoji: "🚀", users: ["cara"] }]);
+    assert.equal(g.messages.find((m) => m.threadParent === root.id)!.text, "Agreed");
+    assert.deepEqual(g.messages.find((m) => m.poll)!.poll!.options.map((o) => o.text), ["Pizza", "Soup"]);
+    assert.ok(!g.messages.some((m) => m.id === gone.id), "deleted messages are left out");
+    assert.deepEqual(pub.people.map((p) => p.username), ["alice", "bob", "cara"]);
+    const all = JSON.stringify(pub);
+    assert.doesNotMatch(all, /private plans|just between us/);
+    assert.equal(pub.includes.directMessages, false);
+    assert.match(t.team.list(t.alice, general.id).messages.at(-1)!.text, /exported the workspace's public channel history/);
+
+    const full = t.team.exportWorkspace(t.alice, ws.id, { includePrivate: true });
+    assert.deepEqual(full.channels.map((c) => c.name).sort(), ["general", "random", "secret"]);
+    assert.doesNotMatch(JSON.stringify(full), /just between us/);
+  } finally {
+    t.close();
+  }
+});
+
+test("custom emoji: add, list, react, serve, remove; only raster images", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(40)]);
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    assert.equal(imageType(png), "image/png");
+    assert.equal(imageType(Buffer.from("GIF89a......")), "image/gif");
+    assert.equal(imageType(svg), null);
+
+    const added = t.team.addEmoji(t.bob, ws.id, { name: ":Party-Parrot:", data: png.toString("base64") });
+    assert.equal(added.name, "party-parrot");
+    assert.throws(() => t.team.addEmoji(t.alice, ws.id, { name: "party-parrot", data: png.toString("base64") }), status(409));
+    assert.throws(() => t.team.addEmoji(t.alice, ws.id, { name: "evil", data: svg.toString("base64") }), status(400));
+    assert.throws(() => t.team.addEmoji(t.alice, ws.id, { name: "bad name", data: png.toString("base64") }), status(400));
+    assert.throws(() => t.team.addEmoji(t.alice, ws.id, { name: "huge", data: Buffer.concat([png, Buffer.alloc(130_000)]).toString("base64") }), status(413));
+    assert.throws(() => t.team.addEmoji(t.cara, ws.id, { name: "outsider", data: png.toString("base64") }), status(404));
+    assert.ok(t.events.some((e) => e.event.type === "emoji" && e.event.name === "party-parrot"));
+
+    assert.deepEqual(t.team.sidebar(t.alice, ws.id).emoji, ["party-parrot"]);
+    assert.equal(t.team.emojis(t.alice, ws.id)[0]!.createdBy.username, "bob");
+    const image = t.team.emojiImage(t.alice, ws.id, "party-parrot");
+    assert.equal(image.mime, "image/png");
+    assert.ok(image.data.equals(png));
+    assert.throws(() => t.team.emojiImage(t.cara, ws.id, "party-parrot"), status(404));
+    const stored = t.store.database.prepare("SELECT ciphertext FROM team_emoji").get() as { ciphertext: string };
+    assert.ok(!stored.ciphertext.includes(png.toString("base64").slice(0, 20)), "emoji images are sealed at rest");
+
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const msg = t.team.send(t.alice, general.id, { text: "ship it :party-parrot:" }).message!;
+    assert.equal(t.team.react(t.bob, msg.id, ":party-parrot:")[0]!.emoji, ":party-parrot:");
+
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    assert.throws(() => t.team.removeEmoji(t.cara, ws.id, "party-parrot"), status(403));
+    t.team.removeEmoji(t.alice, ws.id, "party-parrot");
+    assert.deepEqual(t.team.sidebar(t.alice, ws.id).emoji, []);
+    assert.throws(() => t.team.emojiImage(t.alice, ws.id, "party-parrot"), status(404));
+  } finally {
+    t.close();
+  }
+});
+
+test("sidebar sections are personal: create, move channels, reorder, collapse, delete", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const dm = t.team.openConversation(t.alice, ws.id, ["bob"]);
+    const projects = t.team.createSection(t.alice, ws.id, { name: "Projects" });
+    const people = t.team.createSection(t.alice, ws.id, { name: "People" });
+    assert.deepEqual(t.team.sections(t.alice, ws.id).map((s) => s.name), ["Projects", "People"]);
+    assert.deepEqual(t.team.sections(t.bob, ws.id), [], "sections are personal");
+
+    t.team.setChannelPrefs(t.alice, general.id, { sectionId: projects.id });
+    t.team.setChannelPrefs(t.alice, dm.id, { sectionId: people.id });
+    let bar = t.team.sidebar(t.alice, ws.id);
+    assert.equal(bar.channels.find((c) => c.id === general.id)!.sectionId, projects.id);
+    assert.equal(bar.direct.find((c) => c.id === dm.id)!.sectionId, people.id);
+    assert.equal(t.team.sidebar(t.bob, ws.id).channels.find((c) => c.id === general.id)!.sectionId, null);
+    // Bob can't use Alice's section.
+    assert.throws(() => t.team.setChannelPrefs(t.bob, general.id, { sectionId: projects.id }), status(404));
+    assert.throws(() => t.team.updateSection(t.bob, projects.id, { name: "Mine" }), status(404));
+
+    const moved = t.team.updateSection(t.alice, people.id, { position: 0, name: "Teammates", collapsed: true });
+    assert.deepEqual(moved.map((s) => [s.name, s.collapsed]), [["Teammates", true], ["Projects", false]]);
+    assert.throws(() => t.team.createSection(t.alice, ws.id, { name: "" }), status(400));
+
+    t.team.deleteSection(t.alice, projects.id);
+    bar = t.team.sidebar(t.alice, ws.id);
+    assert.equal(bar.channels.find((c) => c.id === general.id)!.sectionId, null, "channels go back to their default place");
+    assert.deepEqual(bar.sections.map((s) => s.name), ["Teammates"]);
+    t.team.setChannelPrefs(t.alice, dm.id, { sectionId: null });
+    assert.equal(t.team.sidebar(t.alice, ws.id).direct[0]!.sectionId, null);
+    assert.ok(t.events.some((e) => e.event.type === "sections" && e.subs.length === 1 && e.subs[0] === t.alice.sub));
+  } finally {
+    t.close();
+  }
+});
+
+test("task lists: add, assign, due dates, tick off, reorder, my tasks, access", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true, members: ["bob"] });
+
+    const a = t.team.createTask(t.alice, secret.id, { title: "Draft launch post", assignee: "bob", due: "2026-12-01", notes: "Keep it short" });
+    const b = t.team.createTask(t.bob, secret.id, { title: "Book the venue" });
+    assert.equal(a.assignee!.username, "bob");
+    assert.equal(a.due, "2026-12-01");
+    assert.equal(a.notes, "Keep it short");
+    const stored = t.store.database.prepare("SELECT ciphertext FROM team_tasks WHERE id = ?").get(a.id) as { ciphertext: string };
+    assert.ok(!stored.ciphertext.includes("launch"), "task titles are sealed at rest");
+
+    // Cara can't see the private channel's list, be assigned in it, or change it.
+    assert.throws(() => t.team.tasks(t.cara, secret.id), status(404));
+    assert.throws(() => t.team.createTask(t.alice, secret.id, { title: "x", assignee: "cara" }), status(400));
+    assert.throws(() => t.team.updateTask(t.cara, a.id, { done: true }), status(404));
+    assert.throws(() => t.team.createTask(t.alice, secret.id, { title: "x", due: "2026-02-30" }), status(400));
+    assert.throws(() => t.team.createTask(t.alice, secret.id, { title: " " }), status(400));
+    // In a public channel, anyone in the workspace can be assigned.
+    const c = t.team.createTask(t.alice, general.id, { title: "Say hi", assignee: "@cara" });
+    assert.equal(c.assignee!.username, "cara");
+
+    assert.deepEqual(t.team.myTasks(t.bob, ws.id).map((x) => x.title), ["Draft launch post"]);
+    assert.equal(t.team.sidebar(t.bob, ws.id).tasks, 1);
+    assert.equal(t.team.sidebar(t.cara, ws.id).tasks, 1);
+
+    // Reorder, then tick off: done tasks move to the end.
+    t.team.updateTask(t.bob, b.id, { position: 0 });
+    assert.deepEqual(t.team.tasks(t.alice, secret.id).map((x) => x.title), ["Book the venue", "Draft launch post"]);
+    const done = t.team.updateTask(t.bob, b.id, { done: true });
+    assert.equal(done.done, true);
+    assert.equal(done.doneBy!.username, "bob");
+    assert.deepEqual(t.team.tasks(t.alice, secret.id).map((x) => [x.title, x.done]), [["Draft launch post", false], ["Book the venue", true]]);
+    assert.equal(t.team.getChannel(t.alice, secret.id).openTasks, 1);
+    assert.equal(t.team.updateTask(t.alice, b.id, { done: false }).doneAt, null);
+
+    // Edit and reassign; the new assignee gets the event even outside the channel's members.
+    const edited = t.team.updateTask(t.alice, c.id, { title: "Say hello", assignee: "bob", due: null });
+    assert.equal(edited.title, "Say hello");
+    assert.equal(edited.due, null);
+    assert.ok(t.events.some((e) => e.event.type === "task" && e.event.taskId === c.id && e.event.action === "assigned"));
+    assert.equal(t.team.myTasks(t.cara, ws.id).length, 0);
+
+    // Leaving a private channel hides its tasks from "my tasks".
+    t.team.leaveChannel(t.bob, secret.id);
+    assert.deepEqual(t.team.myTasks(t.bob, ws.id).map((x) => x.title), ["Say hello"]);
+
+    t.team.deleteTask(t.alice, a.id);
+    assert.deepEqual(t.team.tasks(t.alice, secret.id).map((x) => x.title), ["Book the venue"]);
+    assert.equal(dueDate("2028-02-29"), "2028-02-29");
+  } finally {
+    t.close();
+  }
+});
+
+test("notification settings: per-channel level and private keywords", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    assert.equal(general.notify, null);
+    assert.equal(t.team.setChannelPrefs(t.alice, general.id, { notify: "all" }).notify, "all");
+    assert.equal(t.team.sidebar(t.bob, ws.id).channels.find((c) => c.id === general.id)!.notify, null, "settings are personal");
+    assert.equal(t.team.setChannelPrefs(t.alice, general.id, { notify: "default" }).notify, null);
+    assert.throws(() => t.team.setChannelPrefs(t.alice, general.id, { notify: "loud" }), status(400));
+
+    assert.deepEqual(t.team.setKeywords(t.alice, ws.id, "Launch, invoice\nlaunch,  "), ["launch", "invoice"]);
+    assert.deepEqual(t.team.sidebar(t.alice, ws.id).keywords, ["launch", "invoice"]);
+    assert.deepEqual(t.team.keywords(t.bob, ws.id), []);
+    const row = t.store.database.prepare("SELECT sealed_keywords FROM team_members WHERE sub = ?").get(t.alice.sub) as { sealed_keywords: string };
+    assert.ok(!row.sealed_keywords.includes("invoice"), "keywords are sealed at rest");
+    assert.ok(t.events.some((e) => e.event.type === "keywords" && e.subs.length === 1 && e.subs[0] === t.alice.sub));
+    assert.throws(() => t.team.setKeywords(t.alice, ws.id, Array.from({ length: 26 }, (_, i) => `w${i}`)), status(400));
+    assert.throws(() => t.team.setKeywords(t.alice, ws.id, ["x".repeat(41)]), status(400));
+    assert.throws(() => t.team.setKeywords(t.cara, ws.id, ["hi"]), status(404));
+    assert.deepEqual(t.team.setKeywords(t.alice, ws.id, []), []);
+    assert.deepEqual(t.team.keywords(t.alice, ws.id), []);
+  } finally {
+    t.close();
+  }
+});
+
+test("announcement channels: only admins and the creator post; thread replies optional", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const news = t.team.createChannel(t.bob, ws.id, { name: "news", members: ["cara", "alice"] });
+    assert.equal(news.posting, "everyone");
+    assert.equal(news.canPost, true);
+    // Only the creator or an admin can change it.
+    assert.throws(() => t.team.updateChannel(t.cara, news.id, { posting: "admins" }), status(403));
+    assert.throws(() => t.team.updateChannel(t.bob, news.id, { posting: "owners" }), status(400));
+    const limited = t.team.updateChannel(t.bob, news.id, { posting: "admins" });
+    assert.equal(limited.posting, "admins");
+    assert.equal(limited.threadReplies, true);
+
+    const post = t.team.send(t.bob, news.id, { text: "Release notes are out" }).message!;
+    t.team.send(t.alice, news.id, { text: "Admins can post too" });
+    assert.throws(() => t.team.send(t.cara, news.id, { text: "me too" }), status(403));
+    assert.throws(() => t.team.createPoll(t.cara, news.id, { question: "Q?", options: ["a", "b"] }), status(403));
+    assert.throws(() => t.team.schedule(t.cara, news.id, { text: "later", sendAt: new Date(Date.parse("2026-11-12T11:00:00Z")).toISOString() }), status(403));
+    // Replies in threads are still allowed, but not "also send to channel".
+    t.team.send(t.cara, news.id, { text: "Thanks!", parentId: post.id });
+    assert.throws(() => t.team.send(t.cara, news.id, { text: "Thanks!", parentId: post.id, alsoInChannel: true }), status(403));
+    const forCara = t.team.getChannel(t.cara, news.id);
+    assert.deepEqual([forCara.canPost, forCara.canReply], [false, true]);
+
+    t.team.updateChannel(t.alice, news.id, { threadReplies: false });
+    assert.throws(() => t.team.send(t.cara, news.id, { text: "again", parentId: post.id }), status(403));
+    assert.equal(t.team.getChannel(t.cara, news.id).canReply, false);
+    // Sharing into it counts as posting.
+    const general = t.team.sidebar(t.cara, ws.id).channels.find((c) => c.name === "general")!;
+    t.team.send(t.cara, general.id, { text: "hello" });
+
+    t.team.updateChannel(t.bob, news.id, { posting: "everyone" });
+    t.team.send(t.cara, news.id, { text: "open again" });
+    const notes = t.team.list(t.alice, news.id).messages.filter((m) => m.kind === "system").map((m) => m.text);
+    assert.ok(notes.some((n) => n.startsWith("limited posting")));
+    assert.ok(notes.includes("let everyone post in this channel"));
+    assert.throws(() => t.team.updateChannel(t.alice, t.team.openConversation(t.alice, ws.id, ["bob"]).id, { posting: "admins" }), status(400));
+  } finally {
+    t.close();
+  }
+});
+
+test("drafts: saved per person and channel, sealed, cleared by sending", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true });
+
+    const saved = t.team.saveDraft(t.alice, general.id, { text: "half a thought about the launch" })!;
+    assert.equal(saved.text, "half a thought about the launch");
+    t.team.saveDraft(t.alice, secret.id, { text: "private draft" });
+    assert.deepEqual(t.team.drafts(t.alice, ws.id).map((d) => d.text).sort(), ["half a thought about the launch", "private draft"]);
+    assert.equal(t.team.sidebar(t.alice, ws.id).drafts, 2);
+    assert.deepEqual(t.team.drafts(t.bob, ws.id), [], "drafts are personal");
+    const raw = t.store.database.prepare("SELECT ciphertext FROM team_drafts").all() as { ciphertext: string }[];
+    assert.ok(raw.every((r) => !r.ciphertext.includes("launch")), "drafts are sealed at rest");
+    assert.ok(t.events.some((e) => e.event.type === "drafts" && e.subs.length === 1 && e.subs[0] === t.alice.sub));
+
+    // Saving again replaces it; a thread reply leaves it; sending in the channel uses it up.
+    t.team.saveDraft(t.alice, general.id, { text: "the launch is Friday" });
+    assert.equal(t.team.drafts(t.alice, ws.id).find((d) => d.channel.id === general.id)!.text, "the launch is Friday");
+    const parent = t.team.send(t.bob, general.id, { text: "question?" }).message!;
+    t.team.send(t.alice, general.id, { text: "a reply", parentId: parent.id });
+    assert.equal(t.team.sidebar(t.alice, ws.id).drafts, 2);
+    t.team.send(t.alice, general.id, { text: "the launch is Friday" });
+    assert.deepEqual(t.team.drafts(t.alice, ws.id).map((d) => d.channel.id), [secret.id]);
+
+    // Empty text deletes; you can only draft where you are a member.
+    assert.equal(t.team.saveDraft(t.alice, secret.id, { text: "   " }), null);
+    assert.equal(t.team.sidebar(t.alice, ws.id).drafts, 0);
+    assert.throws(() => t.team.saveDraft(t.bob, secret.id, { text: "hi" }), status(404));
+    assert.throws(() => t.team.saveDraft(t.alice, general.id, { text: "x".repeat(4001) }), status(400));
+    assert.throws(() => t.team.saveDraft(t.alice, general.id, { text: 5 }), status(400));
+
+    // Leaving a channel hides its draft.
+    const ideas = t.team.createChannel(t.alice, ws.id, { name: "ideas" });
+    t.team.joinChannel(t.bob, ideas.id);
+    t.team.saveDraft(t.bob, ideas.id, { text: "bob's draft" });
+    assert.equal(t.team.drafts(t.bob, ws.id).length, 1);
+    t.team.leaveChannel(t.bob, ideas.id);
+    assert.deepEqual(t.team.drafts(t.bob, ws.id), []);
+  } finally {
+    t.close();
+  }
+});
+
+test("converting a public channel to private: admins only, one way, hides it from non-members", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const plans = t.team.createChannel(t.bob, ws.id, { name: "plans" });
+    t.team.joinChannel(t.alice, plans.id);
+    t.team.send(t.bob, plans.id, { text: "acquisition target list" });
+    assert.equal(t.team.search(t.cara, ws.id, "acquisition").messages.length, 1, "public: everyone can find it");
+
+    // Only admins, even though Bob created it; and only members (Alice joined) can change it.
+    assert.throws(() => t.team.updateChannel(t.bob, plans.id, { private: true }), status(403));
+    assert.throws(() => t.team.updateChannel(t.alice, general.id, { private: true }), status(400));
+    assert.throws(() => t.team.updateChannel(t.alice, plans.id, { private: "yes" }), status(400));
+    const before = t.events.length;
+    const made = t.team.updateChannel(t.alice, plans.id, { private: true });
+    assert.equal(made.kind, "private");
+    assert.ok(t.events.slice(before).some((e) => e.event.type === "channel" && e.subs.includes(t.cara.sub)), "non-members are told it has gone");
+    assert.match(t.team.list(t.bob, plans.id).messages.at(-1)!.text, /made this channel private/);
+
+    // Members keep it; everyone else loses it, its history and its search results.
+    assert.ok(t.team.sidebar(t.bob, ws.id).channels.some((c) => c.id === plans.id));
+    assert.throws(() => t.team.list(t.cara, plans.id), status(404));
+    assert.throws(() => t.team.joinChannel(t.cara, plans.id), status(404));
+    assert.equal(t.team.search(t.cara, ws.id, "acquisition").messages.length, 0);
+    assert.ok(!t.team.browseChannels(t.cara, ws.id).some((c) => c.id === plans.id));
+
+    // There is no way back, and making it private again changes nothing.
+    assert.throws(() => t.team.updateChannel(t.alice, plans.id, { private: false }), status(400));
+    assert.equal(t.team.updateChannel(t.alice, plans.id, { private: true }).kind, "private");
+    assert.equal(t.team.list(t.bob, plans.id).messages.filter((m) => /made this channel private/.test(m.text)).length, 1);
+  } finally {
+    t.close();
+  }
+});
+
+test("channel insights: counts only, by period, for the creator and admins", () => {
+  const t = setup();
+  try {
+    const DAY = 86_400_000;
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const eng = t.team.createChannel(t.bob, ws.id, { name: "eng" });
+    t.team.joinChannel(t.alice, eng.id);
+    t.team.joinChannel(t.cara, eng.id);
+
+    // 12 Nov: three messages, one a reply. 22 Nov: one, plus one deleted. 17 Dec: one.
+    const a = t.team.send(t.bob, eng.id, { text: "a" }).message!;
+    t.team.send(t.bob, eng.id, { text: "b" });
+    t.team.send(t.cara, eng.id, { text: "re", parentId: a.id });
+    t.advance(10 * DAY);
+    t.team.send(t.bob, eng.id, { text: "c" });
+    t.team.remove(t.cara, t.team.send(t.cara, eng.id, { text: "oops" }).message!.id);
+    t.advance(25 * DAY);
+    t.team.send(t.cara, eng.id, { text: "e" });
+
+    const month = t.team.insights(t.bob, eng.id, 30);
+    assert.equal(month.perDay.length, 30);
+    assert.equal(month.perDay[0]!.date, "2026-11-18");
+    assert.deepEqual(month.perDay.at(-1), { date: "2026-12-17", messages: 1 });
+    assert.equal(month.messages, 2, "the deleted message and older ones don't count");
+    assert.equal(month.activePeople, 2);
+    assert.equal(month.joined, 0);
+    assert.equal(month.members, 3);
+
+    const quarter = t.team.insights(t.alice, eng.id, "90");
+    assert.equal(quarter.messages, 5, "system messages don't count");
+    assert.equal(quarter.replies, 1);
+    assert.equal(quarter.fromApps, 0);
+    assert.equal(quarter.joined, 3);
+    assert.deepEqual(quarter.topPeople.map((p) => [p.person.username, p.messages]), [["bob", 3], ["cara", 2]]);
+    assert.ok(!JSON.stringify(quarter).includes("oops"), "no message content");
+    assert.equal(t.team.insights(t.bob, eng.id, 7).messages, 1);
+
+    assert.throws(() => t.team.insights(t.cara, eng.id, 30), status(403), "members who aren't the creator or an admin");
+    assert.throws(() => t.team.insights(t.bob, eng.id, 14), status(400));
+    assert.throws(() => t.team.insights(t.dan, eng.id, 30), status(404));
+    const dm = t.team.openConversation(t.alice, ws.id, ["bob"]);
+    assert.throws(() => t.team.insights(t.alice, dm.id, 30), status(400));
+  } finally {
+    t.close();
+  }
+});
+
+test("quietUntil: working hours in the person's time zone", () => {
+  const week = { days: [1, 2, 3, 4, 5], from: 9 * 60, to: 18 * 60, timeZone: "Europe/Moscow" };
+  // Thursday 2026-11-12 10:00 UTC = 13:00 in Moscow.
+  assert.equal(quietUntil(week, new Date("2026-11-12T10:00:00.000Z")), null, "inside working hours");
+  assert.equal(quietUntil(week, new Date("2026-11-12T16:30:00.000Z")), "2026-11-13T06:00:00.000Z", "19:30 Thursday → 09:00 Friday");
+  assert.equal(quietUntil(week, new Date("2026-11-13T15:00:00.000Z")), "2026-11-16T06:00:00.000Z", "18:00 Friday → 09:00 Monday");
+  assert.equal(quietUntil(week, new Date("2026-11-13T05:59:30.000Z")), "2026-11-13T06:00:00.000Z", "just before the start");
+  assert.equal(quietUntil({ ...week, timeZone: "America/New_York" }, new Date("2026-11-12T12:00:00.000Z")), "2026-11-12T14:00:00.000Z", "07:00 in New York");
+  assert.equal(quietUntil({ ...week, days: [] }, new Date("2026-11-12T16:30:00.000Z")), null);
+  assert.equal(quietUntil(null, new Date()), null);
+});
+
+test("notification schedule: quiet outside working hours, shown to others, validated", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const aliceFor = (who: typeof t.bob) => t.team.people(who, ws.id, "").find((p) => p.username === "alice")!;
+    assert.equal(t.team.notifySchedule(t.alice, ws.id), null);
+
+    // Now: Thursday 13:00 in Moscow.
+    const set = t.team.setNotifySchedule(t.alice, ws.id, { days: [5, 1, 2, 3, 4, 4], from: "09:00", to: "18:00", timeZone: "Europe/Moscow" });
+    assert.deepEqual(set, { days: [1, 2, 3, 4, 5], from: 540, to: 1080, timeZone: "Europe/Moscow" });
+    assert.ok(t.events.some((e) => e.event.type === "members" && e.subs.includes(t.bob.sub)));
+    assert.equal(aliceFor(t.bob).dnd, false);
+
+    t.advance(6 * 3_600_000); // 19:00
+    const quiet = aliceFor(t.bob);
+    assert.equal(quiet.dnd, true, "others see it");
+    assert.equal(quiet.quietHours, true);
+    assert.equal(quiet.dndUntil, "2026-11-13T06:00:00.000Z");
+
+    // A longer pause wins; a shorter one ends with the quiet hours.
+    t.team.setPresence(t.alice, ws.id, { dndUntil: "2026-11-13T09:00:00.000Z" });
+    assert.equal(aliceFor(t.bob).dndUntil, "2026-11-13T09:00:00.000Z");
+    t.team.setPresence(t.alice, ws.id, { dndUntil: "2026-11-12T17:00:00.000Z" });
+    assert.equal(aliceFor(t.bob).dndUntil, "2026-11-13T06:00:00.000Z");
+
+    assert.throws(() => t.team.setNotifySchedule(t.alice, ws.id, { days: [1], from: "18:00", to: "09:00", timeZone: "Europe/Moscow" }), status(400));
+    assert.throws(() => t.team.setNotifySchedule(t.alice, ws.id, { days: [7], from: "09:00", to: "18:00", timeZone: "Europe/Moscow" }), status(400));
+    assert.throws(() => t.team.setNotifySchedule(t.alice, ws.id, { days: [1], from: "9am", to: "18:00", timeZone: "Europe/Moscow" }), status(400));
+    assert.throws(() => t.team.setNotifySchedule(t.alice, ws.id, { days: [1], from: "09:00", to: "18:00", timeZone: "Mars/Olympus" }), status(400));
+    assert.throws(() => t.team.setNotifySchedule(t.cara, ws.id, null), status(404));
+
+    // Off again: back to notifications at any time.
+    t.team.setPresence(t.alice, ws.id, { dndUntil: null });
+    assert.equal(t.team.setNotifySchedule(t.alice, ws.id, null), null);
+    assert.equal(aliceFor(t.bob).dnd, false);
+  } finally {
+    t.close();
+  }
+});
+
+test("message retention: owners only, announced, erases only what is past the limit", () => {
+  const t = setup();
+  try {
+    const DAY = 86_400_000;
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const dm = t.team.openConversation(t.alice, ws.id, ["bob"]);
+
+    // Day 0.
+    const old = t.team.send(t.bob, general.id, { text: "old news" }).message!;
+    t.team.react(t.alice, old.id, "👍");
+    t.team.pin(t.bob, old.id, true);
+    t.team.save(t.bob, old.id, {});
+    const oldThread = t.team.send(t.bob, general.id, { text: "old thread" }).message!;
+    t.team.send(t.alice, general.id, { text: "old reply", parentId: oldThread.id });
+    const liveThread = t.team.send(t.bob, general.id, { text: "live thread" }).message!;
+    t.team.send(t.alice, dm.id, { text: "old dm" });
+    // Day 25 and day 31.
+    t.advance(25 * DAY);
+    t.team.send(t.alice, general.id, { text: "fresh reply", parentId: liveThread.id });
+    t.advance(6 * DAY);
+    t.team.send(t.bob, general.id, { text: "new news" });
+
+    t.team.tick();
+    assert.equal(t.team.list(t.bob, general.id).messages.filter((m) => m.text === "old news").length, 1, "off by default: nothing is erased");
+    assert.equal(t.team.sidebar(t.alice, ws.id).workspace.retentionDays, null);
+
+    assert.throws(() => t.team.setRetention(t.bob, ws.id, 30), status(403));
+    assert.throws(() => t.team.setRetention(t.alice, ws.id, 5), status(400));
+    assert.throws(() => t.team.setRetention(t.alice, ws.id, 30.5), status(400));
+    assert.throws(() => t.team.setRetention(t.alice, ws.id, "soon"), status(400));
+    assert.equal(t.team.setRetention(t.alice, ws.id, 30).retentionDays, 30);
+    assert.equal(t.team.sidebar(t.bob, ws.id).workspace.retentionDays, 30);
+    assert.ok(t.events.some((e) => e.event.type === "workspace" && e.subs.includes(t.bob.sub)));
+
+    t.team.tick(); // the sweep runs on the server tick
+    const texts = t.team.list(t.bob, general.id).messages.filter((m) => !m.deleted).map((m) => m.text);
+    assert.ok(texts.includes("new news"));
+    assert.ok(texts.some((x) => /deleted after 30 days/.test(x)), "the change is announced in #general");
+    for (const gone of ["old news", "old thread", "live thread"]) assert.ok(!texts.includes(gone), gone);
+    assert.equal(t.team.thread(t.bob, liveThread.id).replies.map((r) => r.text).join(), "fresh reply", "newer replies stay");
+    assert.deepEqual(t.team.list(t.bob, dm.id).messages.filter((m) => !m.deleted).map((m) => m.text), [], "conversations too");
+    assert.deepEqual(t.team.saved(t.bob, ws.id), []);
+    for (const table of ["team_pins", "team_reactions", "team_saved"]) {
+      assert.equal((t.store.database.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0, table);
+    }
+    assert.equal(t.team.sweepRetention(), 0, "nothing left to erase");
+
+    assert.equal(t.team.setRetention(t.alice, ws.id, null).retentionDays, null);
+    assert.ok(t.team.list(t.bob, general.id).messages.some((m) => /turned off message retention/.test(m.text)));
+    t.advance(400 * DAY);
+    assert.equal(t.team.sweepRetention(), 0, "off again: kept however old");
+    assert.ok(t.team.list(t.bob, general.id).messages.some((m) => m.text === "new news"));
+  } finally {
+    t.close();
+  }
+});
+
+test("huddles: raise hand, the host can lower it, and quick reactions go only to people in the call", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    t.team.joinHuddle(t.alice, general.id);
+    t.team.joinHuddle(t.bob, general.id);
+    const hand = (v: { people: { sub: string; hand: boolean }[] }, sub: string) => v.people.find((p) => p.sub === sub)!.hand;
+
+    assert.equal(hand(t.team.huddle(t.bob, general.id)!, t.bob.sub), false);
+    assert.equal(hand(t.team.updateHuddle(t.bob, general.id, { hand: true }), t.bob.sub), true);
+    assert.throws(() => t.team.updateHuddle(t.cara, general.id, { hand: true }), status(404), "not in the call");
+    t.team.updateHuddle(t.alice, general.id, { hand: true });
+    assert.throws(() => t.team.updateHuddle(t.bob, general.id, { lower: t.alice.sub }), status(403), "only the host lowers others' hands");
+    assert.equal(hand(t.team.updateHuddle(t.alice, general.id, { lower: t.bob.sub }), t.bob.sub), false, "the host lowers Bob's");
+    assert.equal(hand(t.team.updateHuddle(t.alice, general.id, { lower: t.alice.sub }), t.alice.sub), false);
+    assert.throws(() => t.team.updateHuddle(t.alice, general.id, { lower: t.cara.sub }), status(404));
+
+    const before = t.events.length;
+    t.team.reactHuddle(t.bob, general.id, "👏");
+    const sent = t.events.slice(before).filter((e) => e.event.type === "huddle-reaction");
+    assert.equal(sent.length, 1);
+    assert.deepEqual([...sent[0]!.subs].sort(), [t.alice.sub, t.bob.sub].sort(), "people in the call, not the whole channel");
+    assert.equal((sent[0]!.event as { emoji?: string }).emoji, "👏");
+    assert.throws(() => t.team.reactHuddle(t.bob, general.id, "🎉"), status(429), "too fast");
+    t.advance(400);
+    t.team.reactHuddle(t.bob, general.id, "🎉");
+    assert.throws(() => t.team.reactHuddle(t.bob, general.id, "<b>"), status(400));
+    assert.throws(() => t.team.reactHuddle(t.cara, general.id, "👍"), status(404));
+
+    // Leaving and rejoining starts with your hand down.
+    t.team.updateHuddle(t.bob, general.id, { hand: true });
+    t.team.leaveHuddle(t.bob, general.id);
+    assert.equal(hand(t.team.joinHuddle(t.bob, general.id), t.bob.sub), false);
+  } finally {
+    t.close();
+  }
+});
+
+test("following threads: automatic, explicit follow and unfollow, and who is told about replies", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    for (const p of [t.bob, t.cara, t.dan]) t.team.joinWorkspace(p, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    const told = (from: number) => t.events.slice(from).filter((e) => e.event.type === "thread-reply").flatMap((e) => e.subs).sort();
+
+    const parent = t.team.send(t.alice, general.id, { text: "plan for Q1?" }).message!;
+    assert.equal(t.team.thread(t.alice, parent.id).following, true, "you follow what you start");
+    assert.equal(t.team.thread(t.bob, parent.id).following, false);
+
+    let mark = t.events.length;
+    t.team.send(t.bob, general.id, { text: "draft attached", parentId: parent.id });
+    assert.deepEqual(told(mark), [t.alice.sub], "the starter hears about a reply; the replier doesn't hear about their own");
+    assert.equal(t.team.thread(t.bob, parent.id).following, true, "you follow what you reply to");
+
+    // Cara follows by hand; a mention makes Dan a follower but he hears through the mention, not twice.
+    t.team.setFollow(t.cara, parent.id, true);
+    mark = t.events.length;
+    t.team.send(t.alice, general.id, { text: "thanks @bob, and @dan please review", parentId: parent.id });
+    assert.deepEqual(told(mark), [t.cara.sub], "Bob and Dan are mentioned, so only Cara gets a thread-reply event");
+    assert.ok(t.team.threads(t.cara, ws.id).some((x) => x.parent.id === parent.id), "followed threads are in Threads");
+
+    // Unfollowing wins, even for the person who started it.
+    t.team.setFollow(t.alice, parent.id, false);
+    assert.equal(t.team.thread(t.alice, parent.id).following, false);
+    assert.ok(!t.team.threads(t.alice, ws.id).some((x) => x.parent.id === parent.id));
+    mark = t.events.length;
+    t.team.send(t.dan, general.id, { text: "looks good", parentId: parent.id });
+    assert.deepEqual(told(mark), [t.bob.sub, t.cara.sub]);
+    assert.ok(!t.team.activity(t.alice, ws.id).some((a) => a.kind === "reply" && a.message.text === "looks good"), "nor in Activity");
+    assert.ok(t.team.activity(t.cara, ws.id).some((a) => a.kind === "reply" && a.message.text === "looks good"));
+
+    // A reply's id works too; bad input and private channels are refused.
+    assert.deepEqual(t.team.setFollow(t.alice, t.team.thread(t.alice, parent.id).replies[0]!.id, true), { following: true });
+    assert.equal(t.team.thread(t.alice, parent.id).following, true);
+    assert.throws(() => t.team.setFollow(t.alice, parent.id, "yes"), status(400));
+    const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true });
+    const hidden = t.team.send(t.alice, secret.id, { text: "x" }).message!;
+    assert.throws(() => t.team.setFollow(t.bob, hidden.id, true), status(404));
+  } finally {
+    t.close();
+  }
 });

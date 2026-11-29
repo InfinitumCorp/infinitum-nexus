@@ -456,8 +456,7 @@ async function renderToday() {
     toast("Running actions…");
     try {
       const r = await api("POST", "/api/execution/run", {});
-      toast("Actions executed");
-      console.log(r);
+      toast(!r.pending ? "No AI actions to run right now" : r.logged ? `Logged ${r.logged} AI action${r.logged === 1 ? "" : "s"} on your deals` : "AI actions already logged today");
       renderToday();
     } catch (e) { toast(e.message); }
   });
@@ -579,7 +578,7 @@ async function openDeal(id) {
       </div>
 
       <div class="section timeline"><h2>Activity</h2>
-        ${d.activities.map((a) => `<div class="ev"><div class="when">${esc(a.kind)} · ${ago(a.at)}${a.kind === "task" ? (a.done ? " · done" : ` · due ${date(a.dueAt)} <button class="btn small ghost" data-done="${esc(a.id)}">Mark done</button>`) : ""}</div>${esc(a.summary)}</div>`).join("") || `<div class="muted small">Nothing logged yet.</div>`}
+        ${d.activities.map((a) => `<div class="ev"><div class="when">${esc(a.kind)} · ${ago(a.at)}${a.kind === "task" ? (a.done ? " · done" : `${a.dueAt ? ` · due ${date(a.dueAt)}` : ""} <button class="btn small ghost" data-done="${esc(a.id)}">Mark done</button>`) : ""}</div>${esc(a.summary)}</div>`).join("") || `<div class="muted small">Nothing logged yet.</div>`}
       </div>
 
       <div class="section timeline"><h2>Audit trail</h2>
@@ -795,9 +794,6 @@ async function renderPeople() {
   main().innerHTML = `
     <div class="page">
       <div class="page-head"><h1>People</h1><button class="btn primary" id="new-ct">Add person</button></div>
-      ${qStats.queued ? `<div class="faint small">Queue: ${qStats.queued} pending · ${qStats.done} done</div>` : ""}
-      ${queue.queue?.length ? `<div class="section"><h2>Research queue</h2><div class="list">${queue.queue.slice(0, 5).map((r) => `<div class="item"><div class="main"><div class="title">${esc(r.name)}</div><div class="sub">priority ${r.priority} · ${r.factCount} facts · ${r.ageDays < 999 ? r.ageDays + "d" : "never"}</div></div><button class="btn ghost small" data-unqueue="${esc(r.id)}">Remove</button></div>`).join("")}</div></div>` : ""}
-      ${recs.recommendations?.length ? `<div class="section"><h2>Needs research</h2><div class="list">${recs.recommendations.map((r) => `<div class="item"><div class="main"><div class="title">${esc(r.name)}</div><div class="sub">${esc(r.reason)} · ${r.factCount} facts${r.ageDays < 999 ? ` · ${r.ageDays}d old` : ""}</div></div></div>`).join("")}</div></div>` : ""}
       ${list.length ? `<div class="list">${list.map((c) => `
         <div class="item"><div class="avatar">${esc(initials(c.name))}</div>
           <div class="main"><div class="title">${esc(c.name)}</div><div class="sub">${esc([c.title, c.company].filter(Boolean).join(" · "))}</div></div>
@@ -1001,6 +997,10 @@ async function renderSettings() {
       </div>
       <div class="section">
         <h2>Data</h2>
+        <div class="list">
+          <div class="item"><div class="main"><div class="title">Geo routing data</div><div class="sub">Off until you turn it on. Country and site lists are not used while this is off.</div></div>
+            <button class="btn small" id="geo-routing" type="button">${localStorage.getItem("infinitum.geoRouting") === "1" ? "On" : "Off"}</button></div>
+        </div>
         <button class="btn" id="export-data">Export workspace JSON</button>
       </div>
       <div class="section">
@@ -1013,6 +1013,11 @@ async function renderSettings() {
         <p class="faint small mt10">Connect OmniRoute (OMNIROUTE_API_KEY) for Ask +SPCTR<sup class="tm">™</sup>. Research uses public search. Filters available on Pipeline and Accounts.</p>
       </div>
     </div>`;
+  $("#geo-routing")?.addEventListener("click", () => {
+    const on = localStorage.getItem("infinitum.geoRouting") === "1";
+    localStorage.setItem("infinitum.geoRouting", on ? "0" : "1");
+    renderSettings();
+  });
   $("#export-data")?.addEventListener("click", async () => {
     try {
       const data = await api("GET", "/api/export");

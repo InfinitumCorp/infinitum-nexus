@@ -23,12 +23,17 @@ import {
   type FileRow,
   type GroupRow,
   type MemberRow,
+  type NotifyLevel,
   type PollRow,
   type ReminderRow,
   type Role,
   type ScheduledRow,
+  type SectionRow,
+  type TaskRow,
   type TeamMessageRow,
   type WebhookRow,
+  type WorkflowEvery,
+  type WorkflowRow,
   type WorkspaceRow,
 } from "./team-store.ts";
 
@@ -41,11 +46,29 @@ export const TEAM_LIMITS = {
   searchScan: 5000,
   activeWindowMs: 5 * 60_000,
   pollOptions: 10,
+  /** Custom emoji: image size and how many one workspace can have. */
+  emojiBytes: 128_000,
+  emojiPerWorkspace: 500,
+  /** Sidebar sections one person can make in a workspace. */
+  sections: 30,
+  /** Tasks in one channel's list, and the length of a task's title and notes. */
+  tasks: 500,
+  taskTitle: 300,
+  taskNotes: 4_000,
+  /** The shortest gap between one person's emoji reactions in a huddle. */
+  huddleReactionMs: 300,
+  /** Message retention, when an owner turns it on: the shortest and longest allowed, in days. */
+  retentionMinDays: 7,
+  retentionMaxDays: 3650,
+  /** Notification keywords per person per workspace, and the length of each. */
+  keywords: 25,
+  keywordLength: 40,
   /** People in one huddle. Media flows peer to peer (a full mesh), so this stays small. */
   huddlePeople: 8,
   /** How long a person may be disconnected before they are taken out of a huddle. */
   huddleGraceMs: 15_000,
   webhooks: 100,
+  workflowsPerChannel: 20,
   pollOption: 120,
 };
 
@@ -83,6 +106,8 @@ export interface PersonView {
   presence: "active" | "away";
   dnd: boolean;
   dndUntil: string | null;
+  /** True when the do-not-disturb comes from your notification schedule (outside your working hours). */
+  quietHours: boolean;
   deactivated: boolean;
 }
 
@@ -94,6 +119,8 @@ export interface WorkspaceView {
   role: Role;
   createdAt: string;
   memberCount: number;
+  /** Messages are deleted after this many days, or null to keep them. */
+  retentionDays: number | null;
 }
 
 export interface ChannelView {
@@ -111,6 +138,17 @@ export interface ChannelView {
   member: boolean;
   muted: boolean;
   starred: boolean;
+  /** The sidebar section you put this channel in, or null for the default place. */
+  sectionId: string | null;
+  /** Your desktop notification setting for this channel, or null for the default (everything in conversations, mentions in channels). */
+  notify: NotifyLevel | null;
+  /** "admins" when only owners, admins and the channel's creator can start new messages. */
+  posting: "everyone" | "admins";
+  /** With posting limited, whether everyone may still reply in threads. */
+  threadReplies: boolean;
+  /** Whether you may start a new message here, and reply in threads. */
+  canPost: boolean;
+  canReply: boolean;
   unread: number;
   mentions: number;
   lastReadAt: string | null;
@@ -120,10 +158,10 @@ export interface ChannelView {
   huddle: { people: number; startedAt: string } | null;
 }
 
-export interface HuddlePerson { sub: string; username: string; displayName: string; muted: boolean; video: boolean; screen: boolean; joinedAt: string }
+export interface HuddlePerson { sub: string; username: string; displayName: string; muted: boolean; video: boolean; screen: boolean; hand: boolean; joinedAt: string }
 export interface HuddleView { channelId: string; startedAt: string; startedBy: string; people: HuddlePerson[]; iceServers: IceServer[] }
 export interface IceServer { urls: string | string[]; username?: string; credential?: string }
-interface Huddle { channelId: string; workspaceId: string; startedAt: string; startedBy: string; people: Map<string, { joinedAt: string; muted: boolean; video: boolean; screen: boolean }> }
+interface Huddle { channelId: string; workspaceId: string; startedAt: string; startedBy: string; people: Map<string, { joinedAt: string; muted: boolean; video: boolean; screen: boolean; hand: boolean }> }
 
 export interface ReactionView { emoji: string; count: number; subs: string[]; mine: boolean }
 export interface FileView { id: string; name: string; mime: string; size: number; createdAt: string; channelId: string; uploader: string }
@@ -153,7 +191,14 @@ export interface MessageView {
   poll: PollView | null;
   /** The app (webhook or workflow) that posted this on its creator's behalf. */
   app: { id: string; name: string } | null;
+  /** A message this one shares. It is shown only to people who can read the original. */
+  shared: SharedView | null;
 }
+
+export type SharedView =
+  | { available: true; id: string; channelId: string; channelName: string | null; channelKind: ChannelKind; sender: PersonView; text: string; createdAt: string; files: FileView[] }
+  | { available: false };
+export interface SectionView { id: string; name: string; position: number; collapsed: boolean }
 
 export interface PollView {
   options: { text: string; count: number; voters: string[]; mine: boolean }[];
@@ -198,6 +243,8 @@ export class TeamService {
   private readonly lastSeen = new Map<string, number>();
   private readonly connected = new Map<string, number>();
   private readonly huddles = new Map<string, Huddle>();
+  /** When each person last sent a huddle reaction, by channel and sub, to keep them from flooding a call. */
+  private readonly huddleReactedAt = new Map<string, number>();
   private readonly iceServers: IceServer[];
   private lastStamp = 0;
 
@@ -270,14 +317,16 @@ export class TeamService {
     if (existing && !existing.deactivatedAt) return this.workspaceView(me, ws);
     if (existing?.deactivatedAt) throw fail(403, "your account was removed from this workspace");
     const now = this.stamp();
+    const defaults = this.store.all<ChannelRow>("SELECT * FROM team_channels WHERE workspace_id = ? AND is_default = 1 AND archived_at IS NULL", ws.id);
     this.store.tx(() => {
       this.store.insert("team_members", { workspaceId: ws.id, sub: me.sub, role: "member", joinedAt: now, away: 0 });
-      for (const ch of this.store.all<ChannelRow>("SELECT * FROM team_channels WHERE workspace_id = ? AND is_default = 1 AND archived_at IS NULL", ws.id)) {
+      for (const ch of defaults) {
         this.addChannelMember(ch.id, me.sub, now);
         this.system(ch, me.sub, `joined #${ch.name}`);
       }
     });
     this.publish(this.workspaceSubs(ws.id), { type: "members", workspaceId: ws.id, sub: me.sub });
+    for (const ch of defaults) this.welcome(ch, me.sub);
     return this.workspaceView(me, ws);
   }
 
@@ -327,6 +376,23 @@ export class TeamService {
     return this.person(workspaceId, me.sub);
   }
 
+  /** Your notification schedule in this workspace, or null for any time. */
+  notifySchedule(me: FabricIdentity, workspaceId: string): NotifySchedule | null {
+    return parseSchedule(this.member(me, workspaceId).notifySchedule);
+  }
+
+  /**
+   * Set when you get notifications: on these days, between these times, in your time zone. Outside it you
+   * are in do-not-disturb, which others see, as with a pause. Null turns the schedule off.
+   */
+  setNotifySchedule(me: FabricIdentity, workspaceId: string, input: unknown): NotifySchedule | null {
+    this.member(me, workspaceId);
+    const schedule = input === null ? null : validSchedule(input);
+    this.store.run("UPDATE team_members SET notify_schedule = ? WHERE workspace_id = ? AND sub = ?", schedule ? JSON.stringify(schedule) : null, workspaceId, me.sub);
+    this.publish(this.workspaceSubs(workspaceId), { type: "members", workspaceId, sub: me.sub });
+    return schedule;
+  }
+
   setRole(me: FabricIdentity, workspaceId: string, username: string, role: unknown): PersonView {
     const mine = this.member(me, workspaceId);
     if (mine.role !== "owner") throw fail(403, "only an owner can change roles");
@@ -358,7 +424,7 @@ export class TeamService {
   // ---------- channels ----------
 
   /** Channels and conversations the caller belongs to, with unread and mention counts. */
-  sidebar(me: FabricIdentity, workspaceId: string): { workspace: WorkspaceView; me: PersonView; channels: ChannelView[]; direct: ChannelView[]; scheduled: number; reminders: number; saved: number } {
+  sidebar(me: FabricIdentity, workspaceId: string): { workspace: WorkspaceView; me: PersonView; channels: ChannelView[]; direct: ChannelView[]; scheduled: number; reminders: number; saved: number; emoji: string[]; sections: SectionView[]; tasks: number; keywords: string[]; drafts: number } {
     this.member(me, workspaceId);
     this.seen(me.sub);
     const rows = this.store.all<ChannelRow>(
@@ -374,7 +440,146 @@ export class TeamService {
       scheduled: this.store.count("SELECT COUNT(*) FROM team_scheduled s JOIN team_channels c ON c.id = s.channel_id WHERE s.sender = ? AND c.workspace_id = ?", me.sub, workspaceId),
       reminders: this.store.count("SELECT COUNT(*) FROM team_reminders WHERE sub = ? AND workspace_id = ? AND done = 0", me.sub, workspaceId),
       saved: this.store.count("SELECT COUNT(*) FROM team_saved s JOIN team_messages m ON m.id = s.message_id JOIN team_channels c ON c.id = m.channel_id WHERE s.sub = ? AND s.done = 0 AND c.workspace_id = ?", me.sub, workspaceId),
+      emoji: this.store.all<{ name: string }>("SELECT name FROM team_emoji WHERE workspace_id = ? ORDER BY name", workspaceId).map((e) => e.name),
+      sections: this.sections(me, workspaceId),
+      tasks: this.myTasks(me, workspaceId).length,
+      keywords: this.keywords(me, workspaceId),
+      drafts: this.store.count(
+        `SELECT COUNT(*) FROM team_drafts d JOIN team_channels c ON c.id = d.channel_id
+         JOIN team_channel_members cm ON cm.channel_id = d.channel_id AND cm.sub = d.sub WHERE d.sub = ? AND c.workspace_id = ?`, me.sub, workspaceId),
     };
+  }
+
+  // ---------- drafts ----------
+  //
+  // An unsent message in a channel, kept on the server so it follows you to your other devices.
+  // Only you can see your drafts. They are sealed with the channel's key, like messages.
+
+  drafts(me: FabricIdentity, workspaceId: string): DraftView[] {
+    this.member(me, workspaceId);
+    return this.store.all<DraftRow>(
+      `SELECT d.* FROM team_drafts d JOIN team_channels c ON c.id = d.channel_id
+       JOIN team_channel_members cm ON cm.channel_id = d.channel_id AND cm.sub = d.sub
+       WHERE d.sub = ? AND c.workspace_id = ? ORDER BY d.updated_at DESC`, me.sub, workspaceId,
+    ).flatMap((d) => {
+      const channel = this.store.one<ChannelRow>("SELECT * FROM team_channels WHERE id = ?", d.channelId)!;
+      try {
+        return [{ channel: this.channelView(me, channel), text: open(d.ciphertext, this.key(channel), draftAad(channel.id, me.sub)), updatedAt: d.updatedAt }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  /** Save your draft for a channel. Empty text deletes it. */
+  saveDraft(me: FabricIdentity, channelId: string, input: { text?: unknown }): DraftView | null {
+    const { channel } = this.readable(me, channelId);
+    if (!this.channelMember(channelId, me.sub)) throw fail(403, "join the channel first");
+    if (input.text !== undefined && typeof input.text !== "string") throw fail(400, "text must be text");
+    const text = typeof input.text === "string" ? input.text : "";
+    if (text.length > TEAM_LIMITS.text) throw fail(400, "text is too long");
+    if (!text.trim()) {
+      if (this.clearDraft(channel, me.sub)) this.publish([me.sub], { type: "drafts", workspaceId: channel.workspaceId, channelId });
+      return null;
+    }
+    const updatedAt = this.stamp();
+    const ciphertext = seal(text, this.key(channel), draftAad(channel.id, me.sub));
+    this.store.run(
+      `INSERT INTO team_drafts (sub, channel_id, ciphertext, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (sub, channel_id) DO UPDATE SET ciphertext = excluded.ciphertext, updated_at = excluded.updated_at`,
+      me.sub, channelId, ciphertext, updatedAt,
+    );
+    this.publish([me.sub], { type: "drafts", workspaceId: channel.workspaceId, channelId });
+    return { channel: this.channelView(me, channel), text, updatedAt };
+  }
+
+  private clearDraft(channel: ChannelRow, sub: string): boolean {
+    return this.store.run("DELETE FROM team_drafts WHERE sub = ? AND channel_id = ?", sub, channel.id) > 0;
+  }
+
+  // ---------- sidebar sections ----------
+  //
+  // Sections are personal: each person groups their own channels and conversations. Nobody else sees them.
+
+  sections(me: FabricIdentity, workspaceId: string): SectionView[] {
+    this.member(me, workspaceId);
+    return this.store.all<SectionRow>("SELECT * FROM team_sections WHERE workspace_id = ? AND sub = ? ORDER BY position, created_at", workspaceId, me.sub)
+      .map((s) => ({ id: s.id, name: s.name, position: s.position, collapsed: !!s.collapsed }));
+  }
+
+  createSection(me: FabricIdentity, workspaceId: string, input: { name?: unknown }): SectionView {
+    this.member(me, workspaceId);
+    const name = label(input.name, "name", 60);
+    const count = this.store.count("SELECT COUNT(*) FROM team_sections WHERE workspace_id = ? AND sub = ?", workspaceId, me.sub);
+    if (count >= TEAM_LIMITS.sections) throw fail(400, `you can have up to ${TEAM_LIMITS.sections} sections`);
+    const position = (this.store.one<{ p: number | null }>("SELECT MAX(position) AS p FROM team_sections WHERE workspace_id = ? AND sub = ?", workspaceId, me.sub)?.p ?? -1) + 1;
+    const row: SectionRow = { id: randomUUID(), workspaceId, sub: me.sub, name, position, collapsed: 0, createdAt: this.stamp() };
+    this.store.insert("team_sections", row);
+    this.publish([me.sub], { type: "sections", workspaceId });
+    return { id: row.id, name, position, collapsed: false };
+  }
+
+  /** Rename, collapse or move a section. `position` moves it to that place in your list. */
+  updateSection(me: FabricIdentity, sectionId: string, input: { name?: unknown; collapsed?: unknown; position?: unknown }): SectionView[] {
+    const row = this.section(me, sectionId);
+    this.store.tx(() => {
+      if (input.name !== undefined) this.store.run("UPDATE team_sections SET name = ? WHERE id = ?", label(input.name, "name", 60), row.id);
+      if (typeof input.collapsed === "boolean") this.store.run("UPDATE team_sections SET collapsed = ? WHERE id = ?", input.collapsed ? 1 : 0, row.id);
+      if (typeof input.position === "number" && Number.isInteger(input.position)) {
+        const ids = this.store.all<{ id: string }>("SELECT id FROM team_sections WHERE workspace_id = ? AND sub = ? ORDER BY position, created_at", row.workspaceId, me.sub).map((s) => s.id).filter((id) => id !== row.id);
+        ids.splice(Math.max(0, Math.min(ids.length, input.position)), 0, row.id);
+        ids.forEach((id, i) => this.store.run("UPDATE team_sections SET position = ? WHERE id = ?", i, id));
+      }
+    });
+    this.publish([me.sub], { type: "sections", workspaceId: row.workspaceId });
+    return this.sections(me, row.workspaceId);
+  }
+
+  /** Delete a section. Its channels go back to their default place. */
+  deleteSection(me: FabricIdentity, sectionId: string): void {
+    const row = this.section(me, sectionId);
+    this.store.tx(() => {
+      this.store.run("UPDATE team_channel_members SET section_id = NULL WHERE sub = ? AND section_id = ?", me.sub, row.id);
+      this.store.run("DELETE FROM team_sections WHERE id = ?", row.id);
+    });
+    this.publish([me.sub], { type: "sections", workspaceId: row.workspaceId });
+  }
+
+  private section(me: FabricIdentity, sectionId: string): SectionRow {
+    const row = this.store.one<SectionRow>("SELECT * FROM team_sections WHERE id = ?", uuid(sectionId));
+    if (!row || row.sub !== me.sub) throw fail(404, "not found");
+    this.member(me, row.workspaceId);
+    return row;
+  }
+
+  // ---------- notification keywords ----------
+  //
+  // Words that should notify you even without an @mention. They are private: sealed at rest, sent only to
+  // you, and matched by your own browser against messages it already receives, so nobody else learns them.
+
+  keywords(me: FabricIdentity, workspaceId: string): string[] {
+    const row = this.member(me, workspaceId) as MemberRow & { sealedKeywords?: string | null };
+    if (!row.sealedKeywords) return [];
+    try {
+      return JSON.parse(open(row.sealedKeywords, this.masterKey, keywordsAad(workspaceId, me.sub))) as string[];
+    } catch {
+      return [];
+    }
+  }
+
+  setKeywords(me: FabricIdentity, workspaceId: string, input: unknown): string[] {
+    this.member(me, workspaceId);
+    const list = Array.isArray(input) ? input : typeof input === "string" ? input.split(/[,\n]+/) : null;
+    if (!list) throw fail(400, "keywords must be a list");
+    const words = [...new Set(list.map((k) => (typeof k === "string" ? k.trim().toLowerCase() : "")).filter(Boolean))];
+    if (words.length > TEAM_LIMITS.keywords) throw fail(400, `you can have up to ${TEAM_LIMITS.keywords} keywords`);
+    if (words.some((w) => w.length > TEAM_LIMITS.keywordLength)) throw fail(400, `keywords can be up to ${TEAM_LIMITS.keywordLength} characters`);
+    this.store.run(
+      "UPDATE team_members SET sealed_keywords = ? WHERE workspace_id = ? AND sub = ?",
+      words.length ? seal(JSON.stringify(words), this.masterKey, keywordsAad(workspaceId, me.sub)) : null, workspaceId, me.sub,
+    );
+    this.publish([me.sub], { type: "keywords", workspaceId });
+    return words;
   }
 
   browseChannels(me: FabricIdentity, workspaceId: string, query = "", archived = false): ChannelView[] {
@@ -410,19 +615,50 @@ export class TeamService {
     return this.channelView(me, row, true);
   }
 
-  getChannel(me: FabricIdentity, channelId: string): ChannelView & { bookmarks: BookmarkRow[]; pins: number; canvas: boolean; myRole: Role } {
+  getChannel(me: FabricIdentity, channelId: string): ChannelView & { bookmarks: BookmarkRow[]; pins: number; canvas: boolean; openTasks: number; myRole: Role } {
     const { channel, ws } = this.readable(me, channelId);
     return {
       ...this.channelView(me, channel, true),
       bookmarks: this.store.all<BookmarkRow>("SELECT * FROM team_bookmarks WHERE channel_id = ? ORDER BY created_at", channelId),
       pins: this.store.count("SELECT COUNT(*) FROM team_pins WHERE channel_id = ?", channelId),
       canvas: !!this.store.one("SELECT channel_id FROM team_canvases WHERE channel_id = ?", channelId),
+      openTasks: this.store.count("SELECT COUNT(*) FROM team_tasks WHERE channel_id = ? AND done = 0", channelId),
       myRole: ws.role,
     };
   }
 
-  updateChannel(me: FabricIdentity, channelId: string, input: { name?: unknown; topic?: unknown; purpose?: unknown }): ChannelView {
+  updateChannel(me: FabricIdentity, channelId: string, input: { name?: unknown; topic?: unknown; purpose?: unknown; posting?: unknown; threadReplies?: unknown; private?: unknown }): ChannelView {
     const { channel, ws } = this.writable(me, channelId);
+    let wasPublic = false;
+    if (input.private !== undefined) {
+      if (typeof input.private !== "boolean") throw fail(400, "private must be true or false");
+      if (channel.kind === "dm" || channel.kind === "group") throw fail(400, "conversations are already private");
+      if (input.private && channel.kind === "public") {
+        // One way only, as making a private channel public would show its history to everyone.
+        if (!isAdmin(ws.role)) throw fail(403, "only workspace admins can make a channel private");
+        if (channel.isDefault) throw fail(400, "default channels must stay public");
+        this.store.run("UPDATE team_channels SET kind = 'private' WHERE id = ?", channelId);
+        this.system(channel, me.sub, "made this channel private. Only its members can see it and its history now");
+        wasPublic = true;
+      } else if (!input.private && channel.kind === "private") {
+        throw fail(400, "private channels can't be made public");
+      }
+    }
+    if (input.posting !== undefined || input.threadReplies !== undefined) {
+      if (channel.kind === "dm" || channel.kind === "group") throw fail(400, "conversations do not have posting settings");
+      if (!isAdmin(ws.role) && channel.createdBy !== me.sub) throw fail(403, "only the channel creator or an admin can change who can post");
+      const posting = input.posting === undefined ? (channel.posting === "admins" ? "admins" : "everyone") : input.posting;
+      if (posting !== "everyone" && posting !== "admins") throw fail(400, "posting must be everyone or admins");
+      const replies = typeof input.threadReplies === "boolean" ? input.threadReplies : channel.threadReplies !== 0;
+      const was = channel.posting === "admins" ? (channel.threadReplies !== 0 ? "admins+replies" : "admins") : "everyone";
+      const now = posting === "admins" ? (replies ? "admins+replies" : "admins") : "everyone";
+      this.store.run("UPDATE team_channels SET posting = ?, thread_replies = ? WHERE id = ?", posting === "admins" ? "admins" : null, replies ? 1 : 0, channelId);
+      if (was !== now) {
+        this.system(channel, me.sub, now === "everyone" ? "let everyone post in this channel"
+          : now === "admins" ? "limited posting in this channel to admins and the channel creator"
+          : "limited posting in this channel to admins and the channel creator; everyone can still reply in threads");
+      }
+    }
     if (input.name !== undefined) {
       if (channel.kind === "dm" || channel.kind === "group") throw fail(400, "conversations do not have names");
       if (!isAdmin(ws.role) && channel.createdBy !== me.sub) throw fail(403, "only the channel creator or an admin can rename it");
@@ -440,8 +676,47 @@ export class TeamService {
       this.store.run(`UPDATE team_channels SET ${key} = ? WHERE id = ?`, value, channelId);
       this.system(channel, me.sub, value ? `set the channel ${key}: ${value}` : `cleared the channel ${key}`);
     }
-    this.publish(this.channelSubs(channelId), { type: "channel", workspaceId: channel.workspaceId, channelId });
+    // Everyone could see it until now, so tell everyone it has gone; members are told as usual.
+    this.publish(wasPublic ? this.workspaceSubs(channel.workspaceId) : this.channelSubs(channelId), { type: "channel", workspaceId: channel.workspaceId, channelId });
     return this.channelView(me, this.channel(channelId), true);
+  }
+
+  /**
+   * Activity in a channel over the last 7, 30 or 90 days: counts only, never message content.
+   * For workspace admins and the channel's creator, who must be members.
+   */
+  insights(me: FabricIdentity, channelId: string, daysInput: unknown = 30): ChannelInsights {
+    const { channel, ws } = this.readable(me, channelId);
+    if (channel.kind === "dm" || channel.kind === "group") throw fail(400, "conversations do not have insights");
+    if (!this.channelMember(channelId, me.sub)) throw fail(403, "join the channel first");
+    if (!isAdmin(ws.role) && channel.createdBy !== me.sub) throw fail(403, "only the channel creator or an admin can see insights");
+    const days = Number(daysInput);
+    if (days !== 7 && days !== 30 && days !== 90) throw fail(400, "days must be 7, 30 or 90");
+    const end = new Date(this.stamp());
+    const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() - (days - 1)));
+    const from = start.toISOString();
+    const where = "channel_id = ? AND kind = 'user' AND deleted_at IS NULL AND created_at >= ?";
+    const byDay = new Map(this.store.all<{ day: string; n: number }>(
+      `SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n FROM team_messages WHERE ${where} GROUP BY day`, channelId, from,
+    ).map((r) => [r.day, r.n]));
+    const perDay = Array.from({ length: days }, (_, i) => {
+      const date = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+      return { date, messages: byDay.get(date) ?? 0 };
+    });
+    const posters = this.store.all<{ sender: string; n: number }>(
+      `SELECT sender, COUNT(*) AS n FROM team_messages WHERE ${where} AND app_id IS NULL GROUP BY sender ORDER BY n DESC, sender LIMIT 1000`, channelId, from,
+    );
+    return {
+      channelId, days, from, to: end.toISOString(),
+      messages: perDay.reduce((sum, d) => sum + d.messages, 0),
+      replies: this.store.count(`SELECT COUNT(*) FROM team_messages WHERE ${where} AND parent_id IS NOT NULL`, channelId, from),
+      fromApps: this.store.count(`SELECT COUNT(*) FROM team_messages WHERE ${where} AND app_id IS NOT NULL`, channelId, from),
+      activePeople: posters.length,
+      members: this.channelSubs(channelId).length,
+      joined: this.store.count("SELECT COUNT(*) FROM team_channel_members WHERE channel_id = ? AND joined_at >= ?", channelId, from),
+      perDay,
+      topPeople: posters.slice(0, 5).map((p) => ({ person: this.person(channel.workspaceId, p.sender), messages: p.n })),
+    };
   }
 
   archiveChannel(me: FabricIdentity, channelId: string, archived: boolean): ChannelView {
@@ -467,6 +742,7 @@ export class TeamService {
       this.addChannelMember(channelId, me.sub, this.stamp());
       this.system(channel, me.sub, `joined #${channel.name}`);
       this.publish(this.channelSubs(channelId), { type: "channel", workspaceId: channel.workspaceId, channelId });
+      this.welcome(channel, me.sub);
     }
     return this.channelView(me, channel, true);
   }
@@ -494,6 +770,7 @@ export class TeamService {
     for (const p of added) this.addChannelMember(channelId, p.sub, now);
     if (added.length) this.system(channel, me.sub, `added ${added.map((p) => `@${this.username(p.sub)}`).join(", ")}`);
     this.publish(this.channelSubs(channelId), { type: "channel", workspaceId: channel.workspaceId, channelId });
+    for (const p of added) this.welcome(channel, p.sub);
     return this.channelView(me, channel, true);
   }
 
@@ -509,9 +786,20 @@ export class TeamService {
     this.publish([...this.channelSubs(channelId), target.sub], { type: "channel", workspaceId: channel.workspaceId, channelId });
   }
 
-  setChannelPrefs(me: FabricIdentity, channelId: string, input: { muted?: unknown; starred?: unknown }): ChannelView {
+  setChannelPrefs(me: FabricIdentity, channelId: string, input: { muted?: unknown; starred?: unknown; sectionId?: unknown; notify?: unknown }): ChannelView {
     const { channel } = this.readable(me, channelId);
     if (!this.channelMember(channelId, me.sub)) throw fail(403, "join the channel first");
+    if (input.sectionId !== undefined) {
+      const sectionId = input.sectionId === null || input.sectionId === "" ? null : this.section(me, String(input.sectionId)).id;
+      if (sectionId && this.store.one<SectionRow>("SELECT * FROM team_sections WHERE id = ?", sectionId)!.workspaceId !== channel.workspaceId) throw fail(404, "not found");
+      this.store.run("UPDATE team_channel_members SET section_id = ? WHERE channel_id = ? AND sub = ?", sectionId, channelId, me.sub);
+      this.publish([me.sub], { type: "sections", workspaceId: channel.workspaceId });
+    }
+    if (input.notify !== undefined) {
+      const level = input.notify === null || input.notify === "" || input.notify === "default" ? null : input.notify;
+      if (level !== null && level !== "all" && level !== "mentions" && level !== "nothing") throw fail(400, "notify must be all, mentions, nothing or default");
+      this.store.run("UPDATE team_channel_members SET notify = ? WHERE channel_id = ? AND sub = ?", level, channelId, me.sub);
+    }
     if (input.muted !== undefined) this.store.run("UPDATE team_channel_members SET muted = ? WHERE channel_id = ? AND sub = ?", input.muted === true ? 1 : 0, channelId, me.sub);
     if (input.starred !== undefined) this.store.run("UPDATE team_channel_members SET starred = ? WHERE channel_id = ? AND sub = ?", input.starred === true ? 1 : 0, channelId, me.sub);
     return this.channelView(me, channel);
@@ -579,7 +867,36 @@ export class TeamService {
       return row;
     });
     const result = this.insertMessage(channel, me.sub, text, { id, parent, alsoInChannel: !!(parent && input.alsoInChannel), fileIds: files.map((f) => f.id) });
+    // Sending in the channel uses up its draft.
+    if (!parent && this.clearDraft(channel, me.sub)) this.publish([me.sub], { type: "drafts", workspaceId: channel.workspaceId, channelId });
     return { message: this.view(me, result.row), notInChannel: result.notInChannel };
+  }
+
+  /**
+   * Share (forward) a message into another channel or conversation, with an optional comment.
+   * The shared message is a live link: edits show, deletion removes it, and people who cannot
+   * read the original channel see only that it was shared from somewhere they cannot see.
+   */
+  share(me: FabricIdentity, messageId: string, input: { channelId?: unknown; text?: unknown }): SendResult {
+    let original = this.message(messageId);
+    const { channel: from } = this.readable(me, original.channelId);
+    if (original.deletedAt || original.kind === "system") throw fail(400, "this message can't be shared");
+    if (original.sharedId) {
+      // Share the original, not a share of it.
+      try {
+        const inner = this.message(original.sharedId);
+        if (this.canRead(me, inner.channelId) && !inner.deletedAt) original = inner;
+      } catch {
+        // The inner message is gone; share the outer one.
+      }
+    }
+    const target = typeof input.channelId === "string" ? input.channelId : "";
+    const { channel } = this.writable(me, target);
+    if (channel.workspaceId !== from.workspaceId) throw fail(400, "messages can be shared only within a workspace");
+    const text = typeof input.text === "string" ? input.text : "";
+    if (text.length > TEAM_LIMITS.text) throw fail(400, "text is too long");
+    const result = this.insertMessage(channel, me.sub, text, { id: randomUUID(), parent: null, alsoInChannel: false, fileIds: [], sharedId: original.id });
+    return { message: this.view(me, result.row), notInChannel: result.notInChannel, channelId: channel.id };
   }
 
   list(me: FabricIdentity, channelId: string, opts: { before?: string; after?: string; around?: string; limit?: number } = {}): { messages: MessageView[]; hasMore: boolean; hasNewer: boolean } {
@@ -613,12 +930,46 @@ export class TeamService {
     return { messages: rows.map((r) => this.view(me, r)), hasMore, hasNewer };
   }
 
-  thread(me: FabricIdentity, messageId: string): { parent: MessageView; replies: MessageView[]; channel: ChannelView } {
+  thread(me: FabricIdentity, messageId: string): { parent: MessageView; replies: MessageView[]; channel: ChannelView; following: boolean } {
     let parent = this.message(messageId);
     if (parent.parentId) parent = this.message(parent.parentId);
     const { channel } = this.readable(me, parent.channelId);
     const replies = this.store.all<TeamMessageRow>("SELECT * FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL ORDER BY created_at", parent.id);
-    return { parent: this.view(me, parent), replies: replies.map((r) => this.view(me, r)), channel: this.channelView(me, channel) };
+    return {
+      parent: this.view(me, parent), replies: replies.map((r) => this.view(me, r)), channel: this.channelView(me, channel),
+      following: this.threadFollowers(parent).has(me.sub),
+    };
+  }
+
+  // ---------- following threads ----------
+  //
+  // You follow a thread you started, replied to or were mentioned in, and get told about new replies.
+  // You can follow any other thread you can read, or unfollow one, which wins over all of that.
+
+  setFollow(me: FabricIdentity, messageId: string, following: unknown): { following: boolean } {
+    if (typeof following !== "boolean") throw fail(400, "following must be true or false");
+    let parent = this.message(messageId);
+    if (parent.parentId) parent = this.message(parent.parentId);
+    this.readable(me, parent.channelId);
+    if (parent.deletedAt && parent.replyCount === 0) throw fail(404, "not found");
+    this.store.run(
+      `INSERT INTO team_thread_follows (sub, parent_id, following, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (sub, parent_id) DO UPDATE SET following = excluded.following, updated_at = excluded.updated_at`,
+      me.sub, parent.id, following ? 1 : 0, this.stamp(),
+    );
+    return { following };
+  }
+
+  /** Who follows a thread: its starter, repliers and people mentioned in it, plus explicit follows, minus unfollows. */
+  private threadFollowers(parent: TeamMessageRow): Set<string> {
+    const subs = new Set<string>([parent.sender]);
+    for (const r of this.store.all<{ sub: string }>(
+      `SELECT sender AS sub FROM team_messages WHERE parent_id = ? AND kind = 'user'
+       UNION SELECT x.sub FROM team_mentions x JOIN team_messages m ON m.id = x.message_id WHERE m.id = ? OR m.parent_id = ?
+       UNION SELECT sub FROM team_thread_follows WHERE parent_id = ? AND following = 1`, parent.id, parent.id, parent.id, parent.id,
+    )) subs.add(r.sub);
+    for (const r of this.store.all<{ sub: string }>("SELECT sub FROM team_thread_follows WHERE parent_id = ? AND following = 0", parent.id)) subs.delete(r.sub);
+    return subs;
   }
 
   getMessage(me: FabricIdentity, messageId: string): MessageView {
@@ -650,19 +1001,73 @@ export class TeamService {
     if (row.sender !== me.sub && !isAdmin(ws.role)) throw fail(403, "you can only delete your own messages");
     if (row.deletedAt) return;
     const now = this.stamp();
-    this.store.tx(() => {
-      this.store.run("UPDATE team_messages SET ciphertext = ?, deleted_at = ? WHERE id = ?", seal("", this.key(channel), messageAad(channel.id, row.id)), now, row.id);
-      for (const table of ["team_mentions", "team_reactions", "team_pins", "team_saved"]) this.store.run(`DELETE FROM ${table} WHERE message_id = ?`, row.id);
-      this.store.run("DELETE FROM team_files WHERE message_id = ?", row.id);
-      if (row.parentId) {
-        this.store.run(
-          `UPDATE team_messages SET reply_count = (SELECT COUNT(*) FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL),
-           last_reply_at = (SELECT MAX(created_at) FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL) WHERE id = ?`,
-          row.parentId, row.parentId, row.parentId,
-        );
-      }
-    });
+    this.store.tx(() => this.erase(channel, row, now));
     this.publish(this.channelSubs(channel.id), { type: "message_deleted", workspaceId: channel.workspaceId, channelId: channel.id, messageId: row.id, parentId: row.parentId });
+  }
+
+  /** Blank a message's text and drop its files, reactions, pins, saves and mentions. Run inside a transaction. */
+  private erase(channel: ChannelRow, row: TeamMessageRow, now: string): void {
+    this.store.run("UPDATE team_messages SET ciphertext = ?, deleted_at = ? WHERE id = ?", seal("", this.key(channel), messageAad(channel.id, row.id)), now, row.id);
+    for (const table of ["team_mentions", "team_reactions", "team_pins", "team_saved"]) this.store.run(`DELETE FROM ${table} WHERE message_id = ?`, row.id);
+    this.store.run("DELETE FROM team_files WHERE message_id = ?", row.id);
+    if (row.parentId) {
+      this.store.run(
+        `UPDATE team_messages SET reply_count = (SELECT COUNT(*) FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL),
+         last_reply_at = (SELECT MAX(created_at) FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL) WHERE id = ?`,
+        row.parentId, row.parentId, row.parentId,
+      );
+    }
+  }
+
+  // ---------- message retention ----------
+  //
+  // An owner can have messages deleted once they are older than a set number of days. Off (keep everything)
+  // unless an owner turns it on. Deleted messages are erased as if their senders had deleted them: the text,
+  // files, reactions, pins and saves are gone. Canvases, lists and bookmarks are not affected.
+
+  setRetention(me: FabricIdentity, workspaceId: string, input: unknown): WorkspaceView {
+    const mine = this.member(me, workspaceId);
+    if (mine.role !== "owner") throw fail(403, "only an owner can change message retention");
+    const days = input === null || input === undefined || input === "" ? null : Number(input);
+    if (days !== null && (!Number.isInteger(days) || days < TEAM_LIMITS.retentionMinDays || days > TEAM_LIMITS.retentionMaxDays)) {
+      throw fail(400, `retention must be between ${TEAM_LIMITS.retentionMinDays} and ${TEAM_LIMITS.retentionMaxDays} days, or off`);
+    }
+    const ws = this.workspace(workspaceId);
+    if ((ws.retentionDays ?? null) !== days) {
+      this.store.run("UPDATE team_workspaces SET retention_days = ? WHERE id = ?", days, workspaceId);
+      // Everyone should know their history will go, so say it where everyone is.
+      const general = this.store.one<ChannelRow>("SELECT * FROM team_channels WHERE workspace_id = ? AND is_default = 1 AND archived_at IS NULL ORDER BY created_at LIMIT 1", workspaceId);
+      if (general) this.system(general, me.sub, days === null ? "turned off message retention: messages are kept until people delete them"
+        : `set message retention: messages in every channel and conversation are deleted after ${days} days`);
+      this.publish(this.workspaceSubs(workspaceId), { type: "workspace", workspaceId });
+    }
+    return this.workspaceView(me, this.workspace(workspaceId));
+  }
+
+  /** Erase up to `limit` messages that are past their workspace's retention. Returns how many. */
+  sweepRetention(limit = 500): number {
+    let erased = 0;
+    for (const ws of this.store.all<WorkspaceRow>("SELECT * FROM team_workspaces WHERE retention_days IS NOT NULL")) {
+      if (erased >= limit) break;
+      const cutoff = new Date(this.clock().getTime() - ws.retentionDays! * 86_400_000).toISOString();
+      const rows = this.store.all<TeamMessageRow>(
+        `SELECT m.* FROM team_messages m JOIN team_channels c ON c.id = m.channel_id
+         WHERE c.workspace_id = ? AND m.deleted_at IS NULL AND m.created_at < ? ORDER BY m.created_at LIMIT ?`, ws.id, cutoff, limit - erased,
+      );
+      if (!rows.length) continue;
+      const now = this.stamp();
+      const touched = new Map<string, ChannelRow>();
+      this.store.tx(() => {
+        for (const row of rows) {
+          const channel = touched.get(row.channelId) ?? this.channel(row.channelId);
+          touched.set(channel.id, channel);
+          this.erase(channel, row, now);
+        }
+      });
+      erased += rows.length;
+      for (const channel of touched.values()) this.publish(this.channelSubs(channel.id), { type: "channel", workspaceId: ws.id, channelId: channel.id });
+    }
+    return erased;
   }
 
   react(me: FabricIdentity, messageId: string, emoji: unknown, on?: boolean): ReactionView[] {
@@ -811,6 +1216,124 @@ export class TeamService {
     return this.canvas(me, channelId);
   }
 
+  // ---------- task lists ----------
+  //
+  // Every channel and conversation has a shared list of tasks. Titles and notes are sealed with the
+  // channel's key like messages. Anyone who can post in the channel can add, edit, tick off or remove tasks.
+
+  tasks(me: FabricIdentity, channelId: string): TaskView[] {
+    const { channel } = this.readable(me, channelId);
+    return this.store.all<TaskRow>(
+      "SELECT * FROM team_tasks WHERE channel_id = ? ORDER BY done, CASE WHEN done = 1 THEN done_at END DESC, position, created_at LIMIT 1000", channelId,
+    ).map((t) => this.taskView(channel, t));
+  }
+
+  /** Open tasks assigned to you in channels you can still read, soonest due first. */
+  myTasks(me: FabricIdentity, workspaceId: string): TaskView[] {
+    this.member(me, workspaceId);
+    const rows = this.store.all<TaskRow>(
+      `SELECT t.* FROM team_tasks t JOIN team_channels c ON c.id = t.channel_id
+       WHERE t.assignee = ? AND t.done = 0 AND c.workspace_id = ? AND c.archived_at IS NULL
+       ORDER BY t.due IS NULL, t.due, t.created_at LIMIT 500`, me.sub, workspaceId,
+    );
+    return rows.filter((t) => this.canRead(me, t.channelId)).map((t) => this.taskView(this.channel(t.channelId), t));
+  }
+
+  createTask(me: FabricIdentity, channelId: string, input: { title?: unknown; notes?: unknown; assignee?: unknown; due?: unknown }): TaskView {
+    const { channel } = this.writable(me, channelId);
+    if (this.store.count("SELECT COUNT(*) FROM team_tasks WHERE channel_id = ?", channelId) >= TEAM_LIMITS.tasks) throw fail(400, `a list holds up to ${TEAM_LIMITS.tasks} tasks; remove finished ones first`);
+    const title = label(input.title, "title", TEAM_LIMITS.taskTitle);
+    const notes = taskNotes(input.notes);
+    const assignee = input.assignee === undefined || input.assignee === null || input.assignee === "" ? null : this.taskAssignee(channel, input.assignee);
+    const due = input.due === undefined || input.due === null || input.due === "" ? null : dueDate(input.due);
+    const id = randomUUID();
+    const now = this.stamp();
+    const position = (this.store.one<{ p: number | null }>("SELECT MAX(position) AS p FROM team_tasks WHERE channel_id = ?", channelId)?.p ?? -1) + 1;
+    const row: TaskRow = {
+      id, channelId, ciphertext: seal(JSON.stringify({ title, notes }), this.key(channel), taskAad(channelId, id)),
+      assignee, due, done: 0, position, createdBy: me.sub, createdAt: now, updatedAt: now, doneAt: null, doneBy: null,
+    };
+    this.store.insert("team_tasks", row);
+    this.publishTask(channel, row, me.sub, "added");
+    return this.taskView(channel, row);
+  }
+
+  updateTask(me: FabricIdentity, taskId: string, input: { title?: unknown; notes?: unknown; assignee?: unknown; due?: unknown; done?: unknown; position?: unknown }): TaskView {
+    const row = this.task(taskId);
+    const { channel } = this.writable(me, row.channelId);
+    const content = this.taskContent(channel, row);
+    if (input.title !== undefined) content.title = label(input.title, "title", TEAM_LIMITS.taskTitle);
+    if (input.notes !== undefined) content.notes = taskNotes(input.notes);
+    const assignee = input.assignee === undefined ? row.assignee : input.assignee === null || input.assignee === "" ? null : this.taskAssignee(channel, input.assignee);
+    const due = input.due === undefined ? row.due : input.due === null || input.due === "" ? null : dueDate(input.due);
+    const now = this.stamp();
+    const done = typeof input.done === "boolean" ? (input.done ? 1 : 0) : row.done;
+    this.store.tx(() => {
+      this.store.run(
+        "UPDATE team_tasks SET ciphertext = ?, assignee = ?, due = ?, done = ?, done_at = ?, done_by = ?, updated_at = ? WHERE id = ?",
+        seal(JSON.stringify(content), this.key(channel), taskAad(channel.id, row.id)), assignee, due, done,
+        done === row.done ? row.doneAt : done ? now : null, done === row.done ? row.doneBy : done ? me.sub : null, now, row.id,
+      );
+      if (typeof input.position === "number" && Number.isInteger(input.position)) {
+        const ids = this.store.all<{ id: string }>("SELECT id FROM team_tasks WHERE channel_id = ? AND done = 0 ORDER BY position, created_at", channel.id).map((t) => t.id).filter((id) => id !== row.id);
+        ids.splice(Math.max(0, Math.min(ids.length, input.position)), 0, row.id);
+        ids.forEach((id, i) => this.store.run("UPDATE team_tasks SET position = ? WHERE id = ?", i, id));
+      }
+    });
+    const updated = this.task(row.id);
+    this.publishTask(channel, updated, me.sub, done !== row.done ? (done ? "done" : "reopened") : assignee !== row.assignee ? "assigned" : "updated");
+    return this.taskView(channel, updated);
+  }
+
+  deleteTask(me: FabricIdentity, taskId: string): void {
+    const row = this.task(taskId);
+    const { channel } = this.writable(me, row.channelId);
+    this.store.run("DELETE FROM team_tasks WHERE id = ?", row.id);
+    this.publishTask(channel, row, me.sub, "removed");
+  }
+
+  private task(id: string): TaskRow {
+    const row = this.store.one<TaskRow>("SELECT * FROM team_tasks WHERE id = ?", uuid(id));
+    if (!row) throw fail(404, "not found");
+    return row;
+  }
+
+  /** The person a task is assigned to must be able to read the channel. */
+  private taskAssignee(channel: ChannelRow, value: unknown): string {
+    if (typeof value !== "string") throw fail(400, "assignee must be a username");
+    const member = this.memberByUsername(channel.workspaceId, value);
+    const canSee = channel.kind === "public" && member.role !== "guest" ? true : !!this.channelMember(channel.id, member.sub);
+    if (!canSee) throw fail(400, "that person can't see this channel; add them first");
+    return member.sub;
+  }
+
+  private taskContent(channel: ChannelRow, row: TaskRow): { title: string; notes: string } {
+    const parsed = JSON.parse(open(row.ciphertext, this.key(channel), taskAad(channel.id, row.id))) as { title: string; notes: string };
+    return { title: parsed.title, notes: parsed.notes ?? "" };
+  }
+
+  private taskView(channel: ChannelRow, row: TaskRow): TaskView {
+    let content: { title: string; notes: string };
+    try {
+      content = this.taskContent(channel, row);
+    } catch {
+      content = { title: "(this task could not be read)", notes: "" };
+    }
+    const ws = channel.workspaceId;
+    return {
+      id: row.id, channelId: channel.id, channelName: channel.name, channelKind: channel.kind, ...content,
+      assignee: row.assignee ? this.person(ws, row.assignee) : null, due: row.due, done: !!row.done,
+      doneAt: row.doneAt, doneBy: row.doneBy ? this.person(ws, row.doneBy) : null,
+      createdBy: this.person(ws, row.createdBy), createdAt: row.createdAt, updatedAt: row.updatedAt,
+    };
+  }
+
+  private publishTask(channel: ChannelRow, row: TaskRow, sub: string, action: string): void {
+    const subs = new Set(this.channelSubs(channel.id));
+    if (row.assignee) subs.add(row.assignee);
+    this.publish([...subs], { type: "task", workspaceId: channel.workspaceId, channelId: channel.id, taskId: row.id, sub, action, assignee: row.assignee });
+  }
+
   // ---------- user groups ----------
 
   groups(me: FabricIdentity, workspaceId: string): (GroupRow & { members: string[] })[] {
@@ -863,6 +1386,7 @@ export class TeamService {
       if (parent.channelId !== channelId) throw fail(404, "not found");
       parentId = parent.parentId ?? parent.id;
     }
+    if (!this.mayPost(channel, me.sub, !!parentId)) throw fail(403, "only admins and the channel creator can post in this channel");
     if (this.store.count("SELECT COUNT(*) FROM team_scheduled WHERE sender = ?", me.sub) >= 100) throw fail(400, "you can schedule up to 100 messages");
     const id = randomUUID();
     const row: ScheduledRow = { id, channelId, sender: me.sub, ciphertext: seal(text, this.key(channel), messageAad(channelId, id)), parentId, sendAt, createdAt: this.stamp() };
@@ -915,6 +1439,11 @@ export class TeamService {
     const now = this.clock().toISOString();
     let sent = 0;
     let reminded = 0;
+    try {
+      this.sweepRetention();
+    } catch (error) {
+      console.warn(`retention sweep failed: ${error instanceof Error ? error.message : "error"}`);
+    }
     for (const s of this.store.all<ScheduledRow>("SELECT * FROM team_scheduled WHERE send_at <= ? ORDER BY send_at LIMIT 100", now)) {
       this.store.run("DELETE FROM team_scheduled WHERE id = ?", s.id);
       try {
@@ -952,7 +1481,124 @@ export class TeamService {
         // The member left the workspace.
       }
     }
+    for (const w of this.store.all<WorkflowRow>("SELECT * FROM team_workflows WHERE kind = 'recurring' AND paused = 0 AND next_run_at <= ? ORDER BY next_run_at LIMIT 100", now)) {
+      const next = nextRun(w.every ?? "day", w.atMinute ?? 540, w.weekday, w.tzOffset, this.clock());
+      try {
+        const channel = this.channel(w.channelId);
+        if (channel.archivedAt || !this.channelMember(channel.id, w.createdBy)) {
+          this.store.run("UPDATE team_workflows SET paused = 1 WHERE id = ?", w.id);
+          continue;
+        }
+        this.store.run("UPDATE team_workflows SET next_run_at = ?, last_run_at = ? WHERE id = ?", next, now, w.id);
+        const text = open(w.ciphertext, this.key(channel), workflowAad(channel.id, w.id));
+        this.insertMessage(channel, w.createdBy, text, { id: randomUUID(), parent: null, alsoInChannel: false, fileIds: [], app: { id: w.id, name: w.name } });
+        sent += 1;
+      } catch (error) {
+        this.store.run("UPDATE team_workflows SET next_run_at = ? WHERE id = ?", next, w.id);
+        console.warn(`workflow not run: ${error instanceof Error ? error.message : "error"}`);
+      }
+    }
     return { sent, reminded };
+  }
+
+  // ---------- workflows ----------
+
+  /**
+   * A channel workflow. "welcome" sends its text to each person who joins the channel, in their
+   * own direct-message space ({name} becomes their name). "recurring" posts its text in the
+   * channel every day, every weekday or once a week at `at` (HH:MM, in the creator's time zone).
+   * The text is sealed with the channel key.
+   */
+  createWorkflow(me: FabricIdentity, channelId: string, input: { kind?: unknown; name?: unknown; text?: unknown; every?: unknown; at?: unknown; weekday?: unknown; tzOffset?: unknown }): WorkflowView {
+    const { channel, ws } = this.writable(me, channelId);
+    if (ws.role === "guest") throw fail(403, "guests cannot add workflows");
+    if (channel.kind === "dm") throw fail(400, "workflows run in channels");
+    if (input.kind !== "welcome" && input.kind !== "recurring") throw fail(400, "kind must be welcome or recurring");
+    if (this.store.count("SELECT COUNT(*) FROM team_workflows WHERE channel_id = ?", channelId) >= TEAM_LIMITS.workflowsPerChannel) throw fail(400, "this channel has too many workflows");
+    const name = label(input.name ?? (input.kind === "welcome" ? "Welcome" : "Reminder"), "name", 60);
+    const text = typeof input.text === "string" ? input.text.trim() : "";
+    if (!text) throw fail(400, "text is required");
+    if (text.length > TEAM_LIMITS.text) throw fail(400, "text is too long");
+    const tzOffset = typeof input.tzOffset === "number" && Number.isInteger(input.tzOffset) && Math.abs(input.tzOffset) <= 14 * 60 ? input.tzOffset : 0;
+    let every: WorkflowEvery | null = null;
+    let atMinute: number | null = null;
+    let weekday: number | null = null;
+    let nextRunAt: string | null = null;
+    if (input.kind === "recurring") {
+      if (input.every !== "day" && input.every !== "weekday" && input.every !== "week") throw fail(400, "every must be day, weekday or week");
+      every = input.every;
+      const m = typeof input.at === "string" ? /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(input.at.trim()) : null;
+      if (!m) throw fail(400, "at must be a time like 09:30");
+      atMinute = Number(m[1]) * 60 + Number(m[2]);
+      if (every === "week") {
+        if (typeof input.weekday !== "number" || !Number.isInteger(input.weekday) || input.weekday < 0 || input.weekday > 6) throw fail(400, "weekday must be 0 (Sunday) to 6");
+        weekday = input.weekday;
+      }
+      nextRunAt = nextRun(every, atMinute, weekday, tzOffset, this.clock());
+    }
+    const id = randomUUID();
+    const row: WorkflowRow = {
+      id, workspaceId: channel.workspaceId, channelId, kind: input.kind, name, ciphertext: seal(text, this.key(channel), workflowAad(channel.id, id)),
+      every, atMinute, weekday, tzOffset, nextRunAt, paused: 0, createdBy: me.sub, createdAt: this.stamp(), lastRunAt: null,
+    };
+    this.store.insert("team_workflows", row);
+    this.system(channel, me.sub, `added the workflow “${name}”`);
+    return this.workflowView(row);
+  }
+
+  workflows(me: FabricIdentity, channelId: string): WorkflowView[] {
+    this.readable(me, channelId);
+    return this.store.all<WorkflowRow>("SELECT * FROM team_workflows WHERE channel_id = ? ORDER BY created_at", channelId).map((w) => this.workflowView(w));
+  }
+
+  /** Pause or resume a workflow. The person who made it, or an admin. */
+  updateWorkflow(me: FabricIdentity, id: string, input: { paused?: unknown }): WorkflowView {
+    const row = this.ownWorkflow(me, id);
+    if (typeof input.paused === "boolean") {
+      const next = !input.paused && row.kind === "recurring" ? nextRun(row.every ?? "day", row.atMinute ?? 540, row.weekday, row.tzOffset, this.clock()) : row.nextRunAt;
+      this.store.run("UPDATE team_workflows SET paused = ?, next_run_at = ? WHERE id = ?", input.paused ? 1 : 0, next, row.id);
+    }
+    return this.workflowView(this.store.one<WorkflowRow>("SELECT * FROM team_workflows WHERE id = ?", row.id)!);
+  }
+
+  deleteWorkflow(me: FabricIdentity, id: string): void {
+    const row = this.ownWorkflow(me, id);
+    this.store.run("DELETE FROM team_workflows WHERE id = ?", row.id);
+  }
+
+  private ownWorkflow(me: FabricIdentity, id: string): WorkflowRow {
+    const row = this.store.one<WorkflowRow>("SELECT * FROM team_workflows WHERE id = ?", uuid(id));
+    if (!row) throw fail(404, "workflow not found");
+    const { ws } = this.readable(me, row.channelId);
+    if (row.createdBy !== me.sub && !isAdmin(ws.role)) throw fail(403, "only the person who made it or an admin can change a workflow");
+    return row;
+  }
+
+  /** Run the channel's welcome workflows for someone who just joined. Never fails the join. */
+  private welcome(channel: ChannelRow, sub: string): void {
+    for (const w of this.store.all<WorkflowRow>("SELECT * FROM team_workflows WHERE channel_id = ? AND kind = 'welcome' AND paused = 0", channel.id)) {
+      try {
+        const text = open(w.ciphertext, this.key(channel), workflowAad(channel.id, w.id)).replaceAll("{name}", this.person(channel.workspaceId, sub).displayName);
+        this.deliverReminder(channel.workspaceId, sub, text, { id: w.id, name: `${w.name} · #${channel.name ?? ""}` });
+      } catch (error) {
+        console.warn(`welcome workflow not delivered: ${error instanceof Error ? error.message : "error"}`);
+      }
+    }
+  }
+
+  private workflowView(w: WorkflowRow): WorkflowView {
+    const channel = this.channel(w.channelId);
+    let text = "";
+    try {
+      text = open(w.ciphertext, this.key(channel), workflowAad(channel.id, w.id));
+    } catch {
+      text = "";
+    }
+    const at = w.atMinute === null ? null : `${String(Math.floor(w.atMinute / 60)).padStart(2, "0")}:${String(w.atMinute % 60).padStart(2, "0")}`;
+    return {
+      id: w.id, channelId: w.channelId, kind: w.kind, name: w.name, text, every: w.every, at, weekday: w.weekday, tzOffset: w.tzOffset,
+      nextRunAt: w.paused ? null : w.nextRunAt, paused: !!w.paused, createdBy: this.person(w.workspaceId, w.createdBy), createdAt: w.createdAt, lastRunAt: w.lastRunAt,
+    };
   }
 
   // ---------- activity, threads, unreads, search ----------
@@ -973,8 +1619,10 @@ export class TeamService {
     for (const r of this.store.all<TeamMessageRow>(
       `SELECT r.* FROM team_messages r JOIN team_channels c ON c.id = r.channel_id
        WHERE c.workspace_id = ? AND ${visible} AND r.parent_id IS NOT NULL AND r.sender <> ? AND r.deleted_at IS NULL
-         AND r.parent_id IN (SELECT id FROM team_messages WHERE sender = ? UNION SELECT parent_id FROM team_messages WHERE sender = ? AND parent_id IS NOT NULL)
-       ORDER BY r.created_at DESC LIMIT 50`, workspaceId, me.sub, me.sub, me.sub, me.sub,
+         AND r.parent_id IN (SELECT id FROM team_messages WHERE sender = ? UNION SELECT parent_id FROM team_messages WHERE sender = ? AND parent_id IS NOT NULL
+                             UNION SELECT parent_id FROM team_thread_follows WHERE sub = ? AND following = 1)
+         AND r.parent_id NOT IN (SELECT parent_id FROM team_thread_follows WHERE sub = ? AND following = 0)
+       ORDER BY r.created_at DESC LIMIT 50`, workspaceId, me.sub, me.sub, me.sub, me.sub, me.sub, me.sub,
     )) {
       if (items.some((i) => i.message.id === r.id)) continue;
       items.push({ kind: "reply", at: r.createdAt, actor: this.person(workspaceId, r.sender), message: this.view(me, r) });
@@ -994,8 +1642,10 @@ export class TeamService {
       `SELECT p.* FROM team_messages p JOIN team_channels c ON c.id = p.channel_id
        WHERE c.workspace_id = ? AND p.parent_id IS NULL AND p.reply_count > 0
          AND (p.sender = ? OR EXISTS (SELECT 1 FROM team_messages r WHERE r.parent_id = p.id AND r.sender = ?)
-              OR EXISTS (SELECT 1 FROM team_mentions x JOIN team_messages r ON r.id = x.message_id WHERE x.sub = ? AND (r.id = p.id OR r.parent_id = p.id)))
-       ORDER BY p.last_reply_at DESC LIMIT 30`, workspaceId, me.sub, me.sub, me.sub,
+              OR EXISTS (SELECT 1 FROM team_mentions x JOIN team_messages r ON r.id = x.message_id WHERE x.sub = ? AND (r.id = p.id OR r.parent_id = p.id))
+              OR EXISTS (SELECT 1 FROM team_thread_follows f WHERE f.parent_id = p.id AND f.sub = ? AND f.following = 1))
+         AND NOT EXISTS (SELECT 1 FROM team_thread_follows f WHERE f.parent_id = p.id AND f.sub = ? AND f.following = 0)
+       ORDER BY p.last_reply_at DESC LIMIT 30`, workspaceId, me.sub, me.sub, me.sub, me.sub, me.sub,
     ).filter((p) => this.canRead(me, p.channelId)).map((p) => ({
       parent: this.view(me, p),
       latest: this.store.all<TeamMessageRow>("SELECT * FROM team_messages WHERE parent_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 3", p.id).reverse().map((r) => this.view(me, r)),
@@ -1220,7 +1870,7 @@ export class TeamService {
       this.huddles.set(channelId, h);
       this.system(channel, me.sub, "started a huddle");
     }
-    if (!h.people.has(me.sub)) h.people.set(me.sub, { joinedAt: now, muted: false, video: false, screen: false });
+    if (!h.people.has(me.sub)) h.people.set(me.sub, { joinedAt: now, muted: false, video: false, screen: false, hand: false });
     this.publishHuddle(h, me.sub, "joined");
     return this.huddleView(h);
   }
@@ -1231,14 +1881,24 @@ export class TeamService {
     this.endIfEmpty(h, me.sub);
   }
 
-  /** Tell the others whether you are muted, on camera or sharing your screen. */
-  updateHuddle(me: FabricIdentity, channelId: string, input: { muted?: unknown; video?: unknown; screen?: unknown }): HuddleView {
+  /**
+   * Tell the others whether you are muted, on camera, sharing your screen or have your hand raised.
+   * `lower` lowers someone else's hand; the person who started the huddle can do that, like a host.
+   */
+  updateHuddle(me: FabricIdentity, channelId: string, input: { muted?: unknown; video?: unknown; screen?: unknown; hand?: unknown; lower?: unknown }): HuddleView {
     const h = this.huddles.get(channelId);
     const p = h?.people.get(me.sub);
     if (!h || !p) throw fail(404, "you are not in this huddle");
     if (typeof input.muted === "boolean") p.muted = input.muted;
     if (typeof input.video === "boolean") p.video = input.video;
     if (typeof input.screen === "boolean") p.screen = input.screen;
+    if (typeof input.hand === "boolean") p.hand = input.hand;
+    if (input.lower !== undefined) {
+      const other = typeof input.lower === "string" ? h.people.get(input.lower) : undefined;
+      if (!other) throw fail(404, "that person is not in this huddle");
+      if (h.startedBy !== me.sub && input.lower !== me.sub) throw fail(403, "only the person who started the huddle can lower someone's hand");
+      other.hand = false;
+    }
     this.publishHuddle(h, me.sub, "updated");
     return this.huddleView(h);
   }
@@ -1266,6 +1926,18 @@ export class TeamService {
     });
   }
 
+  /** Send a quick emoji reaction to everyone in the huddle. Nothing is stored. */
+  reactHuddle(me: FabricIdentity, channelId: string, emoji: unknown): void {
+    const h = this.huddles.get(channelId);
+    if (!h || !h.people.has(me.sub)) throw fail(404, "you are not in this huddle");
+    const e = emojiOf(emoji);
+    const key = `${channelId}:${me.sub}`;
+    const now = this.clock().getTime();
+    if (now - (this.huddleReactedAt.get(key) ?? -Infinity) < TEAM_LIMITS.huddleReactionMs) throw fail(429, "slow down");
+    this.huddleReactedAt.set(key, now);
+    this.publish([...h.people.keys()], { type: "huddle-reaction", workspaceId: h.workspaceId, channelId, from: me.sub, emoji: e });
+  }
+
   private leaveAllHuddles(sub: string): void {
     for (const h of [...this.huddles.values()]) if (h.people.delete(sub)) this.endIfEmpty(h, sub);
   }
@@ -1276,6 +1948,7 @@ export class TeamService {
       return;
     }
     this.huddles.delete(h.channelId);
+    for (const key of this.huddleReactedAt.keys()) if (key.startsWith(`${h.channelId}:`)) this.huddleReactedAt.delete(key);
     const minutes = Math.max(1, Math.round((this.clock().getTime() - Date.parse(h.startedAt)) / 60_000));
     try {
       this.system(this.channel(h.channelId), sub, `ended the huddle after ${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
@@ -1297,6 +1970,132 @@ export class TeamService {
         return { sub, username: person.username, displayName: person.displayName, ...p };
       }),
     };
+  }
+
+  // ---------- export ----------
+
+  /**
+   * Everything an admin needs to take a workspace's history elsewhere, as plain JSON: people,
+   * channels, members and messages (text decrypted, with threads, reactions, pins, polls and file
+   * names). Admins export public channels; owners may add private channels. Direct and group
+   * messages are never exported. File contents are not included. The export is announced in the
+   * workspace's default channel so members know it happened.
+   */
+  exportWorkspace(me: FabricIdentity, workspaceId: string, opts: { includePrivate?: boolean } = {}): WorkspaceExport {
+    const mine = this.admin(me, workspaceId);
+    if (opts.includePrivate && mine.role !== "owner") throw fail(403, "only an owner can export private channels");
+    const ws = this.workspace(workspaceId);
+    const kinds = opts.includePrivate ? ["public", "private"] : ["public"];
+    const name = (sub: string) => this.username(sub);
+    const channels = this.store.all<ChannelRow>(
+      `SELECT * FROM team_channels WHERE workspace_id = ? AND kind IN (${kinds.map(() => "?").join(", ")}) ORDER BY created_at`, workspaceId, ...kinds,
+    ).map((c) => {
+      const key = this.key(c);
+      const messages = this.store.all<TeamMessageRow>("SELECT * FROM team_messages WHERE channel_id = ? AND deleted_at IS NULL ORDER BY created_at", c.id).map((m) => {
+        let text: string | null;
+        try {
+          text = open(m.ciphertext, key, messageAad(c.id, m.id));
+        } catch {
+          text = null;
+        }
+        const poll = this.store.one<PollRow>("SELECT * FROM team_polls WHERE message_id = ?", m.id);
+        let pollOut: ExportedMessage["poll"] = null;
+        if (poll) {
+          try {
+            const votes = this.store.all<{ sub: string; choice: number }>("SELECT sub, choice FROM team_poll_votes WHERE message_id = ?", m.id);
+            pollOut = {
+              anonymous: !!poll.anonymous, multiple: !!poll.multiple, closed: !!poll.closedAt,
+              options: this.pollOptions(c, poll).map((o, i) => {
+                const subs = votes.filter((v) => v.choice === i).map((v) => v.sub);
+                return { text: o, votes: subs.length, ...(poll.anonymous ? {} : { voters: subs.map(name) }) };
+              }),
+            };
+          } catch {
+            pollOut = null;
+          }
+        }
+        const reactions = new Map<string, string[]>();
+        for (const r of this.store.all<{ emoji: string; sub: string }>("SELECT emoji, sub FROM team_reactions WHERE message_id = ? ORDER BY created_at", m.id)) {
+          reactions.set(r.emoji, [...(reactions.get(r.emoji) ?? []), name(r.sub)]);
+        }
+        return {
+          id: m.id, user: name(m.sender), app: m.appName ?? null, kind: m.kind, text, ts: m.createdAt, edited: m.editedAt,
+          threadParent: m.parentId, replyCount: m.replyCount, alsoInChannel: !!m.alsoInChannel,
+          reactions: [...reactions].map(([emoji, users]) => ({ emoji, users })),
+          files: this.store.all<FileRow>("SELECT * FROM team_files WHERE message_id = ? ORDER BY created_at", m.id).map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size })),
+          pinned: !!this.store.one("SELECT message_id FROM team_pins WHERE message_id = ?", m.id),
+          poll: pollOut,
+        } satisfies ExportedMessage;
+      });
+      return {
+        id: c.id, name: c.name ?? "", kind: c.kind as "public" | "private", topic: c.topic, purpose: c.purpose,
+        createdBy: name(c.createdBy), createdAt: c.createdAt, archived: !!c.archivedAt, isDefault: !!c.isDefault,
+        members: this.channelSubs(c.id).map(name), messages,
+      };
+    });
+    const people = this.store.all<MemberRow>("SELECT * FROM team_members WHERE workspace_id = ? ORDER BY joined_at", workspaceId).map((m) => ({
+      username: name(m.sub), displayName: this.person(workspaceId, m.sub).displayName, title: m.title, role: m.role,
+      joinedAt: m.joinedAt, deactivated: !!m.deactivatedAt,
+    }));
+    const general = this.store.one<ChannelRow>("SELECT * FROM team_channels WHERE workspace_id = ? AND is_default = 1 AND archived_at IS NULL ORDER BY created_at LIMIT 1", workspaceId);
+    if (general) this.system(general, me.sub, `exported the workspace's ${opts.includePrivate ? "public and private" : "public"} channel history`);
+    return {
+      format: "fabric-teams-export/1", exportedAt: this.clock().toISOString(), exportedBy: me.username,
+      workspace: { id: ws.id, name: ws.name, slug: ws.slug, createdAt: ws.createdAt },
+      includes: { publicChannels: true, privateChannels: !!opts.includePrivate, directMessages: false, fileContents: false },
+      people, channels,
+    };
+  }
+
+  // ---------- custom emoji ----------
+  //
+  // Workspace emoji are small images used as :name: in messages and reactions. Only raster images
+  // (PNG, GIF, WebP, JPEG) are accepted, checked by their first bytes, so an emoji can never carry script.
+
+  emojis(me: FabricIdentity, workspaceId: string): EmojiView[] {
+    this.member(me, workspaceId);
+    return this.store.all<{ name: string; size: number; createdBy: string; createdAt: string }>(
+      "SELECT name, size, created_by, created_at FROM team_emoji WHERE workspace_id = ? ORDER BY name", workspaceId,
+    ).map((e) => ({ name: e.name, size: e.size, createdAt: e.createdAt, createdBy: this.person(workspaceId, e.createdBy) }));
+  }
+
+  addEmoji(me: FabricIdentity, workspaceId: string, input: { name?: unknown; data?: unknown }): EmojiView {
+    const mine = this.member(me, workspaceId);
+    if (mine.role === "guest") throw fail(403, "guests cannot add emoji");
+    const name = typeof input.name === "string" ? input.name.trim().toLowerCase().replace(/^:|:$/g, "") : "";
+    if (!EMOJI_NAME.test(name)) throw fail(400, "emoji names use 1 to 40 lowercase letters, numbers, _ + or -");
+    if (typeof input.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.data)) throw fail(400, "data must be base64");
+    const bytes = Buffer.from(input.data, "base64");
+    if (bytes.length === 0) throw fail(400, "the image is empty");
+    if (bytes.length > TEAM_LIMITS.emojiBytes) throw fail(413, "emoji images can be up to 128 KB");
+    const mime = imageType(bytes);
+    if (!mime) throw fail(400, "emoji must be a PNG, GIF, WebP or JPEG image");
+    if (this.store.one("SELECT name FROM team_emoji WHERE workspace_id = ? AND name = ?", workspaceId, name)) throw fail(409, `:${name}: already exists`);
+    if (this.store.count("SELECT COUNT(*) FROM team_emoji WHERE workspace_id = ?", workspaceId) >= TEAM_LIMITS.emojiPerWorkspace) throw fail(400, `a workspace can have up to ${TEAM_LIMITS.emojiPerWorkspace} custom emoji`);
+    const createdAt = this.stamp();
+    this.store.insert("team_emoji", {
+      workspaceId, name, mime, size: bytes.length, createdBy: me.sub, createdAt,
+      ciphertext: seal(bytes.toString("base64"), this.masterKey, emojiAad(workspaceId, name)),
+    });
+    this.publish(this.workspaceSubs(workspaceId), { type: "emoji", workspaceId, name, action: "added" });
+    return { name, size: bytes.length, createdAt, createdBy: this.person(workspaceId, me.sub) };
+  }
+
+  /** The person who added an emoji, or an owner or admin, can remove it. Reactions using it stay as text. */
+  removeEmoji(me: FabricIdentity, workspaceId: string, name: string): void {
+    const mine = this.member(me, workspaceId);
+    const row = this.store.one<{ createdBy: string }>("SELECT created_by FROM team_emoji WHERE workspace_id = ? AND name = ?", workspaceId, name);
+    if (!row) throw fail(404, "not found");
+    if (row.createdBy !== me.sub && !isAdmin(mine.role)) throw fail(403, "only the person who added it, or an owner or admin, can remove it");
+    this.store.run("DELETE FROM team_emoji WHERE workspace_id = ? AND name = ?", workspaceId, name);
+    this.publish(this.workspaceSubs(workspaceId), { type: "emoji", workspaceId, name, action: "removed" });
+  }
+
+  emojiImage(me: FabricIdentity, workspaceId: string, name: string): { mime: string; data: Buffer } {
+    this.member(me, workspaceId);
+    const row = this.store.one<{ mime: string; ciphertext: string }>("SELECT mime, ciphertext FROM team_emoji WHERE workspace_id = ? AND name = ?", workspaceId, name);
+    if (!row) throw fail(404, "not found");
+    return { mime: row.mime, data: Buffer.from(open(row.ciphertext, this.masterKey, emojiAad(workspaceId, name)), "base64") };
   }
 
   // ---------- polls ----------
@@ -1427,15 +2226,29 @@ export class TeamService {
 
   // ---------- internals ----------
 
+  /** Whether someone may post in a channel: new messages, or replies in a thread. */
+  private mayPost(channel: ChannelRow, sub: string, reply: boolean): boolean {
+    if (channel.posting !== "admins") return true;
+    if (reply && channel.threadReplies !== 0) return true;
+    if (channel.createdBy === sub) return true;
+    const member = this.store.one<MemberRow>("SELECT * FROM team_members WHERE workspace_id = ? AND sub = ?", channel.workspaceId, sub);
+    return !!member && isAdmin(member.role);
+  }
+
   private insertMessage(
     channel: ChannelRow, sender: string, text: string,
-    opts: { id: string; parent: TeamMessageRow | null; alsoInChannel: boolean; fileIds: string[]; app?: { id: string; name: string }; extra?: (now: string) => void },
+    opts: { id: string; parent: TeamMessageRow | null; alsoInChannel: boolean; fileIds: string[]; app?: { id: string; name: string }; extra?: (now: string) => void; sharedId?: string },
   ): { row: TeamMessageRow; notInChannel: string[] } {
+    // Every user message, app post, scheduled message and poll goes through here, so this one check covers them all.
+    if (!this.mayPost(channel, sender, !!opts.parent && !opts.alsoInChannel)) {
+      throw fail(403, opts.parent && channel.threadReplies !== 0 ? "only admins can send replies to the channel here" : "only admins and the channel creator can post in this channel");
+    }
     const now = this.stamp();
     const row: TeamMessageRow = {
       id: opts.id, channelId: channel.id, sender, ciphertext: seal(text, this.key(channel), messageAad(channel.id, opts.id)),
       parentId: opts.parent?.id ?? null, createdAt: now, editedAt: null, deletedAt: null, replyCount: 0, lastReplyAt: null,
       alsoInChannel: opts.alsoInChannel ? 1 : 0, kind: "user", appId: opts.app?.id ?? null, appName: opts.app?.name ?? null,
+      sharedId: opts.sharedId ?? null,
     };
     const notInChannel = this.store.tx(() => {
       this.store.insert("team_messages", row);
@@ -1451,6 +2264,12 @@ export class TeamService {
       type: "message", workspaceId: channel.workspaceId, channelId: channel.id, messageId: row.id, parentId: row.parentId,
       sub: sender, mentioned, kind: channel.kind, alsoInChannel: opts.alsoInChannel,
     });
+    if (opts.parent) {
+      // Tell people following the thread, apart from the sender and anyone the reply already mentions.
+      const members = new Set(this.channelSubs(channel.id));
+      const followers = [...this.threadFollowers(opts.parent)].filter((s) => s !== sender && members.has(s) && !mentioned.includes(s));
+      if (followers.length) this.publish(followers, { type: "thread-reply", workspaceId: channel.workspaceId, channelId: channel.id, messageId: row.id, parentId: opts.parent.id, sub: sender });
+    }
     return { row, notInChannel };
   }
 
@@ -1496,7 +2315,7 @@ export class TeamService {
     this.publish(this.channelSubs(channel.id), { type: "message", workspaceId: channel.workspaceId, channelId: channel.id, messageId: id, parentId: null, sub: actor, mentioned: [], kind: channel.kind });
   }
 
-  private deliverReminder(workspaceId: string, sub: string, text: string): string {
+  private deliverReminder(workspaceId: string, sub: string, text: string, app?: { id: string; name: string }): string {
     const user = this.users.findUserBySub(sub);
     if (!user) throw new Error("no such user");
     const identity: FabricIdentity = { sub, issuer: user.issuer, username: user.username, email: user.email, name: user.name, expiresAt: 0 };
@@ -1507,7 +2326,7 @@ export class TeamService {
     this.store.tx(() => {
       this.store.insert("team_messages", {
         id, channelId: channel.id, sender: sub, ciphertext: seal(text, this.key(channel), messageAad(channel.id, id)),
-        parentId: null, createdAt: now, replyCount: 0, alsoInChannel: 0, kind: "system",
+        parentId: null, createdAt: now, replyCount: 0, alsoInChannel: 0, kind: app ? "user" : "system", appId: app?.id ?? null, appName: app?.name ?? null,
       });
       this.store.run("UPDATE team_channels SET last_message_at = ? WHERE id = ?", now, channel.id);
       this.store.insert("team_mentions", { messageId: id, sub, channelId: channel.id, createdAt: now });
@@ -1665,7 +2484,7 @@ export class TeamService {
     const user = this.users.findUserBySub(sub);
     return {
       sub, username: user?.username ?? "unknown", name: user?.name ?? null, displayName: user?.name || user?.username || "unknown", title: null, role: "guest",
-      statusEmoji: null, statusText: null, statusUntil: null, presence: "away", dnd: false, dndUntil: null, deactivated: true,
+      statusEmoji: null, statusText: null, statusUntil: null, presence: "away", dnd: false, dndUntil: null, quietHours: false, deactivated: true,
     };
   }
 
@@ -1673,7 +2492,11 @@ export class TeamService {
     const user: UserRow | null = this.users.findUserBySub(m.sub);
     const now = this.clock().toISOString();
     const statusLive = !m.statusUntil || m.statusUntil > now;
-    const dnd = !!m.dndUntil && m.dndUntil > now;
+    const paused = !!m.dndUntil && m.dndUntil > now;
+    const quiet = quietUntil(parseSchedule(m.notifySchedule), this.clock());
+    const dnd = paused || !!quiet;
+    // When both apply, notifications resume at the later of the two.
+    const until = !dnd ? null : !quiet ? m.dndUntil : !paused ? quiet : (quiet > m.dndUntil! ? quiet : m.dndUntil);
     return {
       sub: m.sub,
       username: user?.username ?? "unknown",
@@ -1686,7 +2509,8 @@ export class TeamService {
       statusUntil: statusLive ? m.statusUntil : null,
       presence: this.presence(m),
       dnd,
-      dndUntil: dnd ? m.dndUntil : null,
+      dndUntil: until,
+      quietHours: !!quiet,
       deactivated: !!m.deactivatedAt,
     };
   }
@@ -1695,6 +2519,7 @@ export class TeamService {
     const role = this.store.one<{ role: Role }>("SELECT role FROM team_members WHERE workspace_id = ? AND sub = ?", w.id, me.sub)?.role ?? "member";
     return {
       id: w.id, name: w.name, slug: w.slug, inviteCode: role === "guest" ? "" : w.inviteCode, role, createdAt: w.createdAt,
+      retentionDays: w.retentionDays ?? null,
       memberCount: this.store.count("SELECT COUNT(*) FROM team_members WHERE workspace_id = ? AND deactivated_at IS NULL", w.id),
     };
   }
@@ -1715,6 +2540,10 @@ export class TeamService {
     return {
       id: c.id, workspaceId: c.workspaceId, kind: c.kind, name, topic: c.topic, purpose: c.purpose, createdBy: c.createdBy, createdAt: c.createdAt,
       archived: !!c.archivedAt, isDefault: !!c.isDefault, memberCount: subs.length, member: !!mine, muted: !!mine?.muted, starred: !!mine?.starred,
+      sectionId: mine?.sectionId ?? null,
+      notify: mine?.notify ?? null,
+      posting: c.posting === "admins" ? "admins" : "everyone", threadReplies: c.threadReplies !== 0,
+      canPost: !!mine && !c.archivedAt && this.mayPost(c, me.sub, false), canReply: !!mine && !c.archivedAt && this.mayPost(c, me.sub, true),
       unread, mentions, lastReadAt: lastRead, lastMessageAt: c.lastMessageAt,
       huddle: this.huddles.has(c.id) ? { people: this.huddles.get(c.id)!.people.size, startedAt: this.huddles.get(c.id)!.startedAt } : null,
       ...(withPeople || c.kind === "dm" || c.kind === "group" ? { people: (c.kind === "dm" || c.kind === "group" ? others : subs).slice(0, 50).map((s) => this.person(c.workspaceId, s)) } : {}),
@@ -1765,6 +2594,25 @@ export class TeamService {
       mentions: this.store.all<{ sub: string }>("SELECT sub FROM team_mentions WHERE message_id = ?", row.id).map((m) => m.sub),
       poll: row.deletedAt ? null : this.pollView(me, channel, row.id),
       app: row.appId ? { id: row.appId, name: row.appName ?? "App" } : null,
+      shared: row.sharedId && !row.deletedAt ? this.sharedView(me, row.sharedId) : null,
+    };
+  }
+
+  private sharedView(me: FabricIdentity, id: string): SharedView | null {
+    const row = this.store.one<TeamMessageRow>("SELECT * FROM team_messages WHERE id = ?", id);
+    if (!row || row.deletedAt) return null;
+    if (!this.canRead(me, row.channelId)) return { available: false };
+    const channel = this.channel(row.channelId);
+    let text: string;
+    try {
+      text = open(row.ciphertext, this.key(channel), messageAad(channel.id, row.id));
+    } catch {
+      return { available: false };
+    }
+    return {
+      available: true, id: row.id, channelId: channel.id, channelName: channel.name, channelKind: channel.kind,
+      sender: this.person(channel.workspaceId, row.sender), text, createdAt: row.createdAt,
+      files: this.store.all<FileRow>("SELECT * FROM team_files WHERE message_id = ? ORDER BY created_at", row.id).map(fileView),
     };
   }
 
@@ -1808,7 +2656,105 @@ export class TeamService {
   }
 }
 
+export interface WorkflowView {
+  id: string; channelId: string; kind: "welcome" | "recurring"; name: string; text: string;
+  every: WorkflowEvery | null; at: string | null; weekday: number | null; tzOffset: number;
+  nextRunAt: string | null; paused: boolean; createdBy: PersonView; createdAt: string; lastRunAt: string | null;
+}
+export interface ExportedMessage {
+  id: string; user: string; app: string | null; kind: "user" | "system"; text: string | null; ts: string; edited: string | null;
+  threadParent: string | null; replyCount: number; alsoInChannel: boolean;
+  reactions: { emoji: string; users: string[] }[];
+  files: { id: string; name: string; mime: string; size: number }[];
+  pinned: boolean;
+  poll: { anonymous: boolean; multiple: boolean; closed: boolean; options: { text: string; votes: number; voters?: string[] }[] } | null;
+}
+export interface WorkspaceExport {
+  format: "fabric-teams-export/1"; exportedAt: string; exportedBy: string;
+  workspace: { id: string; name: string; slug: string; createdAt: string };
+  includes: { publicChannels: boolean; privateChannels: boolean; directMessages: boolean; fileContents: boolean };
+  people: { username: string; displayName: string; title: string | null; role: Role; joinedAt: string; deactivated: boolean }[];
+  channels: {
+    id: string; name: string; kind: "public" | "private"; topic: string; purpose: string; createdBy: string; createdAt: string;
+    archived: boolean; isDefault: boolean; members: string[]; messages: ExportedMessage[];
+  }[];
+}
 export interface WebhookView { id: string; name: string; channel: ChannelView; createdBy: PersonView; createdAt: string; lastUsedAt: string | null }
+export interface ChannelInsights {
+  channelId: string; days: number; from: string; to: string;
+  /** Messages people sent, including thread replies; `replies` and `fromApps` are parts of it. */
+  messages: number; replies: number; fromApps: number;
+  /** People who sent at least one message; current members; members who joined in the period. */
+  activePeople: number; members: number; joined: number;
+  perDay: { date: string; messages: number }[];
+  topPeople: { person: PersonView; messages: number }[];
+}
+/** Days are 0 (Sunday) to 6; `from` and `to` are minutes after local midnight, `from` before `to`. */
+export interface NotifySchedule { days: number[]; from: number; to: number; timeZone: string }
+
+function validSchedule(input: unknown): NotifySchedule {
+  if (!input || typeof input !== "object") throw fail(400, "schedule must be an object or null");
+  const s = input as Record<string, unknown>;
+  const days = Array.isArray(s.days) ? [...new Set(s.days)].sort() : null;
+  if (!days || days.some((d) => !Number.isInteger(d) || (d as number) < 0 || (d as number) > 6)) throw fail(400, "days must be a list of 0 (Sunday) to 6");
+  const minute = (v: unknown, name: string) => {
+    if (typeof v === "string") {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(v);
+      if (m && Number(m[1]) <= 24 && Number(m[2]) < 60) v = Number(m[1]) * 60 + Number(m[2]);
+    }
+    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 1440) throw fail(400, `${name} must be a time like 09:00`);
+    return v as number;
+  };
+  const from = minute(s.from, "from");
+  const to = minute(s.to, "to");
+  if (from >= to) throw fail(400, "from must be before to");
+  const timeZone = typeof s.timeZone === "string" ? s.timeZone : "";
+  try {
+    if (!timeZone) throw new RangeError();
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    throw fail(400, "timeZone must be a time zone like Europe/Moscow");
+  }
+  return { days: days as number[], from, to, timeZone };
+}
+
+function parseSchedule(json: string | null | undefined): NotifySchedule | null {
+  if (!json) return null;
+  try {
+    return validSchedule(JSON.parse(json));
+  } catch {
+    return null;
+  }
+}
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** If `at` falls outside the schedule, when notifications start again; otherwise null. */
+export function quietUntil(schedule: NotifySchedule | null, at: Date): string | null {
+  if (!schedule) return null;
+  let format = zoneFormats.get(schedule.timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone: schedule.timeZone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    zoneFormats.set(schedule.timeZone, format);
+  }
+  const parts = Object.fromEntries(format.formatToParts(at).map((p) => [p.type, p.value]));
+  const weekday = WEEKDAYS.indexOf(parts.weekday!);
+  const minute = Number(parts.hour) * 60 + Number(parts.minute);
+  if (schedule.days.includes(weekday) && minute >= schedule.from && minute < schedule.to) return null;
+  if (!schedule.days.length) return null; // no working days: treat as no schedule rather than never notifying
+  // The next start of a working window. Ignores a clock change in between, which moves it by at most an hour.
+  for (let d = 0; d <= 7; d++) {
+    if (!schedule.days.includes((weekday + d) % 7)) continue;
+    if (d === 0 && minute >= schedule.from) continue;
+    const start = new Date(at.getTime() - at.getUTCSeconds() * 1000 - at.getUTCMilliseconds() + (d * 1440 + schedule.from - minute) * 60_000);
+    return start.toISOString();
+  }
+  return null;
+}
+
+export interface DraftView { channel: ChannelView; text: string; updatedAt: string }
+interface DraftRow { sub: string; channelId: string; ciphertext: string; updatedAt: string }
 export interface ScheduledView { id: string; channel: ChannelView; parentId: string | null; sendAt: string; createdAt: string; text: string }
 export interface ReminderView { id: string; text: string; remindAt: string; done: boolean; fired: boolean; messageId: string | null; createdAt: string }
 
@@ -1932,7 +2878,64 @@ export function parseIceServers(text: string | undefined): IceServer[] {
   });
 }
 
+function workflowAad(channelId: string, id: string): string { return `fabric-team-workflow:${channelId}:${id}`; }
+
+/** The next time a recurring workflow runs after `from`: at `atMinute` past local midnight, local time = UTC + tzOffset minutes. */
+export function nextRun(every: WorkflowEvery, atMinute: number, weekday: number | null, tzOffset: number, from: Date): string {
+  const local = from.getTime() + tzOffset * 60_000;
+  const day = new Date(local);
+  const base = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, atMinute);
+  for (let i = 0; i < 9; i += 1) {
+    const at = base + i * 86_400_000;
+    if (at <= local) continue;
+    const wd = new Date(at).getUTCDay();
+    if (every === "weekday" && (wd === 0 || wd === 6)) continue;
+    if (every === "week" && wd !== (weekday ?? 1)) continue;
+    return new Date(at - tzOffset * 60_000).toISOString();
+  }
+  throw new Error("no next run");
+}
+
 function pollAad(channelId: string, id: string): string { return `fabric-team-poll:${channelId}:${id}`; }
+function emojiAad(workspaceId: string, name: string): string { return `fabric-team-emoji:${workspaceId}:${name}`; }
+
+export interface EmojiView { name: string; size: number; createdAt: string; createdBy: PersonView }
+export const EMOJI_NAME = /^[a-z0-9_+-]{1,40}$/;
+
+/** The image type from a file's first bytes, or null if it is not a PNG, GIF, WebP or JPEG. */
+export function imageType(b: Buffer): string | null {
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.length >= 6 && (b.subarray(0, 6).toString("latin1") === "GIF87a" || b.subarray(0, 6).toString("latin1") === "GIF89a")) return "image/gif";
+  if (b.length >= 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  return null;
+}
+
+function taskAad(channelId: string, id: string): string { return `fabric-team-task:${channelId}:${id}`; }
+
+export interface TaskView {
+  id: string; channelId: string; channelName: string | null; channelKind: ChannelKind; title: string; notes: string;
+  assignee: PersonView | null; due: string | null; done: boolean; doneAt: string | null; doneBy: PersonView | null;
+  createdBy: PersonView; createdAt: string; updatedAt: string;
+}
+
+function taskNotes(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw fail(400, "notes must be text");
+  if (value.length > TEAM_LIMITS.taskNotes) throw fail(400, "notes are too long");
+  return value;
+}
+
+/** A due date as YYYY-MM-DD. */
+export function dueDate(value: unknown): string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw fail(400, "due must be a date like 2026-12-31");
+  const d = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw fail(400, "due must be a real date");
+  return value;
+}
+
+function draftAad(channelId: string, sub: string): string { return `fabric-team-draft:${channelId}:${sub}`; }
+function keywordsAad(workspaceId: string, sub: string): string { return `fabric-team-keywords:${workspaceId}:${sub}`; }
 
 /** "10m", "2 hours", "1d" → milliseconds. */
 export function duration(text: string): number | null {

@@ -8,6 +8,7 @@ import {
 } from "./webauthn.ts";
 import { generateTotpSecret, verifyTotp, otpauthUri } from "./totp.ts";
 import { noSecretBox, secretBox, type SecretBox } from "./secret-box.ts";
+import type { CidGraph } from "./graph.ts";
 import { verifyIdToken, type SsoConfig } from "./oidc.ts";
 import {
   assertExactOrigin,
@@ -27,6 +28,7 @@ import {
   type SocialProviderId,
 } from "./social.ts";
 import { MapCidRepository, type CidRepository } from "./repository.ts";
+import { isPlatformAdminLocalPart } from "./platform-admin.ts";
 
 export { MAIL_DOMAIN };
 
@@ -39,6 +41,7 @@ export const INFINITUM_APPS = [
   "cumulus", "cumulus-mail", "cumulus-cloud", "firm-wallet", "aether", "argus", "hrvst", "eidetic",
   "orbis", "pollen", "flower", "nemesis", "LBRNTH", "firm", "daemon", "slug", "seraphim", "tokens",
   "odin", "firmament", "cumulus-exchange", "cherubim", "azrail", "cloud", "conjure", "node",
+  "zerkalo",
 ] as const;
 export type AppId = (typeof INFINITUM_APPS)[number];
 
@@ -301,6 +304,11 @@ export interface CidConfig {
    * Accounts that already exist locally keep signing in.
    */
   upstreamIssuer?: string;
+  /**
+   * Relationship graph (graph.ts, Neo4j): accounts, organizations and app grants by opaque id.
+   * Best effort; never blocks. Use cidGraphFromEnv(env), which is undefined until NEO4J_* is set.
+   */
+  graph?: CidGraph;
 }
 
 export type CidEventName =
@@ -337,6 +345,8 @@ const RESERVED = new Set([
   "admin", "root", "support", "security", "odin", "infinitum", "postmaster", "abuse",
   "welcome", "cloud", "wallet", "ledger", "noreply", "no-reply", "mail", "cumulus", "firm",
 ]);
+// "william" is not in RESERVED. William Aaron Turner registers that username at the
+// sign-in screen. Automatic names (social, organization SSO) skip it; see platform-admin.ts.
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
@@ -360,7 +370,8 @@ export class CidService {
   readonly mailDomain: string;
   /** Exact CORS origins for ID, Cloud and Mail. Never a wildcard. */
   readonly corsOrigins: readonly string[];
-  private readonly cfg: Required<Omit<CidConfig, "store" | "repository" | "secretKey" | "social" | "onEvent" | "upstreamIssuer" | "addressTaken">>;
+  private readonly cfg: Required<Omit<CidConfig, "store" | "repository" | "secretKey" | "social" | "onEvent" | "upstreamIssuer" | "graph" | "addressTaken">>;
+  private readonly graph?: CidGraph;
   /** Every read and write of CID data goes through here. */
   readonly repo: CidRepository;
   readonly #secrets: SecretBox;
@@ -377,6 +388,7 @@ export class CidService {
     this.upstreamIssuer = config.upstreamIssuer ? config.upstreamIssuer.replace(/\/$/, "") : undefined;
     this.store = config.store ?? new CidStore();
     this.repo = config.repository ?? new MapCidRepository(this.store);
+    this.graph = config.graph;
     this.#secrets = config.secretKey ? secretBox(config.secretKey) : noSecretBox;
     const domains = cumulusDomains();
     this.issuer = domains.issuer;
@@ -439,6 +451,13 @@ export class CidService {
   /** CORS headers for a browser call. Allow-Origin is set only for an exact match. */
   corsHeaders(requestOrigin: string | undefined): Record<string, string> {
     return cumulusCorsHeaders(requestOrigin, this.corsOrigins);
+  }
+
+  /** Mirrors a relationship to the graph without waiting on it or letting it fail the caller. */
+  private toGraph(write: (g: CidGraph) => Promise<void>) {
+    const g = this.graph;
+    if (!g) return;
+    void Promise.resolve().then(() => write(g)).catch(() => {});
   }
 
   private record(type: Entry["type"], actor: string, subject: string, payload: Record<string, unknown>) {
@@ -942,6 +961,7 @@ export class CidService {
         account.orgId = undefined;
         await this.repo.putAccount(account);
         await this.record("audit", cid, current.id, { event: "org.member_left", via: "issuer" });
+        this.toGraph((g) => g.membership(cid, undefined, false));
       }
       return;
     }
@@ -970,6 +990,7 @@ export class CidService {
       await this.repo.putOrg(org);
       await this.record("audit", cid, orgId, { event: admin ? "org.admin_added" : "org.admin_removed", via: "issuer" });
     }
+    this.toGraph((g) => g.membership(cid, orgId, admin));
   }
 
   async revokeSession(cid: string, sessionId: string, actor = cid) {
@@ -1103,7 +1124,7 @@ export class CidService {
     let base = hint.toLowerCase().replace(/[^a-z0-9._-]/g, "").replace(/^[._-]+/, "").slice(0, 24);
     if (base.length < 3) base = `${base}user`.slice(0, 24);
     let name = base;
-    const free = async (n: string) => !RESERVED.has(n) && !(await this.repo.cidForUsername(n)) && !(await this.addressTaken?.(`${n}@${this.mailDomain}`));
+    const free = async (n: string) => !RESERVED.has(n) && !isPlatformAdminLocalPart(n) && !(await this.repo.cidForUsername(n)) && !(await this.addressTaken?.(`${n}@${this.mailDomain}`));
     for (let i = 2; !(await free(name)); i++) name = `${base}${i}`;
     return name;
   }
@@ -1209,6 +1230,7 @@ export class CidService {
     const entry = await this.record("grant", cid, cid, { app, scopes: merged });
     const grant: Grant = { cid, app, scopes: merged, grantedAt: entry.timestamp, ledgerHash: entry.hash };
     await this.repo.putGrant(grant);
+    this.toGraph((g) => g.grant(cid, app, merged, entry.timestamp));
     return grant;
   }
 
@@ -1221,6 +1243,7 @@ export class CidService {
     const entry = await this.record("revoke", cid, cid, { app, revoked: scopes ?? current.scopes, remaining });
     if (remaining.length === 0) await this.repo.deleteGrant(cid, app);
     else await this.repo.putGrant({ ...current, scopes: remaining, grantedAt: entry.timestamp, ledgerHash: entry.hash });
+    this.toGraph((g) => g.revoke(cid, app, remaining, entry.timestamp));
   }
 
   async can(cid: string, app: string, scope: string): Promise<boolean> {
@@ -1295,7 +1318,7 @@ export class CidService {
     if (!cid) {
       const base = (claims.email?.split("@")[0] ?? claims.sub).toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 24) || "member";
       let username = base.length >= 3 ? base : `${base}-user`;
-      for (let i = 2; (await this.repo.cidForUsername(username)) || RESERVED.has(username); i++) username = `${base}${i}`;
+      for (let i = 2; (await this.repo.cidForUsername(username)) || RESERVED.has(username) || isPlatformAdminLocalPart(username); i++) username = `${base}${i}`;
       const account = await this.createAccount({ username, orgId });
       account.federated = { issuer: claims.iss, subject: claims.sub };
       await this.repo.putAccount(account);

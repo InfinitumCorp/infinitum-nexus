@@ -7,6 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Ubuntu ships python3 only. Windows Git still has python on PATH.
+PY="$(command -v python3 || command -v python || true)"
+if [ -z "$PY" ]; then echo "Python 3 is required" >&2; exit 1; fi
+
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/AppData/Local/Android/Sdk}}"
 BT="$SDK/build-tools/${BUILD_TOOLS:-36.0.0}"
 JAR="$SDK/platforms/${PLATFORM:-android-36}/android.jar"
@@ -49,18 +53,18 @@ javac --release 17 -nowarn -cp "$JAR$SEP$DEPS/webkit.jar$SEP$DEPS/core.jar" -d "
   $(find "$OUT/classes" -name '*.class') "$DEPS/webkit.jar" "$DEPS/core.jar"
 # Dex and assets go in with zipfile, not aapt2 -A: aapt2 on Windows writes
 # backslashes into asset paths, which Android cannot open.
-python scripts/add-to-apk.py "$OUT/unsigned.apk" "$OUT/dex/classes.dex"
+"$PY" scripts/add-to-apk.py "$OUT/unsigned.apk" "$OUT/dex/classes.dex"
 ASSETS=src/main/assets
 if [ -n "$EXT" ]; then ASSETS="$OUT/src-assets" && cp -r src/main/assets "$ASSETS"; fi
-python scripts/add-to-apk.py "$OUT/unsigned.apk" assets "$ASSETS"
+"$PY" scripts/add-to-apk.py "$OUT/unsigned.apk" assets "$ASSETS"
 # Tor runs as its own process from the app's native library folder (lib/<abi>/libTor.so).
 # VEIL_ABIS picks which CPUs get Tor (default all three); VEIL_ABIS="" builds without Tor,
 # and the app then browses directly and says "Tor off". A trimmed list leaves out
 # x86_64 (emulators, Chromebooks) to stay under Cloudflare's 25 MiB per-file limit.
 mkdir -p "$OUT/lib"
 for abi in ${VEIL_ABIS-arm64-v8a armeabi-v7a x86_64}; do cp -r "$DEPS/lib/$abi" "$OUT/lib/"; done
-python scripts/add-to-apk.py "$OUT/unsigned.apk" lib "$OUT/lib"
-python scripts/add-to-apk.py "$OUT/unsigned.apk" assets/tor "$DEPS/assets"
+"$PY" scripts/add-to-apk.py "$OUT/unsigned.apk" lib "$OUT/lib"
+"$PY" scripts/add-to-apk.py "$OUT/unsigned.apk" assets/tor "$DEPS/assets"
 
 # 4. Align and sign (debug key; release signing is a separate step).
 "$BT/zipalign$EXT" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

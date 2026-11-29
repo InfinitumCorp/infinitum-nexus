@@ -1286,19 +1286,12 @@ export function createApp(deps: AppDeps) {
     const { executeAll } = await import("../core/architect-bridge.ts");
     const { listPendingActions } = await import("./execution.ts");
     const pending = await listPendingActions(crm, ctx.user!.workspace);
-    const results = await executeAll(pending, { crm, workspace: ctx.user!.workspace, actor: ctx.user!.account.cid } as any);
-    // Log executed actions as activities
-    for (const r of results || []) {
-      const dealId = (r as any)?.dealId;
-      if (dealId) {
-        await crm.logActivity(ctx.user!.workspace, ctx.user!.account.cid, {
-          kind: "note",
-          summary: `AI action: ${(r as any).description || (r as any).type || "executed"}`,
-          dealId,
-        });
-      }
-    }
-    return { results, logged: results?.length || 0 };
+    const results = await executeAll(pending, { crm, workspace: ctx.user!.workspace, actor: ctx.user!.account.cid });
+    return {
+      results: results.map((r) => ({ dealId: r.action.dealId, type: r.action.type, description: r.action.description, verified: r.performance.verified, logged: r.logged })),
+      pending: pending.length,
+      logged: results.filter((r) => r.logged).length,
+    };
   });
 
   /* ---------------- Growth: contacts+, forms, calendars, automations, conversations ---------------- */
@@ -1361,7 +1354,7 @@ export function createApp(deps: AppDeps) {
     if (!embeddable) res.setHeader("X-Frame-Options", "DENY");
     // Styles as on the Worker (static-policy.ts): the pages set some inline styles, which 'self' alone
     // blocks. Scripts stay 'self' only.
-    res.setHeader("Content-Security-Policy", `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors ${embeddable ? "*" : "'none'"}`);
+    res.setHeader("Content-Security-Policy", `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api2.amplitude.com https://api.amplitude.com; frame-ancestors ${embeddable ? "*" : "'none'"}`);
     const requestOrigin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
     const cors = cumulusCorsHeaders(requestOrigin);
     for (const [name, value] of Object.entries(cors)) res.setHeader(name, value);

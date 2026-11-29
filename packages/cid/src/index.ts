@@ -38,6 +38,15 @@ export { loadOidcSigner, signerFromJwk, verifyOidcToken } from "./oidc-sign.ts";
 export type { OidcAlg, OidcPublicJwk, OidcSigner } from "./oidc-sign.ts";
 export { ID_CLIENTS, idClientFor, idClientOrigins } from "./id-clients.ts";
 export type { IdClient } from "./id-clients.ts";
+export {
+  PLATFORM_ADMIN_EMAIL,
+  PLATFORM_ADMIN_EMAIL_ALIAS,
+  PLATFORM_ADMIN_USERNAME,
+  PLATFORM_ADMIN_CLAIM,
+  isPlatformAdminEmail,
+  isPermanentPlatformAdmin,
+  claimsArePermanentPlatformAdmin,
+} from "./platform-admin.ts";
 export { IdRawResponse, oidcDiscovery, profileOf, registerProductIdp, safeProductReturn } from "./product-idp.ts";
 export type { ProductIdpHelpers } from "./product-idp.ts";
 export { exportCidAccounts, CID_EXPORT_FORMAT, CID_EXPORT_VERSION } from "./account-export.ts";
@@ -72,3 +81,6 @@ export type { SecretBox } from "./secret-box.ts";
 /** Cumulus://ID rows behind the nexus-store gateway (CUMULUS_STORE=gateway). */
 export { RemoteCidRepository } from "./remote-repository.ts";
 export type { CidReadOp, CidWriteOp, CidReader } from "./remote-repository.ts";
+
+export { cidGraphFromEnv, neo4jGraph, neo4jHttpOrigin } from "./graph.ts";
+export type { CidGraph } from "./graph.ts";

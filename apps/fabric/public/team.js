@@ -438,6 +438,16 @@ async function editSchedule() {
 }
 
 // Owners can have old messages deleted automatically. Off unless they turn it on.
+async function editBroadcast(w) {
+  const r = await dialog("Who can notify everyone", [
+    { note: "@channel and @everyone notify everyone in a channel, and @here notifies everyone active in it. Direct messages aren't affected." },
+    { name: "broadcast", label: "Who can use them", type: "select", value: w.broadcast || "everyone", options: [["everyone", "Everyone"], ["admins", "Only owners and admins"]] },
+  ], "Save");
+  if (!r || r.broadcast === (w.broadcast || "everyone")) return;
+  await api(T(`/workspaces/${w.id}/broadcast`), { method: "PUT", body: r });
+  await loadSidebar();
+}
+
 async function editRetention(w) {
   const choices = [["", "Keep all messages"], ["30", "Delete after 30 days"], ["90", "Delete after 90 days"], ["180", "Delete after 6 months"], ["365", "Delete after 1 year"], ["730", "Delete after 2 years"]];
   const current = w.retentionDays == null ? "" : String(w.retentionDays);
@@ -690,8 +700,24 @@ async function upload(file, channelId) {
   return api(T(`/channels/${channelId}/files`), { method: "POST", body: { name: file.name, mime: file.type || "application/octet-stream", data } });
 }
 
+const BROADCAST_RE = /(^|[^\w@])@(channel|everyone|here)(?![\w-]|\.\w)/i;
+const BROADCAST_CONFIRM_AT = 10;
+
+/** Before an @channel, @everyone or @here: say if you aren't allowed, and ask first in a big channel. */
+function checkBroadcast(text, channelId) {
+  const m = BROADCAST_RE.exec(text);
+  if (!m) return;
+  const c = state.channel?.id === channelId ? state.channel : [...(state.bar?.channels || [])].find((x) => x.id === channelId);
+  if (!c || (c.kind !== "public" && c.kind !== "private")) return;
+  const w = state.bar?.workspace;
+  if (w?.broadcast === "admins" && !["owner", "admin"].includes(w.role)) throw new Error(`Only workspace owners and admins can use @${m[2].toLowerCase()} here. Mention people by name instead.`);
+  const others = (c.memberCount || 0) - 1;
+  if (others > BROADCAST_CONFIRM_AT && !confirm(`@${m[2].toLowerCase()} will notify ${m[2].toLowerCase() === "here" ? "everyone active of the" : "all"} ${others} other people in ${chanLabel(c)}. Send it?`)) throw new Error("Not sent.");
+}
+
 async function send(text, parentId = null, alsoInChannel = false, fileIds = [], channelId = state.channel?.id) {
   if (!channelId) throw new Error("Open a channel first");
+  checkBroadcast(text, channelId);
   const out = await api(T(`/channels/${channelId}/messages`), { method: "POST", body: { text, parentId, alsoInChannel, fileIds, tzOffset: -new Date().getTimezoneOffset() } });
   if (out.ephemeral) showNote(out.ephemeral);
   if (out.notInChannel?.length) showNote(`${out.notInChannel.map((n) => `@${n}`).join(", ")} ${out.notInChannel.length === 1 ? "is" : "are"} not in this channel and won't be notified. Use /invite to add them.`);
@@ -1723,6 +1749,7 @@ $("#ws-menu").addEventListener("click", (e) => {
     }],
     ["Custom emoji", () => showEmoji()],
     w.role === "owner" && ["Message retention…", () => editRetention(w)],
+    admin && ["Who can notify everyone…", () => editBroadcast(w)],
     ["Turn on desktop notifications", async () => { if ("Notification" in window) await Notification.requestPermission(); }],
     ["Notification keywords…", () => editKeywords()],
   ]);

@@ -60,6 +60,8 @@ export const TEAM_LIMITS = {
   /** Message retention, when an owner turns it on: the shortest and longest allowed, in days. */
   retentionMinDays: 7,
   retentionMaxDays: 3650,
+  /** The composer asks before an @channel, @everyone or @here that would notify more people than this. */
+  broadcastConfirmAt: 10,
   /** Notification keywords per person per workspace, and the length of each. */
   keywords: 25,
   keywordLength: 40,
@@ -76,6 +78,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 const HANDLE = /^[a-z0-9][a-z0-9._-]{0,30}$/;
 const MENTION = /(^|[^\w@])@([a-z0-9][a-z0-9._-]{0,62})/gi;
+/** True when the text notifies a whole channel: @channel, @everyone or @here. */
+export function broadcasts(text: string): boolean {
+  for (const m of text.matchAll(MENTION)) if (["channel", "everyone", "here"].includes(m[2]!.toLowerCase().replace(/[._-]+$/, ""))) return true;
+  return false;
+}
 const SPECIAL = new Set(["channel", "here", "everyone"]);
 
 const fail = (status: number, message: string) => new FabricServiceError(status, message);
@@ -124,6 +131,8 @@ export interface WorkspaceView {
   memberCount: number;
   /** Messages are deleted after this many days, or null to keep them. */
   retentionDays: number | null;
+  /** Who may use @channel, @everyone and @here in channels: everyone, or only owners and admins. */
+  broadcast: "everyone" | "admins";
 }
 
 export interface ChannelView {
@@ -990,6 +999,7 @@ export class TeamService {
     if (row.deletedAt) throw fail(404, "not found");
     if (typeof text !== "string" || text.trim() === "") throw fail(400, "text is required");
     if (text.length > TEAM_LIMITS.text) throw fail(400, "text is too long");
+    this.checkBroadcast(channel, me.sub, text);
     const now = this.stamp();
     this.store.tx(() => {
       this.store.run("UPDATE team_messages SET ciphertext = ?, edited_at = ? WHERE id = ?", seal(text, this.key(channel), messageAad(channel.id, row.id)), now, row.id);
@@ -1047,6 +1057,29 @@ export class TeamService {
       this.publish(this.workspaceSubs(workspaceId), { type: "workspace", workspaceId });
     }
     return this.workspaceView(me, this.workspace(workspaceId));
+  }
+
+  /** Owners and admins choose who may notify a whole channel with @channel, @everyone or @here. */
+  setBroadcast(me: FabricIdentity, workspaceId: string, input: unknown): WorkspaceView {
+    const mine = this.member(me, workspaceId);
+    if (!isAdmin(mine.role)) throw fail(403, "only workspace owners and admins can change who can notify everyone");
+    if (input !== "everyone" && input !== "admins") throw fail(400, "broadcast must be everyone or admins");
+    const ws = this.workspace(workspaceId);
+    if ((ws.broadcast === "admins" ? "admins" : "everyone") !== input) {
+      this.store.run("UPDATE team_workspaces SET broadcast = ? WHERE id = ?", input === "admins" ? "admins" : null, workspaceId);
+      this.publish(this.workspaceSubs(workspaceId), { type: "workspace", workspaceId });
+    }
+    return this.workspaceView(me, this.workspace(workspaceId));
+  }
+
+  /** Refuse @channel, @everyone and @here from someone the workspace doesn't allow to use them. */
+  private checkBroadcast(channel: ChannelRow, sender: string, text: string): void {
+    if (channel.kind !== "public" && channel.kind !== "private") return;
+    if (!broadcasts(text)) return;
+    if (this.workspace(channel.workspaceId).broadcast !== "admins") return;
+    const role = this.store.one<{ role: Role }>("SELECT role FROM team_members WHERE workspace_id = ? AND sub = ?", channel.workspaceId, sender)?.role;
+    if (role && isAdmin(role)) return;
+    throw fail(403, "only workspace owners and admins can use @channel, @everyone and @here here");
   }
 
   /** Erase up to `limit` messages that are past their workspace's retention. Returns how many. */
@@ -2248,6 +2281,7 @@ export class TeamService {
     if (!this.mayPost(channel, sender, !!opts.parent && !opts.alsoInChannel)) {
       throw fail(403, opts.parent && channel.threadReplies !== 0 ? "only admins can send replies to the channel here" : "only admins and the channel creator can post in this channel");
     }
+    if (!opts.app) this.checkBroadcast(channel, sender, text);
     const now = this.stamp();
     const row: TeamMessageRow = {
       id: opts.id, channelId: channel.id, sender, ciphertext: seal(text, this.key(channel), messageAad(channel.id, opts.id)),
@@ -2527,6 +2561,7 @@ export class TeamService {
     return {
       id: w.id, name: w.name, slug: w.slug, inviteCode: role === "guest" ? "" : w.inviteCode, role, createdAt: w.createdAt,
       retentionDays: w.retentionDays ?? null,
+      broadcast: w.broadcast === "admins" ? "admins" : "everyone",
       memberCount: this.store.count("SELECT COUNT(*) FROM team_members WHERE workspace_id = ? AND deactivated_at IS NULL", w.id),
     };
   }

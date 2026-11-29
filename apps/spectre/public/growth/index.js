@@ -937,7 +937,7 @@ async function renderTemplates() {
   main().innerHTML = `
     <div class="page">
       <div class="page-head"><h1>Templates</h1><button class="btn primary" id="new-tpl">New template</button></div>
-      <p class="muted">Saved emails and texts. Pick one in Conversations or Campaigns instead of typing it again. {{first_name}}, {{name}} and {{company}} fill in for each person.</p>
+      <p class="muted">Saved emails and texts. Pick one in Conversations or Campaigns instead of typing it again. {{first_name}}, {{name}} and {{company}} fill in for each person; <a href="#/custom-values">custom values</a> like {{custom.booking_link}} fill in for everyone.</p>
       ${list.length ? `<div class="list">${list.map((t) => `
         <div class="item"><div class="main"><div class="title">${esc(t.name)} <span class="pill">${t.channel === "sms" ? "SMS" : "Email"}</span></div>
           <div class="sub">${esc(t.subject ? `${t.subject} — ` : "")}${esc(t.body.slice(0, 120))}</div></div>
@@ -968,6 +968,40 @@ async function renderTemplates() {
 }
 
 S.view("templates", renderTemplates);
+/* ---------------- Custom values ---------------- */
+
+async function renderCustomValues() {
+  const list = await api("GET", "/api/crm/custom-values");
+  main().innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Custom values</h1><button class="btn primary" id="new-cv">New value</button></div>
+      <p class="muted">Details you repeat in messages, like your booking link or office phone. Write {{custom.key}} in a message, campaign, template or automation; change the value here and every one of them updates. These aren't secret, so don't store passwords or keys.</p>
+      ${list.length ? `<div class="list">${list.map((v) => `
+        <div class="item"><div class="main"><div class="title"><code>{{custom.${esc(v.key)}}}</code></div><div class="sub">${esc(v.value.slice(0, 160))}</div></div>
+          <button class="btn ghost small" data-copy-key="${esc(v.key)}">Copy</button>
+          <button class="btn ghost small" data-edit="${esc(v.id)}">Edit</button><button class="btn ghost small" data-del="${esc(v.id)}">Delete</button></div>`).join("")}</div>` : `<div class="empty">No custom values yet.</div>`}
+    </div>`;
+  const editor = (v) => S.modal(`<h2>${v ? "Edit value" : "New value"}</h2>
+      <label class="field">Key<input class="input" name="key" required maxlength="40" value="${esc(v?.key ?? "")}" placeholder="booking_link"></label>
+      <label class="field">Value<textarea class="input" name="value" rows="3" required maxlength="1000">${esc(v?.value ?? "")}</textarea></label>`, async (f) => {
+    const body = { key: f.get("key"), value: f.get("value") };
+    if (v) await api("PATCH", `/api/crm/custom-values/${v.id}`, body); else await api("POST", "/api/crm/custom-values", body);
+    toast("Saved");
+    renderCustomValues();
+  });
+  S.$("#new-cv").onclick = () => editor();
+  main().querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => editor(list.find((v) => v.id === b.dataset.edit)));
+  main().querySelectorAll("[data-copy-key]").forEach((b) => b.onclick = () => {
+    const text = `{{custom.${b.dataset.copyKey}}}`;
+    (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => toast(`Copied ${text}`), () => toast(text));
+  });
+  main().querySelectorAll("[data-del]").forEach((b) => b.onclick = () => {
+    const v = list.find((x) => x.id === b.dataset.del);
+    if (confirm(`Delete {{custom.${v.key}}}? Messages that use it will show nothing in its place.`)) act(async () => { await api("DELETE", `/api/crm/custom-values/${v.id}`); renderCustomValues(); }, "Deleted");
+  });
+}
+
+S.view("custom-values", renderCustomValues);
 /* ---------------- Products ---------------- */
 
 async function renderProducts() {

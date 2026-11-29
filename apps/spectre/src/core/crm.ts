@@ -2,6 +2,7 @@ import type { Campaign } from "./campaigns.ts";
 import type { ReviewRequest, ReviewSettings } from "./reputation.ts";
 import type { MessageTemplate } from "./templates.ts";
 import type { LinkVisit, TriggerLink } from "./trigger-links.ts";
+import type { ChatSettings } from "./webchat.ts";
 import type { Invoice, InvoiceSettings } from "./invoices.ts";
 import { randomUUID } from "node:crypto";
 import type { AgentProposal, AgentRunRecord } from "./agent-team.ts";
@@ -70,6 +71,7 @@ export interface SpectreStore {
   templates: Map<string, MessageTemplate>;
   triggerLinks: Map<string, TriggerLink>;
   linkVisits: Map<string, LinkVisit>;
+  chatSettings: Map<string, ChatSettings>;
 }
 
 export const emptyStore = (): SpectreStore => ({
@@ -98,6 +100,7 @@ export const emptyStore = (): SpectreStore => ({
   templates: new Map(),
   triggerLinks: new Map(),
   linkVisits: new Map(),
+  chatSettings: new Map(),
 });
 
 type Kind = "company" | "contact" | "deal" | "activity" | "relationship" | "scenario";

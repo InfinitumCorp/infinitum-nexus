@@ -10,6 +10,8 @@ import { createInvoice, getInvoice, invoiceDashboard, invoiceLink, publicInvoice
 import { openReview, requestReviews, respondToReview, reviewDashboard, saveReviewSettings } from "../core/reputation.ts";
 import { createTemplate, deleteTemplate, getTemplate, listTemplates, updateTemplate } from "../core/templates.ts";
 import { clickLink, createLink, deleteLink, getLink, linkAddress, listLinks, updateLink } from "../core/trigger-links.ts";
+import { SpectreError } from "../core/crm.ts";
+import { chatSettings, publicChat, receiveChat, saveChatSettings } from "../core/webchat.ts";
 import { growthReport } from "../core/reporting.ts";
 import { audienceOf, createCampaign, deleteCampaign, getCampaign, runDueCampaigns, sendCampaign, updateCampaign } from "../core/campaigns.ts";
 
@@ -153,6 +155,28 @@ export function registerEngageRoutes(api: EngageApi) {
       if (r.first) await engine.raise(c.workspace, { type: "link.clicked", contactId: c.id, linkId: r.link.id });
     }
     return api.redirect(r.url);
+  }, false);
+
+  /* ---------------- Web chat ---------------- */
+
+  const chatLimit = limiter(10, 60_000);
+  route("GET", "/api/crm/webchat", (ctx) => chatSettings(crm, ws(ctx)));
+  route("PUT", "/api/crm/webchat", (ctx) => saveChatSettings(crm, ws(ctx), me(ctx), ctx.body));
+  route("GET", "/api/public/chat/:key", (ctx) => publicChat(crm, ctx.params.key), false);
+  /** Public: a visitor's message. Honeypot + rate limit; opted-out people get a polite no. */
+  route("POST", "/api/public/chat/:key", async (ctx) => {
+    if (!chatLimit(ctx.req, ctx.params.key)) throw httpError(429, "Too many messages. Please try again in a minute.");
+    if (String(ctx.body.website ?? "").trim()) return { ok: true, message: "Thanks! We'll get back to you soon." };
+    try {
+      const r = await receiveChat(crm, ctx.params.key, ctx.body);
+      const w = r.contact.workspace;
+      if (r.created) await engine.raise(w, { type: "contact.created", contactId: r.contact.id });
+      for (const t of r.addedTags) await engine.raise(w, { type: "tag.added", contactId: r.contact.id, tag: t });
+      return { ok: true, message: `Thanks, ${r.contact.name.split(/\s+/)[0]}! We got your message and will reply by ${r.replyBy}.` };
+    } catch (err) {
+      if (err instanceof SpectreError && err.code === "opted_out") return { ok: true, message: err.message };
+      throw err;
+    }
   }, false);
 
   route("GET", "/api/crm/reports/growth", (ctx) => growthReport(crm, ws(ctx), Number(ctx.query.get("days") ?? 30)));

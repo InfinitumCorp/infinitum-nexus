@@ -60,6 +60,7 @@ const icon = {
   reporting: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   templates: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
   links: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  webchat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/></svg>',
   contacts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7l5-4h11v10l-8 8-8-8z"/><circle cx="14.5" cy="7.5" r="1.5"/></svg>',
   invoices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
   menu: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
@@ -318,6 +319,7 @@ function renderShell(page) {
             <a href="#/contacts" data-p="contacts">${icon.contacts}Contacts</a>
             <a href="#/inbox" data-p="inbox">${icon.inbox}Conversations<span class="badge hidden" id="inbox-badge"></span></a>
             <a href="#/forms" data-p="forms">${icon.forms}Forms</a>
+            <a href="#/webchat" data-p="webchat">${icon.webchat}Web chat</a>
             <a href="#/calendars" data-p="calendars">${icon.calendars}Calendars</a>
             <a href="#/automations" data-p="automations">${icon.automations}Automations</a>
             <a href="#/campaigns" data-p="campaigns">${icon.campaigns}Campaigns</a>

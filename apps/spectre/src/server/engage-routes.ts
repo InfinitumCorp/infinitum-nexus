@@ -12,6 +12,7 @@ import { createTemplate, deleteTemplate, getTemplate, listTemplates, updateTempl
 import { clickLink, createLink, deleteLink, getLink, linkAddress, listLinks, updateLink } from "../core/trigger-links.ts";
 import { SpectreError } from "../core/crm.ts";
 import { chatSettings, publicChat, receiveChat, saveChatSettings } from "../core/webchat.ts";
+import { createProduct, getProduct, listProducts, updateProduct } from "../core/products.ts";
 import { growthReport } from "../core/reporting.ts";
 import { audienceOf, createCampaign, deleteCampaign, getCampaign, runDueCampaigns, sendCampaign, updateCampaign } from "../core/campaigns.ts";
 
@@ -178,6 +179,11 @@ export function registerEngageRoutes(api: EngageApi) {
       throw err;
     }
   }, false);
+
+  route("GET", "/api/crm/products", (ctx) => listProducts(crm, ws(ctx), ctx.query.get("archived") === "1"));
+  route("POST", "/api/crm/products", (ctx) => createProduct(crm, ws(ctx), me(ctx), ctx.body));
+  route("GET", "/api/crm/products/:id", (ctx) => getProduct(crm, ws(ctx), ctx.params.id));
+  route("PATCH", "/api/crm/products/:id", (ctx) => updateProduct(crm, ws(ctx), me(ctx), ctx.params.id, ctx.body));
 
   route("GET", "/api/crm/reports/growth", (ctx) => growthReport(crm, ws(ctx), Number(ctx.query.get("days") ?? 30)));
   route("GET", "/api/crm/invoices", (ctx) => invoiceDashboard(crm, ws(ctx)));

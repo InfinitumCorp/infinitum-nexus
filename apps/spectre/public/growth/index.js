@@ -681,7 +681,7 @@ function lineRow(l = { description: "", quantity: 1, unitCents: 0 }) {
 }
 
 async function invoiceEditor(existing, settings) {
-  const [people, deals] = await Promise.all([contacts(), api("GET", "/api/deals").then((r) => r.deals ?? []).catch(() => [])]);
+  const [people, deals, products] = await Promise.all([contacts(), api("GET", "/api/deals").then((r) => r.deals ?? []).catch(() => []), api("GET", "/api/crm/products").catch(() => [])]);
   settings ??= (await api("GET", "/api/crm/invoices")).settings;
   const cur = existing?.currency ?? settings.currency;
   S.modal(`<h2>${existing ? `Edit ${esc(existing.number)}` : "New invoice"}</h2>
@@ -689,7 +689,7 @@ async function invoiceEditor(existing, settings) {
       <label class="field">Bill to<select class="input" name="contactId" required>${people.map((c) => `<option value="${esc(c.id)}" ${c.id === existing?.contactId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
       <label class="field">Deal (optional)<select class="input" name="dealId"><option value="">None</option>${deals.map((d) => `<option value="${esc(d.id)}" ${d.id === existing?.dealId ? "selected" : ""}>${esc(d.name)}${d.company ? ` · ${esc(d.company)}` : ""}</option>`).join("")}</select></label>
     </div>
-    <div class="field">Lines<div id="line-rows">${(existing?.items ?? [undefined]).map(lineRow).join("")}</div><button type="button" class="btn small" id="add-line">Add line</button></div>
+    <div class="field">Lines<div id="line-rows">${(existing?.items ?? [undefined]).map(lineRow).join("")}</div><div class="row wrap"><button type="button" class="btn small" id="add-line">Add line</button>${products.length ? `<select class="input small" id="add-product" aria-label="Add a product"><option value="">Add a product…</option>${products.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} · ${fmtMoney(p.priceCents, p.currency)}${p.unit ? ` ${esc(p.unit)}` : ""}</option>`).join("")}</select>` : ""}</div></div>
     <div class="grid2">
       <label class="field">Currency<select class="input" name="currency">${CURS.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field">Tax %<input class="input" type="number" name="taxRate" min="0" max="100" step="0.01" value="${existing?.taxRate ?? 0}"></label>
@@ -719,6 +719,22 @@ async function invoiceEditor(existing, settings) {
   // The modal form is reused by later dialogs: drop this listener once the editor is gone.
   form.addEventListener("input", function onInput() { if (!rows.isConnected) return form.removeEventListener("input", onInput); total(); });
   S.$("#add-line").onclick = () => { rows.insertAdjacentHTML("beforeend", lineRow()); wire(); };
+  const pick = S.$("#add-product");
+  if (pick) pick.onchange = () => {
+    const p = products.find((x) => x.id === pick.value);
+    pick.value = "";
+    if (!p) return;
+    const blank = [...rows.querySelectorAll(".line-row")].filter((r) => !r.querySelector("[name=description]").value.trim() && !r.querySelector("[name=price]").value);
+    const onlyBlank = blank.length === rows.children.length;
+    if (p.currency !== form.currency.value) {
+      if (onlyBlank) form.currency.value = p.currency;
+      else toast(`${p.name} is priced in ${p.currency}; this invoice is in ${form.currency.value}`);
+    }
+    blank.forEach((r) => r.remove());
+    rows.insertAdjacentHTML("beforeend", lineRow({ description: p.unit ? `${p.name} (${p.unit})` : p.name, quantity: 1, unitCents: p.priceCents }));
+    wire();
+    total();
+  };
   wire();
   total();
 }
@@ -952,6 +968,46 @@ async function renderTemplates() {
 }
 
 S.view("templates", renderTemplates);
+/* ---------------- Products ---------------- */
+
+async function renderProducts() {
+  const list = await api("GET", "/api/crm/products?archived=1");
+  const row = (p) => `
+    <div class="item${p.archived ? " faded" : ""}"><div class="main"><div class="title">${esc(p.name)}${p.archived ? ' <span class="pill">archived</span>' : ""}</div>
+      <div class="sub">${fmtMoney(p.priceCents, p.currency)}${p.unit ? ` ${esc(p.unit)}` : ""}${p.description ? ` · ${esc(p.description.slice(0, 120))}` : ""}</div></div>
+      <button class="btn ghost small" data-edit="${esc(p.id)}">Edit</button>
+      <button class="btn ghost small" data-arch="${esc(p.id)}">${p.archived ? "Restore" : "Archive"}</button></div>`;
+  main().innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Products</h1><button class="btn primary" id="new-prod">New product</button></div>
+      <p class="muted">The things you sell and their prices. Add them to an invoice in one click instead of typing them again. Archived products stay on old invoices.</p>
+      ${list.length ? `<div class="list">${list.map(row).join("")}</div>` : `<div class="empty">No products yet.</div>`}
+    </div>`;
+  const editor = async (p) => {
+    const cur = p?.currency ?? (await api("GET", "/api/crm/invoices").then((d) => d.settings.currency).catch(() => "USD"));
+    S.modal(`<h2>${p ? "Edit product" : "New product"}</h2>
+      <label class="field">Name<input class="input" name="name" required maxlength="120" value="${esc(p?.name ?? "")}" placeholder="Monthly retainer"></label>
+      <div class="grid2">
+        <label class="field">Price<input class="input" name="price" type="number" min="0" step="0.01" required value="${p ? (p.priceCents / 100).toFixed(2) : ""}"></label>
+        <label class="field">Currency<select class="input" name="currency">${CURS.map((c) => `<option ${c === cur ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+      </div>
+      <label class="field">Unit (optional)<input class="input" name="unit" maxlength="30" value="${esc(p?.unit ?? "")}" placeholder="per month"></label>
+      <label class="field">Description (optional)<textarea class="input" name="description" rows="3" maxlength="500">${esc(p?.description ?? "")}</textarea></label>`, async (f) => {
+      const body = { name: f.get("name"), priceCents: Math.round(Number(f.get("price") || 0) * 100), currency: f.get("currency"), unit: f.get("unit"), description: f.get("description") };
+      if (p) await api("PATCH", `/api/crm/products/${p.id}`, body); else await api("POST", "/api/crm/products", body);
+      toast("Product saved");
+      renderProducts();
+    });
+  };
+  S.$("#new-prod").onclick = () => editor();
+  main().querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => editor(list.find((p) => p.id === b.dataset.edit)));
+  main().querySelectorAll("[data-arch]").forEach((b) => b.onclick = () => {
+    const p = list.find((x) => x.id === b.dataset.arch);
+    act(async () => { await api("PATCH", `/api/crm/products/${p.id}`, { archived: !p.archived }); renderProducts(); }, p.archived ? "Product restored" : "Product archived");
+  });
+}
+
+S.view("products", renderProducts);
 /* ---------------- Trigger links ---------------- */
 
 async function renderLinks() {

@@ -358,3 +358,4 @@ table.simple .num { text-align: right; }
 .hbar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hbar i { display: block; height: 10px; width: var(--w); background: var(--fg, #111); opacity: .7; }
 .stats + .stats { margin-top: 12px; }
+.item.faded { opacity: .6; }

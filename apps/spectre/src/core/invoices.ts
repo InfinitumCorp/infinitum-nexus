@@ -52,7 +52,7 @@ export interface InvoiceSettings {
 
 export const INVOICE_LIMITS = { items: 50, perWorkspace: 5000, maxCents: 100_000_000_00 };
 const DAY = 86_400_000;
-const CURRENCIES = new Set(["USD", "EUR", "GBP", "RUB", "CAD", "AUD", "CHF", "JPY", "CNY", "INR", "AED", "SGD", "BRL", "MXN", "ZAR", "SEK", "NOK", "DKK", "PLN", "TRY", "KZT"]);
+export const CURRENCIES = new Set(["USD", "EUR", "GBP", "RUB", "CAD", "AUD", "CHF", "JPY", "CNY", "INR", "AED", "SGD", "BRL", "MXN", "ZAR", "SEK", "NOK", "DKK", "PLN", "TRY", "KZT"]);
 
 const httpsUrl = (raw: unknown, label: string) => {
   if (raw === undefined || raw === null || raw === "") return undefined;

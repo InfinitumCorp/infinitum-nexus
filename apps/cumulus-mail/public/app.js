@@ -153,7 +153,7 @@ function go(view) {
   state.error = "";
   state.selected = null;
   
-  if (view === "wallet") loadWallet();
+  if (view === "wallet" && walletOn()) loadWallet();
   if (view === "clean") loadClean();
   render();
 }
@@ -210,7 +210,7 @@ function helpDialog() {
 
 function sidebar(data) {
   const boxes = [["inbox", "Inbox"], ["snoozed", "Snoozed"], ["outbox", "Outbox"], ["starred", "Starred"], ["sent", "Sent"], ["drafts", "Drafts"], ["scheduled", "Scheduled"], ["archive", "Archive"], ["trash", "Trash"]];
-  const views = [["clean", "Clean"], ["wallet", "Wallet"], ["contacts", "People"], ["tasks", "Architect"]];
+  const views = [["clean", "Clean"], ["wallet", "Wallet"], ["contacts", "People"], ["tasks", "Architect"]].filter(([v]) => v !== "wallet" || walletOn());
   const navButton = (current, label, onClick, extra) => el("button", { "aria-current": current, onClick }, [label, extra ?? none()]);
   return el("nav", { "aria-label": "Mail" }, [
     el("button", { class: "compose", onClick: () => { state.composer = blankComposer(); state.error = ""; render(); } }, [el("span", { "aria-hidden": "true" }, ["✎"]), "Compose"]),
@@ -490,6 +490,11 @@ async function briefThread(message, key) {
   render();
 }
 
+/** The server says whether the FIRM Wallet is on (MAIL_WALLET=off turns it off, e.g. in Russia). */
+function walletOn() {
+  return state.data?.features?.wallet !== false;
+}
+
 function composerForm() {
   const form = state.composer;
   form.payment ??= { asset: "USDC", amount: "" };
@@ -503,7 +508,7 @@ function composerForm() {
     field("To", "to", { autocomplete: "email" }),
     form.inline ? none() : field("Cc", "cc"),
     form.inline ? none() : field("Subject", "subject"),
-    el("label", { class: "field" }, [
+    !walletOn() ? none() : el("label", { class: "field" }, [
       el("span", {}, ["Pay"]),
       el("input", { inputmode: "decimal", placeholder: "Optional", "aria-label": "Amount to send", value: form.payment.amount, onInput: (event) => { form.payment.amount = event.target.value.trim(); } }),
       asset,
@@ -633,7 +638,7 @@ async function send() {
   if (draftSaving) await draftSaving;
   const form = state.composer;
   if (stillUploading(form)) { state.error = "Wait for your files to finish uploading."; render(); return; }
-  const paying = Boolean(form.payment?.amount);
+  const paying = walletOn() && Boolean(form.payment?.amount);
   if (paying && !confirm(`Send ${form.payment.amount} ${form.payment.asset} from your FIRM Wallet to ${form.to}?`)) return;
   try {
     form.sent = true;
@@ -780,7 +785,7 @@ function walletView() {
 }
 
 function aux(data) {
-  if (state.view === "wallet") return walletView();
+  if (state.view === "wallet" && walletOn()) return walletView();
   if (state.view === "clean") return cleanView();
   if (state.view === "contacts") {
     return el("section", { class: "pane" }, [el("div", { class: "sheet" }, [el("h1", {}, ["People"]), ...(data.contacts.length ? data.contacts.map((contact) => el("div", { class: "item" }, [

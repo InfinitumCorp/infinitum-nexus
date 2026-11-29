@@ -52,6 +52,7 @@ function inline(text, mentions) {
     else if (m[2]) out.push(h("strong", {}, ...inline(t.slice(1, -1), mentions)));
     else if (m[3]) out.push(h("em", {}, ...inline(t.slice(1, -1), mentions)));
     else if (m[4]) out.push(h("s", {}, ...inline(t.slice(1, -1), mentions)));
+    else if (m[5] && isTeamLink(t)) out.push(h("a", { href: t, onclick: (e) => { e.preventDefault(); followTeamLink(t); } }, /#\/m\//.test(t) ? "view message" : t));
     else if (m[5]) out.push(h("a", { href: t, target: "_blank", rel: "noopener noreferrer" }, t));
     else if (m[6]) {
       const name = t.slice(1).toLowerCase().replace(/[._-]+$/, "");
@@ -160,11 +161,15 @@ async function loadSidebar() {
   const bar = state.bar;
   state.emoji = new Set(bar.emoji || []);
   $("#me-button").hidden = false;
-  $("#me-button").textContent = `${bar.me.statusEmoji ? `${bar.me.statusEmoji} ` : ""}${bar.me.displayName}${bar.me.dnd ? " · DND" : bar.me.presence === "away" ? " · away" : ""}`;
+  $("#me-button").textContent = `${bar.me.statusEmoji ? `${bar.me.statusEmoji} ` : ""}${bar.me.displayName}${bar.me.dnd ? (bar.me.quietHours ? " · off hours" : " · DND") : bar.me.presence === "away" ? " · away" : ""}`;
+  // Notifications come back on their own when a pause or your quiet hours end, so look again then.
+  clearTimeout(dndTimer);
+  if (bar.me.dndUntil) dndTimer = setTimeout(() => soon(loadSidebar), Math.min(Math.max(new Date(bar.me.dndUntil).getTime() - Date.now(), 0) + 1000, 6 * 3_600_000));
   $("#count-saved").textContent = bar.saved || "";
   $("#count-scheduled").textContent = bar.scheduled || "";
   $("#count-reminders").textContent = bar.reminders || "";
   $("#count-tasks").textContent = bar.tasks || "";
+  $("#count-drafts").textContent = bar.drafts || "";
   const row = (c) => h("li", {}, h("button", {
     type: "button", class: `${c.unread && !c.muted ? "unread" : ""}${c.muted ? " muted" : ""}`, "aria-current": state.channel?.id === c.id ? "true" : null,
     onclick: tryRun(() => openChannel(c.id)),
@@ -246,6 +251,7 @@ async function openChannel(id, around) {
   const page = await api(T(`/channels/${id}/messages${q}`));
   state.messages = page.messages;
   state.hasMore = page.hasMore;
+  setRoute(around ? `#/m/${around}` : `#/c/${id}`);
   renderHead();
   renderMessages(around);
   $("#composer").hidden = false;
@@ -263,6 +269,46 @@ async function openChannelByName(name) {
   if (hit) await openChannel(hit.id);
   else showError(`No channel #${name}`);
 }
+
+// ---------- links ----------
+// The address follows what you are looking at, so reload keeps your place, Back and Forward work,
+// and a copied link opens a message for anyone who can see it: /team#/c/<channel>, #/m/<message>, #/v/<view>.
+
+const VIEWS = ["activity", "threads", "unreads", "saved", "drafts", "scheduled", "reminders", "tasks", "files", "people"];
+let routing = false;
+const routeNow = () => { const m = /^#\/(c|m|v)\/([a-z0-9-]{1,40})$/.exec(location.hash); return m ? { kind: m[1], id: m[2] } : null; };
+const messageLink = (id) => `${location.origin}/team#/m/${id}`;
+const isTeamLink = (url) => url.startsWith(`${location.origin}/team#/`);
+function setRoute(hash, replace = false) {
+  if (routing || location.hash === hash) return;
+  history[replace ? "replaceState" : "pushState"](null, "", hash);
+}
+async function followTeamLink(url) {
+  history.pushState(null, "", url.slice(url.indexOf("#")));
+  const r = routeNow();
+  if (r) await applyRoute(r);
+}
+/** Go where a link points, switching workspace if it is in another one. False if it isn't there or you can't see it. */
+async function applyRoute(r) {
+  routing = true;
+  try {
+    let wsId = state.wsId;
+    if (r.kind === "c") wsId = (await api(T(`/channels/${r.id}`))).workspaceId;
+    if (r.kind === "m") wsId = (await api(T(`/channels/${(await api(T(`/messages/${r.id}`))).channelId}`))).workspaceId;
+    if (r.kind === "v" && !VIEWS.includes(r.id)) throw new Error("unknown view");
+    if (wsId !== state.wsId) { state.wsId = wsId; await start({ open: false }); }
+    if (r.kind === "c") await openChannel(r.id);
+    else if (r.kind === "m") await jumpTo(r.id);
+    else await showView(r.id);
+    return true;
+  } catch {
+    showNote("That link isn't available to you.");
+    return false;
+  } finally {
+    routing = false;
+  }
+}
+window.addEventListener("popstate", () => { const r = routeNow(); if (r && state.bar) tryRun(applyRoute)(r); });
 
 async function jumpTo(messageId) {
   const m = await api(T(`/messages/${messageId}`));
@@ -317,11 +363,93 @@ function channelMenu(anchor) {
     c.member && ["Move to section…", () => moveToSection(c)],
     c.member && ["Notifications…", () => editNotifications(c)],
     named && c.member && (["owner", "admin"].includes(state.bar.workspace.role) || c.createdBy === state.me.sub) && ["Posting permissions…", () => editPosting(c)],
+    named && c.member && (["owner", "admin"].includes(state.bar.workspace.role) || c.createdBy === state.me.sub) && ["Insights", () => showInsights(c, 30)],
+    c.kind === "public" && c.member && !c.isDefault && !c.archived && ["owner", "admin"].includes(state.bar.workspace.role) && ["Make private…", () => makePrivate(c)],
     c.member && ["Mark as read", async () => { await api(T(`/channels/${c.id}/read`), { method: "POST", body: {} }); await loadSidebar(); }],
     named && !c.archived && ["Archive channel", async () => { if (confirm(`Archive #${c.name}? People can still read it.`)) { await api(T(`/channels/${c.id}/archive`), { method: "POST", body: { archived: true } }); await refreshChannel(); await loadSidebar(); } }],
     named && c.archived && ["Unarchive channel", async () => { await api(T(`/channels/${c.id}/archive`), { method: "POST", body: { archived: false } }); await refreshChannel(); await loadSidebar(); }],
     c.member && c.kind !== "dm" && !c.isDefault && ["Leave", async () => { await api(T(`/channels/${c.id}/leave`), { method: "POST", body: {} }); state.channel = null; await loadSidebar(); await openChannel(state.bar.channels[0].id); }],
   ]);
+}
+
+async function makePrivate(c) {
+  const r = await dialog(`Make #${c.name} private`, [
+    { note: `Only the ${c.memberCount} ${c.memberCount === 1 ? "person" : "people"} in it now will be able to find it, read its history or be added by its members. Everyone else loses access straight away.` },
+    { note: "This can't be undone: a private channel can't be made public again." },
+  ], "Make private");
+  if (!r) return;
+  await api(T(`/channels/${c.id}`), { method: "PATCH", body: { private: true } });
+  await refreshChannel();
+  await loadSidebar();
+}
+
+// Channel insights: activity counts for the channel's creator and workspace admins. No message content.
+async function showInsights(c, days) {
+  const s = await api(T(`/channels/${c.id}/insights?days=${days}`));
+  const max = Math.max(1, ...s.perDay.map((d) => d.messages));
+  const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const stat = (n, label) => h("div", { class: "t-stat" }, h("strong", {}, String(n)), h("span", { class: "meta" }, label));
+  panel(`Insights · ${chanLabel(c)}`,
+    h("div", { class: "t-row", role: "group", "aria-label": "Period" }, ...[7, 30, 90].map((d) =>
+      h("button", { type: "button", class: `btn small${d === days ? " primary" : ""}`, "aria-pressed": String(d === days), onclick: tryRun(() => showInsights(c, d)) }, `${d} days`))),
+    h("div", { class: "t-stats" },
+      stat(s.messages, s.messages === 1 ? "message" : "messages"),
+      stat(s.activePeople, s.activePeople === 1 ? "person posted" : "people posted"),
+      stat(s.members, s.members === 1 ? "member" : "members"),
+      stat(s.joined, "joined")),
+    h("p", { class: "meta" }, `${s.replies} ${s.replies === 1 ? "was a thread reply" : "were thread replies"}${s.fromApps ? `, ${s.fromApps} from apps` : ""}.`),
+    h("div", { class: "t-bars", role: "img", "aria-label": `Messages per day, ${day(s.perDay[0].date)} to ${day(s.perDay.at(-1).date)}. Busiest day: ${max} messages.` },
+      ...s.perDay.map((d) => {
+        // Set through the DOM, not a style attribute, which the page's CSP blocks.
+        const bar = h("span", { class: "t-bar", title: `${day(d.date)}: ${d.messages}` });
+        bar.style.height = `${Math.round((d.messages / max) * 100)}%`;
+        return bar;
+      })),
+    h("p", { class: "t-row meta t-bars-axis" }, h("span", {}, day(s.perDay[0].date)), h("span", {}, day(s.perDay.at(-1).date))),
+    h("h3", {}, "Most active"),
+    s.topPeople.length ? h("ol", { class: "t-top" }, ...s.topPeople.map((p) => h("li", {}, h("span", {}, p.person.displayName), h("span", { class: "meta" }, String(p.messages)))))
+      : h("p", { class: "meta" }, "Nobody has posted in this period."),
+    h("p", { class: "meta" }, "Counts only. Deleted and system messages are left out. Only you can see this."));
+}
+
+let dndTimer = 0;
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+// When you get notifications. Outside these hours you are in do-not-disturb, and others see that.
+async function editSchedule() {
+  const { schedule } = await api(T(`/workspaces/${state.wsId}/notification-schedule`));
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const s = schedule || { days: [1, 2, 3, 4, 5], from: 9 * 60, to: 18 * 60, timeZone };
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const r = await dialog("Notification schedule", [
+    { note: `Get notifications only on these days and times. Outside them you're shown as do-not-disturb. Times are in ${schedule && schedule.timeZone !== timeZone ? `${schedule.timeZone} (saved) — saving uses your current time zone, ${timeZone}` : timeZone}.` },
+    { name: "on", label: "Use a schedule", type: "checkbox", value: !!schedule },
+    { name: "from", label: "From", type: "time", value: hhmm(s.from) },
+    { name: "to", label: "Until", type: "time", value: hhmm(Math.min(s.to, 1439)) },
+    ...order.map((d) => ({ name: `d${d}`, label: DAY_NAMES[d], type: "checkbox", value: s.days.includes(d) })),
+  ], "Save");
+  if (!r) return;
+  const days = order.filter((d) => r[`d${d}`]);
+  const body = r.on ? { schedule: { days, from: r.from, to: r.to, timeZone } } : { schedule: null };
+  if (r.on && !days.length) throw new Error("Pick at least one day, or turn the schedule off");
+  await api(T(`/workspaces/${state.wsId}/notification-schedule`), { method: "PUT", body });
+  await loadSidebar();
+}
+
+// Owners can have old messages deleted automatically. Off unless they turn it on.
+async function editRetention(w) {
+  const choices = [["", "Keep all messages"], ["30", "Delete after 30 days"], ["90", "Delete after 90 days"], ["180", "Delete after 6 months"], ["365", "Delete after 1 year"], ["730", "Delete after 2 years"]];
+  const current = w.retentionDays == null ? "" : String(w.retentionDays);
+  if (current && !choices.some(([v]) => v === current)) choices.push([current, `Delete after ${current} days`]);
+  const r = await dialog("Message retention", [
+    { note: "Messages in every channel and conversation in this workspace, including threads, files and reactions, are deleted once they are older than this. Deleted messages can't be brought back. Canvases, lists and bookmarks are kept." },
+    { name: "days", label: "Keep messages for", type: "select", value: current, options: choices },
+  ], "Save");
+  if (!r || r.days === current) return;
+  if (r.days && !confirm(`Delete every message older than ${choices.find(([v]) => v === r.days)[1].replace("Delete after ", "")}? This starts within a minute and can't be undone. Everyone will see a note in the default channel.`)) return;
+  await api(T(`/workspaces/${w.id}/retention`), { method: "PUT", body: { days: r.days ? Number(r.days) : null } });
+  await loadSidebar();
 }
 
 async function editPosting(c) {
@@ -475,7 +603,7 @@ function actions(m, inThread) {
       }],
       m.kind !== "system" && ["Share message…", () => shareMessage(m)],
       ["Mark unread", async () => { await api(T(`/channels/${m.channelId}/read`), { method: "POST", body: { unreadFrom: m.id } }); await loadSidebar(); }],
-      ["Copy link", async () => { await navigator.clipboard.writeText(`fabric:message/${m.id}`); }],
+      ["Copy link", async () => { await navigator.clipboard.writeText(messageLink(m.id)); showNote("Link copied. Anyone who can see this message can open it."); }],
       mine && ["Edit message", () => { state.editing = m.id; inThread ? renderThread() : renderMessages(null, false); }],
       (mine || admin) && ["Delete message", async () => { if (confirm("Delete this message? This cannot be undone.")) { await api(T(`/messages/${m.id}`), { method: "DELETE" }); await afterChange(m); } }],
     ]) }, "⋯"),
@@ -501,8 +629,51 @@ async function afterChange(m) {
 // ---------- composer ----------
 
 const draftKey = () => `team.draft.${state.channel?.id}`;
-function saveDraft() { if (state.channel) { try { const v = $("#text").value; v ? localStorage.setItem(draftKey(), v) : localStorage.removeItem(draftKey()); } catch {} } }
-function restoreDraft() { if (typeof stopClip === "function") stopClip(true); $("#text").value = localStorage.getItem(draftKey()) || ""; state.files = []; renderAttachments(); }
+// Drafts are kept in this browser and, once you type, on the server too, so they follow you to your other devices.
+let draftTimer = 0;
+let draftDirty = false;
+let serverDrafts = null; // channel id → text, loaded on demand
+function saveDraft() {
+  if (!state.channel) return;
+  const v = $("#text").value;
+  try { v ? localStorage.setItem(draftKey(), v) : localStorage.removeItem(draftKey()); } catch {}
+  syncDraft();
+}
+function syncDraft() {
+  clearTimeout(draftTimer);
+  if (!draftDirty || !state.channel?.member || state.channel.archived) return;
+  draftDirty = false;
+  const id = state.channel.id;
+  const text = $("#text").value;
+  if (serverDrafts) text.trim() ? serverDrafts.set(id, text) : serverDrafts.delete(id);
+  api(T(`/channels/${id}/draft`), { method: "PUT", body: { text } }).catch(() => { draftDirty = true; });
+}
+async function loadDrafts() {
+  if (serverDrafts?.ws !== state.wsId) serverDrafts = null;
+  if (!serverDrafts) serverDrafts = Object.assign(new Map((await api(T(`/workspaces/${state.wsId}/drafts`))).drafts.map((d) => [d.channel.id, d.text])), { ws: state.wsId });
+  return serverDrafts;
+}
+function restoreDraft() {
+  if (typeof stopClip === "function") stopClip(true);
+  draftDirty = false;
+  let local = "";
+  try { local = localStorage.getItem(draftKey()) || ""; } catch {}
+  $("#text").value = local;
+  state.files = [];
+  renderAttachments();
+  const id = state.channel?.id;
+  if (!id || !state.bar?.drafts) return;
+  loadDrafts().then((drafts) => {
+    // Fill in a draft from another device, unless you have started typing here.
+    if (state.channel?.id === id && !draftDirty && drafts.has(id) && $("#text").value === local) $("#text").value = drafts.get(id);
+  }).catch(() => {});
+}
+function forgetDraft() {
+  draftDirty = false;
+  clearTimeout(draftTimer);
+  try { localStorage.removeItem(draftKey()); } catch {}
+  if (serverDrafts && state.channel) serverDrafts.delete(state.channel.id);
+}
 
 function renderAttachments() {
   $("#attachments").replaceChildren(...state.files.map((f) => h("span", { class: "t-chip" }, `${f.mime?.startsWith("audio/") ? "🎙" : "📎"} ${f.name}`, h("button", { type: "button", class: "link", "aria-label": `Remove ${f.name}`, onclick: () => { state.files = state.files.filter((x) => x !== f); renderAttachments(); } }, "×"))));
@@ -545,7 +716,7 @@ $("#composer").addEventListener("submit", tryRun(async (e) => {
   renderAttachments();
   try {
     await send(text, null, false, files.map((f) => f.id));
-    try { localStorage.removeItem(draftKey()); } catch {}
+    forgetDraft();
   } catch (error) {
     // Put the message back so nothing is lost.
     if (!$("#text").value) $("#text").value = text;
@@ -631,6 +802,8 @@ async function suggest(ta) {
 }
 
 bindComposer($("#text"), () => $("#composer").requestSubmit(), null);
+$("#text").addEventListener("input", () => { draftDirty = true; clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 1500); });
+window.addEventListener("pagehide", saveDraft);
 
 $("#file").addEventListener("change", tryRun(async (e) => {
   const file = e.target.files[0];
@@ -710,7 +883,8 @@ $("#schedule").addEventListener("click", tryRun(async () => {
   if (!r) return;
   await api(T(`/channels/${state.channel.id}/schedule`), { method: "POST", body: { text, sendAt: new Date(r.at).toISOString() } });
   $("#text").value = "";
-  try { localStorage.removeItem(draftKey()); } catch {}
+  forgetDraft();
+  await api(T(`/channels/${state.channel.id}/draft`), { method: "PUT", body: { text: "" } }).catch(() => {});
   showNote(`Scheduled for ${when(new Date(r.at).toISOString())}.`);
   await loadSidebar();
 }));
@@ -834,7 +1008,14 @@ function renderThread(keepScroll = false) {
   });
   const list = h("ol", { class: "t-messages" }, messageItem(t.parent, { inThread: true }), h("li", { class: "t-day" }, h("span", {}, `${t.replies.length} ${t.replies.length === 1 ? "reply" : "replies"}`)), ...t.replies.map((m) => messageItem(m, { inThread: true })));
   const canReply = t.channel.canReply !== false;
-  panel(`Thread in ${chanLabel(t.channel)}`, list, canReply ? h("form", { class: "t-composer", onsubmit: (e) => { e.preventDefault(); submit(); } }, ta,
+  const follow = h("p", { class: "t-row t-thread-follow" },
+    h("button", { type: "button", class: `btn small${t.following ? "" : " primary"}`, "aria-pressed": String(!!t.following), onclick: tryRun(async () => {
+      await api(T(`/messages/${t.parent.id}/follow`), { method: "PUT", body: { following: !t.following } });
+      t.following = !t.following;
+      renderThread(true);
+    }) }, t.following ? "Unfollow thread" : "Follow thread"),
+    h("span", { class: "meta" }, t.following ? "You'll be told about new replies." : "You won't be told about new replies unless you're mentioned."));
+  panel(`Thread in ${chanLabel(t.channel)}`, follow, list, canReply ? h("form", { class: "t-composer", onsubmit: (e) => { e.preventDefault(); submit(); } }, ta,
     h("div", { class: "t-composer-bar" }, t.channel.canPost !== false ? h("label", { for: "thread-also", class: "meta" }, also, ` Also send to ${chanLabel(t.channel)}`) : h("span"), h("button", { class: "btn primary small", type: "submit" }, "Reply")))
     : h("p", { class: "meta" }, t.channel.member === false ? "Join the channel to reply." : "Only admins and the channel creator can reply here."));
   bindComposer(ta, submit, t.parent.id);
@@ -859,7 +1040,7 @@ async function showProfile(p) {
   const isMe = p.sub === state.me.sub;
   const admin = state.bar.workspace.role === "owner";
   panel(p.displayName,
-    h("p", {}, dot(p), ` ${p.presence === "active" ? "Active" : "Away"}${p.dnd ? ` · Do not disturb until ${time(p.dndUntil)}` : ""}`),
+    h("p", {}, dot(p), ` ${p.presence === "active" ? "Active" : "Away"}${p.dnd ? ` · ${p.quietHours ? "Outside working hours, notifications" : "Do not disturb"} until ${time(p.dndUntil)}` : ""}`),
     h("p", {}, `@${p.username}`), p.title ? h("p", {}, p.title) : null,
     p.statusEmoji || p.statusText ? h("p", {}, `${p.statusEmoji || ""} ${p.statusText || ""}${p.statusUntil ? ` · until ${when(p.statusUntil)}` : ""}`) : null,
     h("p", { class: "t-row" },
@@ -1004,6 +1185,7 @@ const chanName = (id) => { const c = [...state.bar.channels, ...state.bar.direct
 
 async function showView(view) {
   state.view = view;
+  setRoute(`#/v/${view}`);
   const ws = state.wsId;
   if (view === "activity") {
     const { items } = await api(T(`/workspaces/${ws}/activity`));
@@ -1042,6 +1224,22 @@ async function showView(view) {
       h("p", { class: "t-row" }, h("button", { type: "button", class: "btn small", onclick: tryRun(async () => { await api(T(`/reminders/${r.id}`), { method: "PATCH", body: { done: !r.done } }); await loadSidebar(); await showView("reminders"); }) }, r.done ? "Reopen" : "Mark complete"),
         h("button", { type: "button", class: "btn small", onclick: tryRun(async () => { await api(T(`/reminders/${r.id}`), { method: "PATCH", body: { at: new Date(Date.now() + 20 * 60_000).toISOString() } }); await showView("reminders"); }) }, "Snooze 20 min"),
         h("button", { type: "button", class: "btn small", onclick: tryRun(async () => { await api(T(`/reminders/${r.id}`), { method: "DELETE" }); await loadSidebar(); await showView("reminders"); }) }, "Delete")))));
+  } else if (view === "drafts") {
+    const { drafts } = await api(T(`/workspaces/${ws}/drafts`));
+    serverDrafts = Object.assign(new Map(drafts.map((d) => [d.channel.id, d.text])), { ws });
+    viewShell("Drafts", drafts.length ? drafts.map((d) => h("li", { class: "t-card" },
+      h("p", { class: "meta" }, `${chanLabel(d.channel)} · ${when(d.updatedAt)}`),
+      h("div", { class: "t-draft-text" }, format(d.text)),
+      h("p", { class: "t-row" },
+        h("button", { type: "button", class: "btn small primary", onclick: tryRun(() => openChannel(d.channel.id)) }, "Open"),
+        h("button", { type: "button", class: "btn small", onclick: tryRun(async () => {
+          if (!confirm("Delete this draft?")) return;
+          await api(T(`/channels/${d.channel.id}/draft`), { method: "PUT", body: { text: "" } });
+          try { localStorage.removeItem(`team.draft.${d.channel.id}`); } catch {}
+          await loadSidebar();
+          await showView("drafts");
+        }) }, "Delete"))))
+      : h("li", { class: "meta" }, "Messages you start but don't send are kept here, on all your devices."));
   } else if (view === "tasks") {
     const { tasks } = await api(T(`/workspaces/${ws}/tasks`));
     viewShell("My tasks", tasks.length ? h("li", {}, h("ul", { class: "t-tasks" }, ...tasks.map((t) => taskItem(t, { showChannel: true, onChange: async () => { await loadSidebar(); await showView("tasks"); } }))))
@@ -1092,6 +1290,8 @@ function connect() {
   es.addEventListener("team", (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === "huddle-signal") { onHuddleSignal(ev); return; }
+    if (ev.type === "thread-reply") { $("#badge-activity").hidden = false; notifyThreadReply(ev); return; }
+    if (ev.type === "huddle-reaction") { if (ev.channelId === huddle.channelId) showHuddleReaction(ev.from, ev.emoji); return; }
     if (ev.type === "huddle" && ev.channelId === huddle.channelId) refreshHuddle().catch((err) => showError(err.message));
     if (ev.workspaceId !== state.wsId) return;
     if (ev.type === "typing") {
@@ -1099,6 +1299,7 @@ function connect() {
       return;
     }
     if (ev.type === "read" || ev.type === "presence" || ev.type === "members" || ev.type === "sections" || ev.type === "keywords") { soon(loadSidebar); return; }
+    if (ev.type === "drafts") { serverDrafts = null; soon(async () => { await loadSidebar(); if (state.view === "drafts") await showView("drafts"); }); return; }
     if (ev.type === "emoji") { soon(async () => { await loadSidebar(); if (state.channel) renderMessages(null, false); }); return; }
     if (ev.type === "task") {
       soon(async () => {
@@ -1106,6 +1307,13 @@ function connect() {
         if (state.channel?.id === ev.channelId) await refreshChannel();
         if (state.view === "tasks") await showView("tasks");
         await loadSidebar();
+      });
+      return;
+    }
+    if (ev.type === "channel" && state.channel?.id === ev.channelId && !state.channel.member) {
+      // A public channel you were only looking at may have been made private.
+      soon(async () => {
+        try { await refreshChannel(); } catch { showNote("That channel is private now."); state.channel = null; await loadSidebar(); if (state.bar.channels[0]) await openChannel(state.bar.channels[0].id); }
       });
       return;
     }
@@ -1156,6 +1364,19 @@ async function notify(ev) {
   const keyword = !mentioned && level !== "all" ? keywordIn(m.text) : null;
   if (!mentioned && level !== "all" && !keyword) return;
   const n = new Notification(`${m.sender.displayName}${c ? ` in ${chanLabel(c)}` : ""}${keyword ? ` · “${keyword}”` : ""}`, { body: m.text.slice(0, 140), tag: m.id });
+  n.onclick = () => { window.focus(); jumpTo(m.id); };
+}
+
+/** A desktop notification for a reply in a thread you follow. */
+async function notifyThreadReply(ev) {
+  if (!state.bar || state.bar.me.dnd) return;
+  const c = [...state.bar.channels, ...state.bar.direct].find((x) => x.id === ev.channelId);
+  if (notifyLevel(c) === "nothing") return;
+  if (document.visibilityState === "visible" && state.thread?.parent.id === ev.parentId && !$("#panel").hidden) return;
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const m = await api(T(`/messages/${ev.messageId}`)).catch(() => null);
+  if (!m) return;
+  const n = new Notification(`${m.sender.displayName} replied in a thread${c ? ` in ${chanLabel(c)}` : ""}`, { body: m.text.slice(0, 140), tag: m.id });
   n.onclick = () => { window.focus(); jumpTo(m.id); };
 }
 
@@ -1378,8 +1599,23 @@ function tileFor(person) {
   t.el.classList.toggle("on-camera", video);
   t.el.classList.toggle("muted", muted);
   const link = me ? "" : huddle.peers.get(person.sub)?.pc.connectionState;
-  t.el.querySelector(".t-tile-name").textContent = `${muted ? "🔇 " : ""}${person.displayName}${me ? " (you)" : ""}${screen ? " · sharing screen" : ""}${link && link !== "connected" ? ` · ${link}` : ""}`;
+  t.el.classList.toggle("hand", !!person.hand);
+  t.el.querySelector(".t-tile-name").textContent = `${person.hand ? "✋ " : ""}${muted ? "🔇 " : ""}${person.displayName}${me ? " (you)" : ""}${screen ? " · sharing screen" : ""}${link && link !== "connected" ? ` · ${link}` : ""}`;
   return t;
+}
+
+const HUDDLE_REACTIONS = ["👍", "👏", "😂", "🎉", "❤️"];
+
+/** Float an emoji up over the sender's tile for a couple of seconds. */
+function showHuddleReaction(from, emoji) {
+  const t = huddle.tiles.get(from);
+  if (!t) return;
+  const bubble = h("span", { class: "t-tile-react", "aria-hidden": "true" }, emoji);
+  t.el.append(bubble);
+  setTimeout(() => bubble.remove(), 2500);
+  const who = huddle.view?.people.find((p) => p.sub === from);
+  const live = $("#huddle-live");
+  if (live && who) live.textContent = `${who.displayName} reacted ${emoji}`;
 }
 
 function renderHuddle() {
@@ -1391,11 +1627,12 @@ function renderHuddle() {
     return;
   }
   if (!huddle.built) {
-    box.replaceChildren(h("div", { class: "t-huddle-head" }), h("div", { class: "t-huddle-tiles" }), h("div", { class: "t-row t-huddle-controls" }));
+    box.replaceChildren(h("div", { class: "t-huddle-head" }), h("div", { class: "t-huddle-tiles" }), h("div", { class: "t-row t-huddle-controls" }), h("span", { id: "huddle-live", class: "sr-only", "aria-live": "polite" }));
     huddle.built = true;
   }
   box.hidden = false;
   const [head, tiles, controls] = box.children;
+  const mine = huddle.view.people.find((p) => p.sub === state.me.sub);
   const c = state.bar && [...state.bar.channels, ...state.bar.direct].find((x) => x.id === huddle.channelId);
   head.replaceChildren(h("strong", {}, `🎧 ${c ? chanLabel(c) : "Huddle"}`), h("span", { class: "meta" }, ` · ${huddle.view.people.length} in the huddle`));
   const present = new Set();
@@ -1409,8 +1646,15 @@ function renderHuddle() {
     h("button", { type: "button", class: `btn small${huddle.muted ? " primary" : ""}`, "aria-pressed": String(huddle.muted), onclick: tryRun(toggleMute) }, huddle.muted ? "Unmute" : "Mute"),
     h("button", { type: "button", class: "btn small", "aria-pressed": String(!!huddle.video && !huddle.screen), onclick: tryRun(toggleCamera) }, huddle.video && !huddle.screen ? "Camera off" : "Camera on"),
     navigator.mediaDevices?.getDisplayMedia ? h("button", { type: "button", class: "btn small", "aria-pressed": String(huddle.screen), onclick: tryRun(toggleScreen) }, huddle.screen ? "Stop sharing" : "Share screen") : null,
+    h("button", { type: "button", class: `btn small${mine?.hand ? " primary" : ""}`, "aria-pressed": String(!!mine?.hand), onclick: tryRun(() => tellHuddle({ hand: !mine?.hand })) }, mine?.hand ? "Lower hand" : "✋ Raise hand"),
+    h("span", { class: "t-huddle-reacts", role: "group", "aria-label": "Send a reaction" },
+      ...HUDDLE_REACTIONS.map((e) => h("button", { type: "button", class: "btn small", title: `Send ${e}`, onclick: tryRun(() => api(T(`/channels/${huddle.channelId}/huddle/react`), { method: "POST", body: { emoji: e } })) }, e))),
     h("button", { type: "button", class: "btn small t-huddle-leave", onclick: tryRun(leaveHuddle) }, "Leave"),
   );
+  // Raised hands, oldest first in the list, so whoever is hosting can see who is waiting.
+  const hands = huddle.view.people.filter((p) => p.hand);
+  head.append(...(hands.length ? [h("span", { class: "meta" }, ` · ✋ ${hands.map((p) => p.displayName).join(", ")}`),
+    huddle.view.startedBy === state.me.sub ? h("button", { type: "button", class: "link meta", onclick: tryRun(async () => { for (const p of hands) await tellHuddle({ lower: p.sub }); }) }, " Lower all") : null] : []).filter(Boolean));
 }
 
 // ---------- top-level wiring ----------
@@ -1443,6 +1687,7 @@ $("#ws-menu").addEventListener("click", (e) => {
       if (r) location.href = T(`/workspaces/${w.id}/export${r.private ? "?private=1" : ""}`);
     }],
     ["Custom emoji", () => showEmoji()],
+    w.role === "owner" && ["Message retention…", () => editRetention(w)],
     ["Turn on desktop notifications", async () => { if ("Notification" in window) await Notification.requestPermission(); }],
     ["Notification keywords…", () => editKeywords()],
   ]);
@@ -1497,7 +1742,8 @@ $("#me-button").addEventListener("click", (e) => {
     }],
     (me.statusEmoji || me.statusText) && ["Clear status", async () => { await api(T(`/workspaces/${state.wsId}/status`), { method: "PUT", body: { emoji: null, text: null } }); await loadSidebar(); }],
     [me.presence === "away" ? "Set yourself as active" : "Set yourself as away", async () => { await api(T(`/workspaces/${state.wsId}/presence`), { method: "PUT", body: { away: me.presence !== "away" } }); await loadSidebar(); }],
-    me.dnd ? ["Resume notifications", async () => { await api(T(`/workspaces/${state.wsId}/presence`), { method: "PUT", body: { dndUntil: null } }); await loadSidebar(); }] : null,
+    ["Notification schedule…", () => editSchedule()],
+    me.dnd && !me.quietHours ? ["Resume notifications", async () => { await api(T(`/workspaces/${state.wsId}/presence`), { method: "PUT", body: { dndUntil: null } }); await loadSidebar(); }] : null,
     ...(!me.dnd ? [["Pause notifications 30 min", 30], ["Pause notifications 1 hour", 60], ["Pause notifications until tomorrow", 60 * 16]].map(([l, mins]) => [l, async () => { await api(T(`/workspaces/${state.wsId}/presence`), { method: "PUT", body: { dndUntil: new Date(Date.now() + mins * 60_000).toISOString() } }); await loadSidebar(); }]) : []),
     ["Profile", () => showProfile(me)],
   ]);
@@ -1555,7 +1801,7 @@ async function openSwitcher() {
   const people = (await api(T(`/workspaces/${state.wsId}/people`))).people.filter((p) => !p.deactivated && p.sub !== state.me.sub);
   const open = await api(T(`/workspaces/${state.wsId}/channels`)).then((r) => r.channels).catch(() => []);
   const mine = [...state.bar.channels, ...state.bar.direct];
-  const views = [["activity", "Activity"], ["threads", "Threads"], ["unreads", "All unreads"], ["saved", "Later"], ["scheduled", "Scheduled"], ["reminders", "Reminders"], ["files", "Files"], ["people", "People"]];
+  const views = [["activity", "Activity"], ["threads", "Threads"], ["unreads", "All unreads"], ["saved", "Later"], ["drafts", "Drafts"], ["scheduled", "Scheduled"], ["reminders", "Reminders"], ["files", "Files"], ["people", "People"]];
   const candidates = [
     ...mine.map((c) => ({ label: chanLabel(c), hint: c.unread && !c.muted ? `${c.unread} new` : c.kind === "dm" || c.kind === "group" ? "Direct message" : "Channel", boost: c.unread ? 0.3 : 0, go: () => openChannel(c.id) })),
     ...open.filter((c) => !mine.some((m) => m.id === c.id)).map((c) => ({ label: chanLabel(c), hint: "Not joined · public channel", boost: 0, go: () => openChannel(c.id) })),
@@ -1637,11 +1883,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !typing && state.channel?.unread) tryRun(async () => { await api(T(`/channels/${state.channel.id}/read`), { method: "POST", body: {} }); await loadSidebar(); })();
 });
 
-async function start() {
+async function start(opts = {}) {
   if (!(await loadWorkspaces())) return;
   connect();
-  const first = state.bar.channels.find((c) => c.name === "general") || state.bar.channels[0] || state.bar.direct[0];
-  if (first) await openChannel(first.id);
+  if (opts.open === false) return;
+  if (!(opts.route && await applyRoute(opts.route))) {
+    const first = state.bar.channels.find((c) => c.name === "general") || state.bar.channels[0] || state.bar.direct[0];
+    if (first) { routing = true; try { await openChannel(first.id); } finally { routing = false; } setRoute(`#/c/${first.id}`, true); }
+  }
   const items = (await api(T(`/workspaces/${state.wsId}/activity`))).items;
   $("#badge-activity").hidden = !(items[0] && items[0].at > state.lastActivitySeen);
 }
@@ -1651,9 +1900,17 @@ try {
   state.me = await api("/api/me");
   const person = state.me;
   window.CumulusBar?.setProfile({ name: person.name || person.username, username: person.username, email: person.email || undefined });
-  await start();
+  // A link opened while signed out is kept across the sign-in, which can't carry the part after #.
+  let pending = null;
+  try { pending = sessionStorage.getItem("team.link"); sessionStorage.removeItem("team.link"); } catch {}
+  if (pending && !routeNow() && /^#\/(c|m|v)\//.test(pending)) history.replaceState(null, "", pending);
+  await start({ route: routeNow() });
   $("#me-button").hidden = !state.bar;
 } catch (e) {
-  if (/unauthorized/.test(e.message)) { $("#signed-out").hidden = false; window.CumulusBar?.setProfile(null); }
+  if (/unauthorized/.test(e.message)) {
+    $("#signed-out").hidden = false;
+    window.CumulusBar?.setProfile(null);
+    if (routeNow()) $("#signed-out").querySelectorAll("a").forEach((a) => a.addEventListener("click", () => { try { sessionStorage.setItem("team.link", location.hash); } catch {} }));
+  }
   else showError(e.message);
 }

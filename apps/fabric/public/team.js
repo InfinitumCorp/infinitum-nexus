@@ -438,6 +438,16 @@ async function editSchedule() {
 }
 
 // Owners can have old messages deleted automatically. Off unless they turn it on.
+async function editBroadcast(w) {
+  const r = await dialog("Who can notify everyone", [
+    { note: "@channel and @everyone notify everyone in a channel, and @here notifies everyone active in it. Direct messages aren't affected." },
+    { name: "broadcast", label: "Who can use them", type: "select", value: w.broadcast || "everyone", options: [["everyone", "Everyone"], ["admins", "Only owners and admins"]] },
+  ], "Save");
+  if (!r || r.broadcast === (w.broadcast || "everyone")) return;
+  await api(T(`/workspaces/${w.id}/broadcast`), { method: "PUT", body: r });
+  await loadSidebar();
+}
+
 async function editRetention(w) {
   const choices = [["", "Keep all messages"], ["30", "Delete after 30 days"], ["90", "Delete after 90 days"], ["180", "Delete after 6 months"], ["365", "Delete after 1 year"], ["730", "Delete after 2 years"]];
   const current = w.retentionDays == null ? "" : String(w.retentionDays);
@@ -690,8 +700,24 @@ async function upload(file, channelId) {
   return api(T(`/channels/${channelId}/files`), { method: "POST", body: { name: file.name, mime: file.type || "application/octet-stream", data } });
 }
 
+const BROADCAST_RE = /(^|[^\w@])@(channel|everyone|here)(?![\w-]|\.\w)/i;
+const BROADCAST_CONFIRM_AT = 10;
+
+/** Before an @channel, @everyone or @here: say if you aren't allowed, and ask first in a big channel. */
+function checkBroadcast(text, channelId) {
+  const m = BROADCAST_RE.exec(text);
+  if (!m) return;
+  const c = state.channel?.id === channelId ? state.channel : [...(state.bar?.channels || [])].find((x) => x.id === channelId);
+  if (!c || (c.kind !== "public" && c.kind !== "private")) return;
+  const w = state.bar?.workspace;
+  if (w?.broadcast === "admins" && !["owner", "admin"].includes(w.role)) throw new Error(`Only workspace owners and admins can use @${m[2].toLowerCase()} here. Mention people by name instead.`);
+  const others = (c.memberCount || 0) - 1;
+  if (others > BROADCAST_CONFIRM_AT && !confirm(`@${m[2].toLowerCase()} will notify ${m[2].toLowerCase() === "here" ? "everyone active of the" : "all"} ${others} other people in ${chanLabel(c)}. Send it?`)) throw new Error("Not sent.");
+}
+
 async function send(text, parentId = null, alsoInChannel = false, fileIds = [], channelId = state.channel?.id) {
   if (!channelId) throw new Error("Open a channel first");
+  checkBroadcast(text, channelId);
   const out = await api(T(`/channels/${channelId}/messages`), { method: "POST", body: { text, parentId, alsoInChannel, fileIds, tzOffset: -new Date().getTimezoneOffset() } });
   if (out.ephemeral) showNote(out.ephemeral);
   if (out.notInChannel?.length) showNote(`${out.notInChannel.map((n) => `@${n}`).join(", ")} ${out.notInChannel.length === 1 ? "is" : "are"} not in this channel and won't be notified. Use /invite to add them.`);
@@ -1031,7 +1057,7 @@ async function showMembers() {
 }
 
 function personRow(p, extra = []) {
-  return h("li", {}, dot(p), h("button", { type: "button", class: "link", onclick: tryRun(() => showProfile(p)) }, personName(p)), h("span", { class: "meta" }, ` @${p.username}${p.title ? ` · ${p.title}` : ""}${p.role !== "member" ? ` · ${p.role}` : ""}${p.deactivated ? " · deactivated" : ""}`),
+  return h("li", {}, dot(p), h("button", { type: "button", class: "link", onclick: tryRun(() => showProfile(p)) }, personName(p)), h("span", { class: "meta" }, ` @${p.username}${p.pronouns ? ` · ${p.pronouns}` : ""}${p.title ? ` · ${p.title}` : ""}${p.role !== "member" ? ` · ${p.role}` : ""}${p.deactivated ? " · deactivated" : ""}`),
     extra.length ? h("button", { type: "button", class: "link", "aria-label": `More for ${p.username}`, onclick: (e) => menu(e.currentTarget, extra) }, " ⋯") : null);
 }
 
@@ -1041,7 +1067,8 @@ async function showProfile(p) {
   const admin = state.bar.workspace.role === "owner";
   panel(p.displayName,
     h("p", {}, dot(p), ` ${p.presence === "active" ? "Active" : "Away"}${p.dnd ? ` · ${p.quietHours ? "Outside working hours, notifications" : "Do not disturb"} until ${time(p.dndUntil)}` : ""}`),
-    h("p", {}, `@${p.username}`), p.title ? h("p", {}, p.title) : null,
+    h("p", {}, `@${p.username}${p.pronouns ? ` · ${p.pronouns}` : ""}`), p.title ? h("p", {}, p.title) : null,
+    p.timeZone ? h("p", { class: "meta t-local-time" }, localTime(p.timeZone)) : null,
     p.statusEmoji || p.statusText ? h("p", {}, `${p.statusEmoji || ""} ${p.statusText || ""}${p.statusUntil ? ` · until ${when(p.statusUntil)}` : ""}`) : null,
     h("p", { class: "t-row" },
       !isMe ? h("button", { type: "button", class: "btn primary small", onclick: tryRun(async () => { const c = await api(T(`/workspaces/${state.wsId}/conversations`), { method: "POST", body: { people: [p.username] } }); await openChannel(c.id); }) }, "Message") : null,
@@ -1057,10 +1084,44 @@ async function showProfile(p) {
   );
 }
 
+/** "4:05 PM local time", plus how far ahead or behind you they are. */
+function localTime(zone) {
+  try {
+    const now = new Date();
+    const at = new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(now);
+    const minute = Math.floor(now.getTime() / 60000) * 60000;
+    const offset = (z) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(now).map((x) => [x.type, x.value])); return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - minute; };
+    const diff = Math.round((offset(zone) - offset(Intl.DateTimeFormat().resolvedOptions().timeZone)) / 900000) / 4;
+    const rel = diff === 0 ? "same time as you" : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? "hour" : "hours"} ${diff > 0 ? "ahead" : "behind"}`;
+    return `🕒 ${at} local time · ${rel}`;
+  } catch {
+    return "";
+  }
+}
+
+function zoneOptions(current) {
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let zones = [];
+  try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* older browser: offer yours and the current one */ }
+  const all = [...new Set([mine, current, ...zones].filter(Boolean))].sort();
+  return [["", "Not set"], ...all.map((z) => [z, z === mine ? `${z} (this device)` : z])];
+}
+
 async function editProfile() {
   const me = state.bar.me;
-  const r = await dialog("Edit profile", [{ name: "displayName", label: "Display name", value: me.displayName, max: 80 }, { name: "title", label: "Title", value: me.title || "", max: 100 }], "Save");
-  if (r) { await api(T(`/workspaces/${state.wsId}/me`), { method: "PATCH", body: r }); peopleCache.at = 0; await loadSidebar(); }
+  const r = await dialog("Edit profile", [
+    { name: "displayName", label: "Display name", value: me.displayName, max: 80 },
+    { name: "title", label: "Title", value: me.title || "", max: 100 },
+    { name: "pronouns", label: "Pronouns", value: me.pronouns || "", max: 30, placeholder: "e.g. she/her, they/them" },
+    { name: "timeZone", label: "Time zone", type: "select", options: zoneOptions(me.timeZone), value: me.timeZone || "" },
+    { note: "Your time zone lets people see your local time on your profile." },
+  ], "Save");
+  if (!r) return;
+  const updated = await api(T(`/workspaces/${state.wsId}/me`), { method: "PATCH", body: r });
+  peopleCache.at = 0;
+  await loadSidebar();
+  if (location.hash === "#/v/people") await showView("people");
+  await showProfile(updated);
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1688,6 +1749,7 @@ $("#ws-menu").addEventListener("click", (e) => {
     }],
     ["Custom emoji", () => showEmoji()],
     w.role === "owner" && ["Message retention…", () => editRetention(w)],
+    admin && ["Who can notify everyone…", () => editBroadcast(w)],
     ["Turn on desktop notifications", async () => { if ("Notification" in window) await Notification.requestPermission(); }],
     ["Notification keywords…", () => editKeywords()],
   ]);

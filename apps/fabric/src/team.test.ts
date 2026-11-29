@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { FabricIdentity } from "./auth.ts";
 import { FabricServiceError, touchUser } from "./service.ts";
 import { FabricStore } from "./store.ts";
-import { TeamService, dueDate, imageType, nextRun, parseIceServers, parseQuery, parseReminder, quietUntil, type TeamEvent } from "./team.ts";
+import { TeamService, broadcasts, dueDate, imageType, nextRun, parseIceServers, parseQuery, parseReminder, quietUntil, type TeamEvent } from "./team.ts";
 
 const ISSUER = "https://id.cumuluscloud.app/realms/cumulus";
 function person(n: number, username: string): FabricIdentity {
@@ -1117,6 +1117,76 @@ test("following threads: automatic, explicit follow and unfollow, and who is tol
     const secret = t.team.createChannel(t.alice, ws.id, { name: "secret", private: true });
     const hidden = t.team.send(t.alice, secret.id, { text: "x" }).message!;
     assert.throws(() => t.team.setFollow(t.bob, hidden.id, true), status(404));
+  } finally {
+    t.close();
+  }
+});
+
+test("profile pronouns and time zone: set, cleared, validated, and the schedule's zone as a fallback", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    const bobSees = () => t.team.people(t.bob, ws.id).find((p) => p.username === "alice")!;
+    assert.equal(bobSees().pronouns, null);
+    assert.equal(bobSees().timeZone, null);
+
+    const me = t.team.updateProfile(t.alice, ws.id, { pronouns: "  she/her ", timeZone: "Europe/Moscow" });
+    assert.equal(me.pronouns, "she/her");
+    assert.equal(me.timeZone, "Europe/Moscow");
+    assert.equal(bobSees().pronouns, "she/her");
+    assert.ok(t.events.some((e) => e.subs.includes(t.bob.sub) && e.event.type === "members"));
+
+    assert.throws(() => t.team.updateProfile(t.alice, ws.id, { timeZone: "Mars/Olympus" }), status(400));
+    assert.throws(() => t.team.updateProfile(t.alice, ws.id, { pronouns: "x".repeat(31) }), status(400));
+    assert.equal(bobSees().timeZone, "Europe/Moscow");
+
+    // Clearing the profile zone falls back to the zone in the notification schedule.
+    t.team.setNotifySchedule(t.alice, ws.id, { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00", timeZone: "Asia/Tokyo" });
+    assert.equal(bobSees().timeZone, "Europe/Moscow");
+    t.team.updateProfile(t.alice, ws.id, { timeZone: "", pronouns: null });
+    assert.equal(bobSees().timeZone, "Asia/Tokyo");
+    assert.equal(bobSees().pronouns, null);
+  } finally {
+    t.close();
+  }
+});
+
+test("who can notify everyone: admins-only blocks @channel, @everyone and @here for members, in sends and edits", () => {
+  const t = setup();
+  try {
+    const ws = t.team.createWorkspace(t.alice, "Acme");
+    t.team.joinWorkspace(t.bob, ws.inviteCode);
+    t.team.joinWorkspace(t.cara, ws.inviteCode);
+    const general = t.team.sidebar(t.alice, ws.id).channels.find((c) => c.name === "general")!;
+    assert.equal(t.team.getWorkspace(t.alice, ws.id).broadcast, "everyone");
+    assert.ok(broadcasts("hey @channel!") && broadcasts("@here.") && broadcasts("cc @Everyone"));
+    assert.ok(!broadcasts("mail me at bob@here.example") && !broadcasts("@herewego") && !broadcasts("@bob"));
+
+    // By default anyone can.
+    t.team.send(t.bob, general.id, { text: "@channel lunch is here" });
+
+    assert.throws(() => t.team.setBroadcast(t.bob, ws.id, "admins"), status(403));
+    assert.throws(() => t.team.setBroadcast(t.alice, ws.id, "nobody"), status(400));
+    assert.equal(t.team.setBroadcast(t.alice, ws.id, "admins").broadcast, "admins");
+    assert.equal(t.team.getWorkspace(t.bob, ws.id).broadcast, "admins");
+
+    for (const text of ["@channel standup", "@everyone hi", "@here anyone?"]) {
+      assert.throws(() => t.team.send(t.bob, general.id, { text }), status(403));
+    }
+    const plain = t.team.send(t.bob, general.id, { text: "@cara can you look?" }).message!;
+    assert.throws(() => t.team.edit(t.bob, plain.id, "@here can you look?"), status(403));
+    // Thread replies count too.
+    assert.throws(() => t.team.send(t.bob, general.id, { text: "@channel see this", parentId: plain.id }), status(403));
+    // Admins still can, and DMs aren't affected.
+    t.team.setRole(t.alice, ws.id, "cara", "admin");
+    const ok = t.team.send(t.cara, general.id, { text: "@channel release at noon" }).message!;
+    assert.ok(ok.mentions.includes(t.bob.sub));
+    const dm = t.team.openConversation(t.bob, ws.id, ["cara"]);
+    t.team.send(t.bob, dm.id, { text: "@here ping" });
+
+    t.team.setBroadcast(t.alice, ws.id, "everyone");
+    t.team.send(t.bob, general.id, { text: "@here back to normal" });
   } finally {
     t.close();
   }

@@ -1316,6 +1316,7 @@ export function createApp(deps: AppDeps) {
     cronSecret: deps.cronSecret,
     twilioAuthToken: deps.twilioAuthToken,
     origin: deps.origin,
+    redirect: (url) => new Redirect(url),
   });
 
   registerConjureRoutes({ route, crm, ai: deps.ai, httpError: (status, message) => new HttpError(status, message), complete: deps.conjureComplete, search });

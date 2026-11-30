@@ -10,7 +10,7 @@
     "deploy": "node scripts/build.js && cf deploy"
   },
   "devDependencies": {
-    "cf": "^1.0.0-rc.2",
+    "cf": "^1.0.0-rc.6",
     "wrangler": "^4.165.0"
   }
 }

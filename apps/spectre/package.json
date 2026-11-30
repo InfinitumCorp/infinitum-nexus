@@ -30,7 +30,7 @@
     "@infinitum/geo-dat": "workspace:*"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.5.17",
+    "@electric-sql/pglite": "0.6.1",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "@types/pg": "^8.23.1"

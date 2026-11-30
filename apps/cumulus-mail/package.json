@@ -31,7 +31,7 @@
     "@types/node": "^26.6.11",
     "cf": "1.0.0-rc.6",
     "typescript": "^7.0.2",
-    "wrangler": "^4.165.0",
+    "wrangler": "^4.169.0",
     "@types/pg": "^8.23.1"
   }
 }

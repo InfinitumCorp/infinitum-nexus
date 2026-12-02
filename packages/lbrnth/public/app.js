@@ -100,7 +100,8 @@ async function openRepo() {
   $('revision').replaceChildren(...state.history.map(c => option(c.id, `${c.id.slice(0, 9)} — ${c.message}`)));
   if (!state.history.length) $('revision').append(option('', 'No commits yet'));
   renderHistory();
-  $('tags').textContent = Object.entries(repo.tags).map(([name, id]) => `${name} → ${id.slice(0, 10)}`).join(' · ') || 'No tags yet.';
+  const guarded = repo.protectedBranches ?? [];
+  $('tags').textContent = (guarded.length ? `Protected: ${guarded.join(', ')} · ` : '') + Object.entries(repo.tags).map(([name, id]) => `${name} → ${id.slice(0, 10)}`).join(' · ') || 'No tags yet.';
   $('changes').textContent = ''; renderFiles(); renderRepos();
 }
 function renderHistory() {
@@ -175,6 +176,11 @@ bind('merge-branch', 'submit', async () => {
   clearEditor();
   await afterChange(result.status === 'up-to-date' ? `${state.branch} already contains ${source}.` : result.status === 'fast-forward' ? `${state.branch} moved forward to ${source}.` : `Merged ${source} into ${state.branch}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
   if (result.status === 'merged') ads?.committed();
+});
+bind('protect-branch', 'submit', async () => {
+  const name = state.branch; const on = !(state.repo.protectedBranches ?? []).includes(name);
+  await rpc('protect-branch', { repo: state.repo.id, name, protect: on });
+  await afterChange(on ? `${name} is protected: it changes only by merge.` : `${name} is no longer protected.`);
 });
 bind('delete-branch', 'submit', async () => {
   const name = state.branch;

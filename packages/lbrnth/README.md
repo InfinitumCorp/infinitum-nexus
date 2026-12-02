@@ -185,7 +185,7 @@ backend can decrypt. Never execute repository content as part of a read or commi
 - Production deployment and Git wire protocol. The shared repository UI and authenticated HTTP routes are implemented; see the workspace guide.
 - Production database/object-store adapter, multi-instance writes, backups and KMS
   key rotation; repo ACLs/invites beyond org-wide roles.
-- Line-level patches, merges, protected branches, large-artifact streaming,
+- Large-artifact streaming,
   repository retention/deletion policies and external Firmament audit anchoring.
 
 Run `pnpm --filter @infinitum/lbrnth test` and `pnpm typecheck` from the workspace.

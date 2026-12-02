@@ -155,7 +155,7 @@ export class Labyrinth {
   #repo(org: Organization, repoId: string) { return org.repositories.find(r => r.id === repoId) ?? fail("not_found", "Repository not found"); }
   #commit(repo: Repository, id: string) { return repo.commits.find(c => c.id === id) ?? fail("not_found", "Commit not found"); }
   #summary(repo: Repository) {
-    return { id: repo.id, name: repo.name, visibility: repo.visibility, createdAt: repo.createdAt, branches: repo.branches, tags: repo.tags };
+    return { id: repo.id, name: repo.name, visibility: repo.visibility, createdAt: repo.createdAt, branches: repo.branches, tags: repo.tags, protectedBranches: [...(repo.protectedBranches ?? [])] };
   }
   createOrganization(cid: string, orgId: string, name: string) {
     this.#gate(cid, orgId, "repo:admin");
@@ -213,6 +213,7 @@ export class Labyrinth {
       const repo = this.#repo(org, repoId); validName(input.branch);
       if (!own(repo.branches, input.branch)) fail("not_found", "Branch not found");
       const parent = repo.branches[input.branch];
+      if (repo.protectedBranches?.includes(input.branch)) fail("forbidden", "Protected branch: change it by merging another branch");
       if (input.expectedHead !== parent) fail("conflict", "Branch head changed; reload before committing");
       if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000) fail("invalid", "Commit message required (up to 4000 characters)");
       const tree: Record<string, string> = parent ? { ...this.#commit(repo, parent).tree } : {};
@@ -253,8 +254,20 @@ export class Labyrinth {
       validName(name); const repo = this.#repo(org, repoId);
       if (name === "main") fail("invalid", "The main branch cannot be deleted");
       if (!own(repo.branches, name)) fail("not_found", "Branch not found");
+      if (repo.protectedBranches?.includes(name)) fail("forbidden", "Protected branch: unprotect it before deleting");
       if (repo.branches[name] !== expectedHead) fail("conflict", "Branch moved since it was read");
       delete repo.branches[name];
+    }, repoId);
+  }
+  /** Protect or unprotect a branch (administrators). Protected branches refuse direct commits and deletion; merges still apply. */
+  setBranchProtection(cid: string, orgId: string, repoId: string, name: string, protect: boolean) {
+    return this.#run(cid, orgId, "repo:admin", `branch.${protect ? "protect" : "unprotect"}:${name}`, org => {
+      validName(name); const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, name)) fail("not_found", "Branch not found");
+      if (typeof protect !== "boolean") fail("invalid", "protect must be true or false");
+      const set = new Set(repo.protectedBranches ?? []);
+      if (protect) set.add(name); else set.delete(name);
+      if (set.size) repo.protectedBranches = [...set].sort(); else delete repo.protectedBranches;
     }, repoId);
   }
   createTag(cid: string, orgId: string, repoId: string, name: string, commitId: string) {
@@ -417,6 +430,7 @@ export class Labyrinth {
       history: (repo: string, branch?: string, limit?: number, before?: string) => this.history(cid, orgId, repo, branch, limit, before),
       diff: (repo: string, from: string | null, to: string, options?: { patch?: boolean }) => this.diff(cid, orgId, repo, from, to, options),
       createBranch: (repo: string, name: string, from: string | null) => this.createBranch(cid, orgId, repo, name, from),
+      setBranchProtection: (repo: string, name: string, protect: boolean) => this.setBranchProtection(cid, orgId, repo, name, protect),
       deleteBranch: (repo: string, name: string, expectedHead: string | null) => this.deleteBranch(cid, orgId, repo, name, expectedHead),
       createTag: (repo: string, name: string, commit: string) => this.createTag(cid, orgId, repo, name, commit),
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),

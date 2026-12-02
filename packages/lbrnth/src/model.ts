@@ -12,6 +12,8 @@ export interface Commit {
 export interface Repository {
   id: string; name: string; visibility: "private"; createdAt: string;
   branches: Record<string, string | null>; tags: Record<string, string>;
+  /** Branches that refuse direct commits and deletion; they change only by merge. Absent means none. */
+  protectedBranches?: string[];
   commits: Commit[]; objects: Record<string, string>;
 }
 export interface AuditEntry {

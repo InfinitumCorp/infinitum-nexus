@@ -1,5 +1,5 @@
 /** Browser/Worker-safe client. Never accepts CID/org claims as authentication. */
-export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string> }
+export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string>; protectedBranches?: string[] }
 export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
 export type MergeResult =
   | { status: "up-to-date" | "fast-forward"; commit: ArtifactCommit; base: string | null }
@@ -18,6 +18,7 @@ export type LabyrinthCommand =
   | { action: "organization"; name: string }
   | { action: "session" }
   | { action: "branch"; repo: string; name: string; from: string | null }
+  | { action: "protect-branch"; repo: string; name: string; protect: boolean }
   | { action: "delete-branch"; repo: string; name: string; expectedHead: string | null }
   | { action: "tag"; repo: string; name: string; commit: string }
   | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string; resolutions?: Record<string, MergeResolution> }
@@ -85,6 +86,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     createOrganization: (name: string) => send<{ id: string; name: string }>({ action: "organization", name }),
     session: () => send<RepositorySession>({ action: "session" }),
     createBranch: (repo: string, name: string, from: string | null) => send<void>({ action: "branch", repo, name, from }),
+    /** Administrators: a protected branch refuses direct commits and deletion; it changes by merge only. */
+    protectBranch: (repo: string, name: string, protect: boolean) => send<void>({ action: "protect-branch", repo, name, protect }),
     /** Delete a branch (never `main`) when its head is still `expectedHead`; commits and tags are kept. */
     deleteBranch: (repo: string, name: string, expectedHead: string | null) => send<void>({ action: "delete-branch", repo, name, expectedHead }),
     createTag: (repo: string, name: string, commit: string) => send<void>({ action: "tag", repo, name, commit }),

@@ -199,3 +199,16 @@ test("HTTP delete-branch uses the CID session, guards the head and refuses ident
   send({ action: "delete-branch", repo: repo.id, name: "feature", expectedHead: base.id });
   assert.throws(() => send({ action: "delete-branch", repo: repo.id, name: "feature", expectedHead: base.id }));
 });
+
+test("HTTP protect-branch needs a boolean and blocks direct commits", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "protect-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  assert.throws(() => send({ action: "protect-branch", repo: repo.id, name: "main", protect: "yes" }));
+  assert.throws(() => send({ action: "protect-branch", repo: repo.id, name: "main", protect: true, cid: "x" }));
+  send({ action: "protect-branch", repo: repo.id, name: "main", protect: true });
+  assert.throws(() => send({ action: "commit", repo: repo.id, expectedHead: base.id, message: "direct", changes: { "b.txt": "b" } }));
+  send({ action: "protect-branch", repo: repo.id, name: "main", protect: false });
+  send({ action: "commit", repo: repo.id, expectedHead: base.id, message: "ok", changes: { "b.txt": "b" } });
+});

@@ -134,6 +134,29 @@ test("deleting a branch needs the current head, never touches main, and keeps co
   s.sdk.createBranch(s.repo.id, "feature/tmp", b.id);
 });
 
+test("protected branches refuse direct commits and deletion, still take merges, and need an administrator", () => {
+  const s = setup(); const a = first(s);
+  s.sdk.createBranch(s.repo.id, "release", a.id);
+  s.sdk.setBranchProtection(s.repo.id, "release", true);
+  assert.deepEqual(s.lab.repositories("alice", "client-a")[0].protectedBranches, ["release"]);
+  error(() => s.sdk.commit(s.repo.id, { branch: "release", expectedHead: a.id, message: "Direct", changes: { x: "1" } }), "forbidden");
+  error(() => s.sdk.deleteBranch(s.repo.id, "release", a.id), "forbidden");
+  error(() => s.sdk.setBranchProtection(s.repo.id, "nope", true), "not_found");
+  error(() => s.sdk.setBranchProtection(s.repo.id, "release", "yes" as unknown as boolean), "invalid");
+  s.sdk.createBranch(s.repo.id, "work", a.id);
+  const w = s.sdk.commit(s.repo.id, { branch: "work", expectedHead: a.id, message: "W", changes: { w: "1" } });
+  assert.equal(s.sdk.merge(s.repo.id, { source: "work", target: "release", expectedHead: a.id, message: "m" }).status, "fast-forward");
+  assert.equal(s.sdk.history(s.repo.id, "release")[0].id, w.id);
+  // survives a restart from storage
+  const again = new Labyrinth({ ...s.opts, storage: s.storage });
+  assert.deepEqual(again.repositories("alice", "client-a")[0].protectedBranches, ["release"]);
+  s.lab.setMember("alice", "client-a", "writer", "writer");
+  error(() => s.lab.setBranchProtection("writer", "client-a", s.repo.id, "release", false), "forbidden");
+  s.sdk.setBranchProtection(s.repo.id, "release", false);
+  assert.deepEqual(s.lab.repositories("alice", "client-a")[0].protectedBranches, []);
+  s.sdk.deleteBranch(s.repo.id, "release", w.id);
+});
+
 test("rejects traversal, prototype keys, collisions and overlarge commits atomically", () => {
   const s = setup(); const a = first(s);
   const invalid = ["../escape", "/absolute", "a/../b", "a//b", "__proto__", "x/constructor", "back\\slash", "a\u0000b"];

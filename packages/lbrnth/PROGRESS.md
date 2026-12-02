@@ -3,6 +3,9 @@
 ## 2026-12-02, 12-hour session (feat/labyrinth-8h-claude-build)
 
 Done:
+- Protected branches: `setBranchProtection` (administrators), `protectedBranches` on repositories; protected branches
+  refuse direct commits and deletion but accept merges; HTTP `protect-branch`, client `protectBranch`, a toggle in the
+  Branches & tags panel. lbrnth 99/99, typecheck clean. No Android target changed.
 - Branch deletion: `Labyrinth.deleteBranch` (never `main`, head-guarded with `expectedHead`, commits and tags kept),
   session handle, HTTP `delete-branch`, client `deleteBranch`, and a "Delete branch" form in the existing Branches &
   tags panel (no restyle). Tests: service, HTTP (identity claims refused), page. lbrnth 96/96, client 7/7,

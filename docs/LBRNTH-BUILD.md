@@ -82,6 +82,7 @@ The browser-safe `createLabyrinthClient(product, options)` additionally exposes:
 | `session()` | Current verified CID, organization (null before onboarding), consent scopes and delegated flag; no credential bytes |
 | `createBranch(repo, name, from)` | Fork at a retained commit or start empty with null |
 | `createTag(repo, name, commit)` | Immutable reference |
+| `setBranchProtection(repo, name, protect)` | Administrators (`repo:admin`): a protected branch refuses direct commits (`forbidden`) and deletion; merges still apply. HTTP `protect-branch`; listed as `protectedBranches` |
 | `deleteBranch(repo, name, expectedHead)` | Delete a branch name (`repo:write`; never `main`; `expectedHead` must be the current head, else `conflict`). Commits and tags stay; HTTP action `delete-branch` |
 | `merge(repo, source, target, expectedHead, message?)` | Merge branch `source` into `target`; returns `up-to-date`, `fast-forward`, `merged` (new two-parent commit) or `conflict` (paths, nothing written) |
 | `members()`, `setMember(cid, roleOrNull)` | Existing-org repository roles; null revokes |

@@ -147,3 +147,14 @@ test("deleting a branch sends the selected branch with its head; main is refused
   assert.deepEqual({ ...del }, { action: "delete-branch", product: "cumulus-mail", repo: "repo-secret-id", name: "feature", expectedHead: "head-f" });
   assert.match(String(p.el("notice").textContent), /^Deleted branch feature\./);
 });
+
+test("protect toggles from the repository's protected list and names the selected branch", async () => {
+  const p = page({ bridge: null, branches: { main: "head-main" }, replies: { "protect-branch": null } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("protect-branch:submit")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "protect-branch")!;
+  assert.deepEqual({ ...body }, { action: "protect-branch", product: "cumulus-mail", repo: "repo-secret-id", name: "main", protect: true });
+  assert.equal(p.el("notice").textContent, "main is protected: it changes only by merge.");
+});

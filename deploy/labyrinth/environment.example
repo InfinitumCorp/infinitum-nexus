@@ -10,3 +10,7 @@ LABYRINTH_BUILD_CA=/etc/ssl/certs/ca-certificates.crt
 
 # Override after verified offline key rotation to a new snapshot on the same volume.
 LBRNTH_SNAPSHOT_FILE=/var/lib/labyrinth/labyrinth.json
+
+# Optional HRVST usage collection for the /labyrinth page: https://<hrvst host>/v1/usage.
+# Leave empty until a real HRVST server exists; empty sends nothing.
+HRVST_USAGE_ENDPOINT=

@@ -112,6 +112,53 @@ snapshot path on the stopped host, then start exactly one writer and verify read
 Rollback uses the original key and original snapshot; do not overwrite either.
 A `.lock` left by a crash requires operator inspection, never automatic removal.
 
+## Mobile ads (Google AdMob)
+
+Labyrinth has no native Android or iOS app of its own. On phones the `/labyrinth` workspace runs inside an
+Infinitum host app. The page asks that host for ads through the **Infinitum ads bridge**; a plain browser or a
+Chrome Custom Tab has no bridge, so the page requests nothing and never draws an ad slot. The page layout is
+unchanged: the host app places the banner natively.
+
+| Platform | Bridge the host injects | Message |
+|---|---|---|
+| Android (WebView) | `addJavascriptInterface(obj, "InfinitumAds")` with `@JavascriptInterface void postMessage(String json)` | JSON string |
+| iOS (WKWebView) | `userContentController.add(handler, name: "infinitumAds")` | object |
+
+Messages: `{ app: "lbrnth", appId, test, type: "banner", unit }` once the workspace is connected,
+`{ ..., type: "banner-hide" }` when the Cumulus://ID session ends, and `{ ..., type: "interstitial", unit }`
+after every 5th saved commit, at most once per 10 minutes (never mid-edit).
+
+**IDs are Google TEST ids.** No LABYRINTH AdMob app or units exist in this repository, so `src/ads.ts`
+(`LABYRINTH_ADMOB`) and `public/app.js` use Google's public test ids, marked `test: true`:
+
+| | TEST id |
+|---|---|
+| App ID | `ca-app-pub-3940256099942544~3347511713` |
+| Banner | `ca-app-pub-3940256099942544/6300978111` |
+| Interstitial | `ca-app-pub-3940256099942544/1033173712` |
+
+Before a release, create the LABYRINTH app and units in Infinitum's AdMob account and replace the ids in both
+files (`src/ads.test.ts` fails if they drift apart, and `checkAdMobIds` refuses units from another publisher).
+Do not reuse Cumulus Mail's, VEIL's or the VEIL browser's units. A host app must also run Google's UMP consent
+flow before it loads an ad. Today's Infinitum Android hosts (+SPCTR, Cumulus Mail) open the web app in a Chrome
+Custom Tab, which cannot carry a bridge, so no ad shows there until a host uses a WebView with the bridge.
+
+## HRVST usage collection
+
+The page embeds HRVST's own collector, `public/hrvst-usage.js` (copied unchanged from HRVST's
+`src/collector/hrvst-usage.js`), as app **`lbrnth`**. It sends `POST <endpoint>/events` with the person's
+Cumulus://ID token (`window.CumulusID.token()`, or the host's `cumulus-id:<product>` session entry).
+
+- Sent: `app.open` (`platform`: web, android or ios; `product`) and `do.<action>` for each workspace request
+  (`product`, `ok`, `status`). Never repository names or ids, paths, commit messages, file content, member
+  CIDs, organization names or credentials (`src/page-hooks.test.ts` checks this).
+- Endpoint: `HRVST_USAGE_ENDPOINT=https://<hrvst host>/v1/usage`, or `serveNodeLabyrinthUI(req, res, product,
+  { hrvstUsageEndpoint })`. When set, the page gets a `hrvst-usage-endpoint` meta tag and the CSP `connect-src`
+  adds that one origin. The HRVST server must list the host's origin in `HRVST_USAGE_ORIGINS`.
+- No HRVST host is configured in this repository, so by default nothing is sent and the CSP stays `'self'`.
+  A malformed value turns collection off with a warning; the workspace keeps working.
+- People see, export and erase their usage in HRVST (`GET /v1/me/export`, `POST /v1/me/erase`).
+
 ## Validation
 
 Local verification passed 509 workspace tests, full typecheck and the dependency/

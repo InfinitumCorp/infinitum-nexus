@@ -16,6 +16,10 @@ export { serveNodeLabyrinthProxy } from "./node-proxy.ts";
 export type { CidLabyrinthOptions, CidAuthority, DelegationGrant, DelegationStore } from "./auth.ts";
 
 export { serveNodeLabyrinthUI } from "./ui.ts";
+export type { LabyrinthUIOptions } from "./ui.ts";
+export { LABYRINTH_ADMOB, GOOGLE_TEST_PUBLISHER, INTERSTITIAL_EVERY_COMMITS, INTERSTITIAL_MIN_GAP_MS, checkAdMobIds, interstitialDue } from "./ads.ts";
+export type { AdMobIds } from "./ads.ts";
+export { LABYRINTH_HRVST_APP, hrvstUsageEndpoint, labyrinthPageCsp } from "./usage.ts";
 export { maintainLabyrinth } from "./operator.ts";
 export { PostgresStorage, LabyrinthStorageConflict } from "./postgres.ts";
 export type { SqlDatabase, SqlQueryable } from "./postgres.ts";

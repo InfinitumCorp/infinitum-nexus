@@ -1,0 +1,101 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+/** Runs public/app.js against a minimal fake DOM, a fake /api/labyrinth and optional host bridges. */
+function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; token?: string | null }) {
+  const elements = new Map<string, Record<string, unknown>>();
+  const listeners = new Map<string, (event: unknown) => unknown>();
+  const el = (id: string) => {
+    if (!elements.has(id)) elements.set(id, {
+      id, hidden: false, value: "", textContent: "", disabled: false, readOnly: false, files: [], dataset: {},
+      addEventListener: (type: string, fn: (event: unknown) => unknown) => listeners.set(`${id}:${type}`, fn),
+      replaceChildren() {}, append() {}, reset() {}, setAttribute() {}, click() {},
+    });
+    return elements.get(id)!;
+  };
+  const sent: unknown[] = [];
+  const tracked: Array<{ name: string; props: Record<string, unknown> }> = [];
+  const inits: unknown[] = [];
+  const rpcBodies: Record<string, unknown>[] = [];
+  const repo = { id: "repo-secret-id", name: "secret-project", branches: { main: null }, tags: {} };
+  const window: Record<string, unknown> = {
+    addEventListener() {}, confirm: () => true,
+    HRVSTUsage: { init: (o: { token: () => string | null }) => { inits.push({ ...o, token: o.token() }); return { track: (name: string, props: Record<string, unknown>) => tracked.push({ name, props }) }; } },
+    CumulusID: { token: () => options.token ?? null },
+  };
+  if (options.bridge === "android") window.InfinitumAds = { postMessage: (json: string) => sent.push(JSON.parse(json)) };
+  if (options.bridge === "ios") window.webkit = { messageHandlers: { infinitumAds: { postMessage: (m: unknown) => sent.push(m) } } };
+  const document = {
+    documentElement: { dataset: { product: "cumulus-mail" } },
+    getElementById: el,
+    querySelector: (q: string) => q === 'meta[name="hrvst-usage-endpoint"]' && options.endpoint ? { content: options.endpoint } : null,
+    querySelectorAll: () => [],
+    createElement: () => el(`tmp-${Math.random()}`),
+  };
+  const fetch = async (_url: string, init: { body: string }) => {
+    const body = JSON.parse(init.body); rpcBodies.push(body);
+    const reply = body.action === "session" ? { cid: "cid-1", scopes: ["repo:read", "repo:write"], organization: { id: "org-1", name: "Client", admin: false } }
+      : body.action === "list" ? [repo]
+      : body.action === "history" ? []
+      : body.action === "create" ? repo
+      : body.action === "save" ? { id: "c1" } : {};
+    return { ok: true, status: 200, json: async () => reply };
+  };
+  const context = { window, document, fetch, sessionStorage: { getItem: () => null }, AbortSignal: { timeout: () => undefined }, setTimeout, clearTimeout, console, Date, JSON, Object, Uint8Array, TextDecoder, Blob: class {}, URL, atob, btoa };
+  Object.assign(window, { document });
+  runInNewContext(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), context);
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  return { sent, tracked, inits, rpcBodies, el, listeners, settle };
+}
+
+test("in an Android host the workspace asks the bridge for a TEST banner, and every 5th commit for an interstitial", async () => {
+  const p = page({ bridge: "android" });
+  await p.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(p.sent)), [{ app: "lbrnth", appId: "ca-app-pub-3940256099942544~3347511713", test: true, type: "banner", unit: "ca-app-pub-3940256099942544/6300978111" }]);
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  const submit = p.listeners.get("editor:submit")!;
+  for (let i = 0; i < 5; i++) {
+    p.el("file-path").value = "a.txt"; p.el("message").value = "m";
+    await submit({ preventDefault() {} }); await p.settle();
+  }
+  const interstitials = p.sent.filter(m => (m as { type: string }).type === "interstitial");
+  assert.deepEqual(JSON.parse(JSON.stringify(interstitials)), [{ app: "lbrnth", appId: "ca-app-pub-3940256099942544~3347511713", test: true, type: "interstitial", unit: "ca-app-pub-3940256099942544/1033173712" }]);
+  assert.equal(p.rpcBodies.filter(b => b.action === "save").length, 5);
+});
+
+test("the iOS bridge gets the same banner request; a plain browser gets no ad request at all", async () => {
+  const ios = page({ bridge: "ios" });
+  await ios.settle();
+  assert.equal((ios.sent[0] as { type: string }).type, "banner");
+  const web = page({ bridge: null });
+  await web.settle();
+  assert.equal(web.sent.length, 0);
+});
+
+test("without an HRVST endpoint the collector is never started", async () => {
+  const p = page({ bridge: null, token: "tok" });
+  await p.settle();
+  assert.equal(p.inits.length, 0);
+  assert.equal(p.tracked.length, 0);
+});
+
+test("with an endpoint, usage goes to HRVST as app lbrnth with action names and no repository data", async () => {
+  const p = page({ endpoint: "https://hrvst.test/v1/usage", bridge: "android", token: "cid-token" });
+  await p.settle();
+  assert.equal(p.inits.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.inits[0])), { app: "lbrnth", endpoint: "https://hrvst.test/v1/usage", token: "cid-token" });
+  const names = p.tracked.map(t => t.name);
+  assert.deepEqual(names.slice(0, 3), ["app.open", "do.session", "do.list"]);
+  assert.deepEqual({ ...p.tracked[0].props }, { platform: "android", product: "cumulus-mail" });
+  assert.deepEqual({ ...p.tracked[1].props }, { product: "cumulus-mail", ok: true, status: 200 });
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("file-path").value = "src/secret-file.ts"; p.el("message").value = "secret message"; p.el("content").value = "secret content";
+  await p.listeners.get("editor:submit")!({ preventDefault() {} }); await p.settle();
+  assert.ok(p.tracked.some(t => t.name === "do.create") && p.tracked.some(t => t.name === "do.save"));
+  const serialized = JSON.stringify(p.tracked);
+  for (const secret of ["secret-project", "repo-secret-id", "secret-file", "secret message", "secret content", "cid-1", "org-1", "Client"]) assert.equal(serialized.includes(secret), false, secret);
+});

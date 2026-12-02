@@ -1,9 +1,38 @@
 const $ = id => document.getElementById(id);
 const state = { repos: [], repo: null, branch: 'main', history: [], commit: null, product: document.documentElement.dataset.product ?? 'spectre', dirty: false, busy: false, binary: null, sourceBytes: null, audit: [], identity: null };
 const notice = message => { $('notice').textContent = message; };
+// HRVST usage (app "lbrnth"): action names plus product/ok/status only; never repository names, paths, content or credentials.
+// Off unless the host page names an HRVST endpoint (src/usage.ts). The token is the person's Cumulus://ID token from the host.
+const cumulusToken = () => {
+  try { const t = window.CumulusID?.token?.(); if (t) return t; } catch {}
+  try { const s = JSON.parse(sessionStorage.getItem(`cumulus-id:${state.product}`) || 'null'); return s && s.until > Date.now() && typeof s.token === 'string' ? s.token : null; } catch { return null; }
+};
+const usage = (() => {
+  const endpoint = document.querySelector('meta[name="hrvst-usage-endpoint"]')?.content;
+  try { return endpoint && window.HRVSTUsage ? window.HRVSTUsage.init({ app: 'lbrnth', endpoint, token: cumulusToken }) : null; } catch { return null; }
+})();
+const track = (name, props) => { try { usage?.track(name, props); } catch {} };
+// Google AdMob through the Infinitum host app's ads bridge (Android JavascriptInterface InfinitumAds, iOS
+// WKScriptMessageHandler infinitumAds). TEST ids: replace with LABYRINTH production ids (src/ads.ts). A plain browser has no bridge: no ads, no ad slot.
+const ADMOB = Object.freeze({ appId: 'ca-app-pub-3940256099942544~3347511713', banner: 'ca-app-pub-3940256099942544/6300978111', interstitial: 'ca-app-pub-3940256099942544/1033173712', test: true });
+const ads = (() => {
+  const android = window.InfinitumAds && typeof window.InfinitumAds.postMessage === 'function' ? window.InfinitumAds : null;
+  const ios = window.webkit?.messageHandlers?.infinitumAds ?? null;
+  if (!android && !ios) return null;
+  const send = message => { try { const m = { app: 'lbrnth', appId: ADMOB.appId, test: ADMOB.test, ...message }; if (android) android.postMessage(JSON.stringify(m)); else ios.postMessage(m); } catch {} };
+  let banner = false, commits = 0, lastInterstitial = 0;
+  return {
+    platform: android ? 'android' : 'ios',
+    banner(show) { if (show === banner) return; banner = show; send(show ? { type: 'banner', unit: ADMOB.banner } : { type: 'banner-hide' }); },
+    committed() { commits++; const now = Date.now(); if (commits % 5 === 0 && now - lastInterstitial >= 600000) { lastInterstitial = now; send({ type: 'interstitial', unit: ADMOB.interstitial }); } },
+  };
+})();
 class RequestError extends Error { constructor(status) { super(({ 400: 'Invalid name, path or request. Check the entered values.', 401: 'Your Cumulus://ID session is missing or expired. Sign in through the host product.', 403: 'Access denied. Check your organization plan, repository role and consent permissions.', 404: 'This file or version was not found. Refresh the repository.', 409: 'The branch changed since you opened it. Your text is preserved. Copy your changes, refresh, then apply them to the latest version.', 413: 'This artifact exceeds the HTTP request limit. Use a smaller text file.', 429: 'The organization request or storage limit was reached. Wait a minute before retrying, or ask your administrator.', 503: 'Labyrinth is not configured on this host. An operator must configure encrypted storage and organization entitlements.' })[status] ?? 'Labyrinth is unavailable. Your unsaved text is preserved.'); this.status = status; } }
 async function rpc(action, args = {}) {
-  const response = await fetch('/api/labyrinth', { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: { 'content-type': 'application/json', 'x-labyrinth': '1' }, body: JSON.stringify({ action, product: state.product, ...args }), signal: AbortSignal.timeout(10000) });
+  let response;
+  try { response = await fetch('/api/labyrinth', { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: { 'content-type': 'application/json', 'x-labyrinth': '1' }, body: JSON.stringify({ action, product: state.product, ...args }), signal: AbortSignal.timeout(10000) }); }
+  catch (error) { track(`do.${action}`, { product: state.product, ok: false, status: 0 }); throw error; }
+  track(`do.${action}`, { product: state.product, ok: response.ok, status: response.status });
   if (!response.ok) throw new RequestError(response.status);
   return response.json();
 }
@@ -46,7 +75,8 @@ async function connect() {
     $('consent-level').value = session.scopes.includes('repo:admin') ? 'admin' : session.scopes.includes('repo:write') ? 'write' : 'read';
     await list(); $('connect').hidden = true; $('app').hidden = false;
     notice('Workspace connected. All repositories are private.');
-  } catch (error) { if (error.status === 401) { clearPrivateState(); state.identity = null; $('identity').textContent = 'Cumulus://ID sign-in required'; } $('connect').hidden = false; $('app').hidden = true; throw error; }
+    ads?.banner(true);
+  } catch (error) { if (error.status === 401) { ads?.banner(false); clearPrivateState(); state.identity = null; $('identity').textContent = 'Cumulus://ID sign-in required'; } $('connect').hidden = false; $('app').hidden = true; throw error; }
 }
 function renderRepos() {
   $('repo-count').textContent = String(state.repos.length);
@@ -122,12 +152,13 @@ bind('editor', 'submit', async () => {
   let expectedHead; try { expectedHead = head(); } catch { notice('Select the latest version before committing. Your text is preserved.'); return; }
   await rpc('save', { repo: state.repo.id, branch: state.branch, path: $('file-path').value.trim(), content: state.sourceBytes ? base64(state.sourceBytes) : $('content').value, encoding: state.sourceBytes ? 'base64' : 'utf-8', expectedHead, message: $('message').value.trim() });
   await afterChange('Change committed. Earlier versions remain available.');
+  ads?.committed();
 });
 bind('remove', 'click', async () => {
   let expectedHead; try { expectedHead = head(); } catch { notice('Select the latest version before deleting.'); return; }
   const path = $('file-path').value.trim(); if (!path || !expectedHead || !Object.hasOwn(state.commit.tree, `products/${state.product}/${path}`)) { notice('Select an existing file to delete.'); return; }
   if (!window.confirm(`Delete ${path} from ${state.branch}? Earlier versions will retain it.`)) return;
-  await rpc('remove', { repo: state.repo.id, branch: state.branch, path, expectedHead, message: $('message').value.trim() || `Delete ${path}` }); clearEditor(); await afterChange('File deleted in a new commit.');
+  await rpc('remove', { repo: state.repo.id, branch: state.branch, path, expectedHead, message: $('message').value.trim() || `Delete ${path}` }); clearEditor(); await afterChange('File deleted in a new commit.'); ads?.committed();
 });
 bind('download', 'click', async () => {
   if (!$('file-path').value) return;
@@ -179,4 +210,5 @@ bind('artifact-upload', 'change', async () => {
 $('editor').addEventListener('input', event => { state.dirty = true; if (event.target.id === 'content') state.sourceBytes = null; });
 window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 $('product').value = state.product;
+track('app.open', { platform: ads?.platform ?? 'web', product: state.product });
 void run(connect);

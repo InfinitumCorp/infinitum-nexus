@@ -11,4 +11,5 @@
     <string name="connect">Підключити</string>
     <string name="disconnect">Відключити</string>
     <string name="status_label">Стан тунелю</string>
+    <string name="geo_routing">Дані геомаршрутизації</string>
 </resources>

@@ -1,5 +1,33 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-02, 12-hour session (feat/labyrinth-8h-claude-build)
+
+Done:
+- Branch merges: `Labyrinth.merge`, session/HTTP `merge`, browser client `merge(repo, source, target, expectedHead,
+  message?)`. Up-to-date and fast-forward detection; otherwise a file-level three-way merge against the nearest
+  common ancestor. Merge commits store the source head as `merged`, hashed only when present, so every earlier
+  commit id still verifies; integrity checks cover the merge parent. Conflicts list paths and write nothing.
+- Line-level merge for text files both branches edited (`src/textmerge.ts`: Myers diff + diff3). Non-overlapping
+  edits combine; overlaps conflict. UTF-8 only, no NUL, 1 MiB / 20,000 lines / 2,000 edits per side; line endings
+  kept byte for byte. Binary artifacts are never line-merged.
+- Workspace page: "Merge another branch into the selected branch" in the existing Branches & tags panel (existing
+  markup and styles, no restyle). HRVST records it as `do.merge` (product/ok/status only); a clean merge counts
+  toward the AdMob interstitial cap like a commit.
+- OpenClaw plugin deliberately has no merge tool: a merge rewrites the whole tree, and the plugin promises the agent
+  only touches `products/openclaw/`.
+- Tests: `merge.test.ts`, `textmerge.test.ts` (Myers checked against a DP LCS on random inputs), page merge flow;
+  shared CID test session moved to `test-setup.ts` so importing it no longer re-runs `auth.test.ts`.
+
+Verified:
+- lbrnth 86/86 tests, typecheck clean; lbrnth-client 7/7; lbrnth-openclaw 7/7 + build; apps/lbrnth-host 10/10.
+- `pnpm security:labyrinth`: 0 advisories, 0 secret hits. `pnpm pack:labyrinth`: both tarballs packed.
+- Android gate (only Android target in the repo is apps/veil-android; Labyrinth has none):
+  `scripts/build-apk.sh` (gomobile AAR + `assembleDebug` + `assembleDebugAndroidTest`) BUILD SUCCESSFUL;
+  `testDebugUnitTest` passes (module has no unit-test sources); `lintDebug` failed on MissingTranslation for
+  `geo_routing` in 8 locales. Added the translations; lint now passes. Debug APK installed on the connected
+  TECNO KM4, `app.infinitum.veil/.MainActivity` launched and resumed, no FATAL EXCEPTION in logcat.
+  Built with NDK 28.2.13676358 (the one installed; BUILD.md pins 27.2). No APK, AAR or keystore committed.
+
 ## 2026-12-02 (feat/labyrinth-8h-claude-build)
 
 Done:

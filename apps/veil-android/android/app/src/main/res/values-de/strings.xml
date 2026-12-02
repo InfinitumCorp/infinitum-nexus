@@ -11,4 +11,5 @@
     <string name="connect">Verbinden</string>
     <string name="disconnect">Trennen</string>
     <string name="status_label">Tunnelstatus</string>
+    <string name="geo_routing">Geo-Routing-Daten</string>
 </resources>

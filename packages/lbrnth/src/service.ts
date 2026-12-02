@@ -3,7 +3,7 @@ import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
-import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
+import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
@@ -284,6 +284,40 @@ export class Labyrinth {
       if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
       repo.branches[input.branch] = commit.id;
       return { commit, moved: moved.length };
+    }, repoId);
+  }
+  /**
+   * Bring one file, or every file under a folder, back to the content it had in an earlier version, as a new commit on
+   * `branch` (history is never rewritten). Paths the old version did not have are removed from the branch. Refused when
+   * the branch is protected or moved, the path is in neither version, or nothing would change.
+   */
+  restore(cid: string, orgId: string, repoId: string, input: RestoreInput): RestoreResult {
+    return this.#run(cid, orgId, "repo:write", `restore:${String(input?.branch)}`, (org): RestoreResult => {
+      if (!input || typeof input !== "object") fail("invalid", "Restore input required");
+      validName(input.branch); validPath(input.path);
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, input.branch)) fail("not_found", "Branch not found");
+      if (repo.protectedBranches?.includes(input.branch)) fail("forbidden", "Protected branch: change it by merging another branch");
+      const parent = repo.branches[input.branch];
+      if (input.expectedHead !== parent) fail("conflict", "Branch head changed; reload before restoring");
+      const old = this.#commit(repo, input.commit).tree;
+      const message = input.message === undefined ? `Restore ${input.path.slice(0, 200)} from ${input.commit.slice(0, 8)}` : input.message;
+      if (typeof message !== "string" || !message.trim() || message.length > 4000) fail("invalid", "Restore message required (up to 4000 characters)");
+      const tree: Record<string, string> = parent ? { ...this.#commit(repo, parent).tree } : {};
+      const inScope = (p: string) => p === input.path || p.startsWith(`${input.path}/`);
+      const had = Object.keys(old).filter(inScope); const has = Object.keys(tree).filter(inScope);
+      if (!had.length && !has.length) fail("not_found", "Path not found");
+      if (had.length > 1000 || has.length > 1000) fail("invalid", "Restore touches at most 1000 paths");
+      let restored = 0, removed = 0;
+      for (const path of has) if (!own(old, path)) { delete tree[path]; removed++; }
+      for (const path of had) if (tree[path] !== old[path]) { tree[path] = old[path]; restored++; }
+      if (restored + removed === 0) fail("invalid", "Nothing to restore: the branch already matches that version");
+      checkTree(tree);
+      const data = { parent, tree, author: cid, message, at: this.#at() };
+      const commit: Commit = { ...data, id: commitHash(data) };
+      if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
+      repo.branches[input.branch] = commit.id;
+      return { commit, restored, removed };
     }, repoId);
   }
   createBranch(cid: string, orgId: string, repoId: string, name: string, commitId: string | null) {
@@ -655,6 +689,7 @@ export class Labyrinth {
       cherryPick: (repo: string, input: CherryPickInput) => this.cherryPick(cid, orgId, repo, input),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => this.fileHistory(cid, orgId, repo, branch, path, limit),
       rename: (repo: string, input: RenameInput) => this.rename(cid, orgId, repo, input),
+      restore: (repo: string, input: RestoreInput) => this.restore(cid, orgId, repo, input),
       blame: (repo: string, commit: string, path: string) => this.blame(cid, orgId, repo, commit, path),
     };
   }

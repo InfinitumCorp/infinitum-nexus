@@ -1,5 +1,18 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 restore (feat/labyrinth-8h-claude-build)
+
+Done:
+- `restore(repo, { branch, commit, path, expectedHead, message? })` brings a file, or every file under a folder, back to
+  its content in an earlier version as a new commit (history never rewritten); paths that version lacked are removed.
+  Across service, CID session, product client (path stays inside `products/<product>/`), HTTP `restore`,
+  `lbrnth-client` and a "Bring the open file back to the selected version" button in the existing history panel (no
+  restyle; counts toward the AdMob interstitial cap like a commit; HRVST records only product/ok/status). Refused:
+  nothing to change, path in neither version, unknown commit, stale head, protected branch, reader role.
+- Verified: lbrnth 130/130 + typecheck, lbrnth-client 7/7 + typecheck, lbrnth-openclaw 10/10, apps/lbrnth-host 10/10 + typecheck.
+- Android gate (apps/veil-android, unchanged): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK
+  installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+
 ## 2026-12-03 cherry-pick (feat/labyrinth-8h-claude-build)
 
 Done:

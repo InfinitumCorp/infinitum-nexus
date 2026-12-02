@@ -195,6 +195,15 @@ bind('revert-version', 'submit', async () => {
   await afterChange(`Reverted ${state.commit.id.slice(0, 9)} on ${state.branch}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
   ads?.committed();
 });
+bind('restore-file', 'click', async () => {
+  const path = $('file-path').value.trim();
+  if (!state.commit || !path) { notice('Open a file in the version to bring back first.'); return; }
+  const expectedHead = state.repo.branches[state.branch] ?? null;
+  if (state.commit.id === expectedHead) { notice('Select an earlier version first; the latest version already has this file as it is.'); return; }
+  if (!discard()) return;
+  await rpc('restore', { repo: state.repo.id, branch: state.branch, commit: state.commit.id, path, expectedHead, message: $('message').value.trim() || `Restore ${path} from ${state.commit.id.slice(0, 8)}` });
+  clearEditor(); await afterChange(`Restored ${path} from ${state.commit.id.slice(0, 9)} in a new commit.`); ads?.committed();
+});
 bind('pick-version', 'submit', async () => {
   if (!state.commit) { notice('Select a version to copy.'); return; }
   const target = $('pick-target').value;

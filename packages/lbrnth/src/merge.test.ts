@@ -502,3 +502,44 @@ test("HTTP rename is confined to the product folder and refuses identity claims"
   assert.throws(() => send({ action: "rename", repo: repo.id, from: "sub/b.txt", to: "c.txt", expectedHead: r.commit.id, cid: "someone" }));
   assert.throws(() => send({ action: "rename", repo: repo.id, from: "sub/b.txt", to: "", expectedHead: base.id }));
 });
+
+test("restore brings a file or folder back to an earlier version in a new commit, removing paths that version lacked", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "v1", changes: { "src/x.ts": "x1", "src/y.ts": "y1" } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "v2", changes: { "src/x.ts": "x2", "src/z.ts": "z2", "src/y.ts": null, "a.txt": "changed" } });
+  const one = s.sdk.restore(s.repo.id, { branch: "main", commit: c1.id, path: "src/x.ts", expectedHead: c2.id });
+  assert.deepEqual([one.restored, one.removed], [1, 0]); assert.equal(one.commit.parent, c2.id);
+  assert.equal(one.commit.message, `Restore src/x.ts from ${c1.id.slice(0, 8)}`); assert.equal(one.commit.tree["src/x.ts"], c1.tree["src/x.ts"]);
+  assert.equal(one.commit.tree["a.txt"], c2.tree["a.txt"]); assert.equal(head(s, "main"), one.commit.id);
+  const folder = s.sdk.restore(s.repo.id, { branch: "main", commit: c1.id, path: "src", expectedHead: one.commit.id, message: "undo src" });
+  assert.deepEqual([folder.restored, folder.removed], [1, 1]); assert.equal(folder.commit.message, "undo src");
+  assert.deepEqual(Object.keys(folder.commit.tree).filter(p => p.startsWith("src/")).sort(), ["src/x.ts", "src/y.ts"]);
+  assert.equal(text(s, folder.commit.id, "src/y.ts"), "y1"); assert.equal(text(s, folder.commit.id, "a.txt"), "changed");
+  assert.equal(s.sdk.history(s.repo.id, "main", 1)[0].id, folder.commit.id);
+});
+
+test("restore refuses no-ops, unknown paths and commits, stale heads, protected branches and readers", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "v1", changes: { "d/one.txt": "1", "e": "file" } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "v2", changes: { "d/one.txt": "11" } });
+  const r = (path: string, commit = c1.id, expectedHead: string | null = c2.id, branch = "main") => () => s.sdk.restore(s.repo.id, { branch, commit, path, expectedHead });
+  error(r("e"), "invalid"); error(r("nope"), "not_found"); error(r("d", "0".repeat(64)), "not_found");
+  error(r("d/one.txt", c1.id, c1.id), "conflict"); error(r("d/one.txt", c1.id, c2.id, "ghost"), "not_found");
+  assert.throws(() => s.sdk.restore(s.repo.id, { branch: "main", commit: c1.id, path: "d/one.txt", expectedHead: c2.id, message: " " }));
+  s.lab.setBranchProtection("alice", "client-a", s.repo.id, "main", true);
+  error(r("d/one.txt"), "forbidden");
+  s.lab.setMember("alice", "client-a", "bob", "reader");
+  error(() => s.lab.forClient("bob", "client-a").restore(s.repo.id, { branch: "main", commit: c1.id, path: "d/one.txt", expectedHead: c2.id }), "forbidden");
+});
+
+test("HTTP restore is confined to the product folder and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "restore-http" }) as { id: string };
+  const c1 = send({ action: "commit", repo: repo.id, expectedHead: null, message: "one", changes: { "a.txt": "1" } }) as { id: string };
+  const c2 = send({ action: "commit", repo: repo.id, expectedHead: c1.id, message: "two", changes: { "a.txt": "2" } }) as { id: string };
+  const r = send({ action: "restore", repo: repo.id, commit: c1.id, path: "a.txt", expectedHead: c2.id }) as { restored: number; commit: { id: string; tree: Record<string, string> } };
+  assert.equal(r.restored, 1); assert.deepEqual(Object.keys(r.commit.tree), ["products/veil/a.txt"]);
+  assert.throws(() => send({ action: "restore", repo: repo.id, commit: c1.id, path: "a.txt", expectedHead: r.commit.id, cid: "someone" }));
+  assert.throws(() => send({ action: "restore", repo: repo.id, commit: c1.id, path: "", expectedHead: r.commit.id }));
+});

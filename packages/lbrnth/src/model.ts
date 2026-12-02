@@ -107,6 +107,20 @@ export interface RenameInput {
 }
 /** One new commit whose tree only moves paths; file contents are untouched. */
 export interface RenameResult { commit: Commit; moved: number }
+export interface RestoreInput {
+  /** Branch that receives the restore commit. */
+  branch: string;
+  /** The version whose copy of `path` is brought back. Any retained commit of the repository. */
+  commit: string;
+  /** A file path, or a folder: every path under `path/` is restored. A path absent from `commit` is removed from the branch. */
+  path: string;
+  /** Mandatory compare-and-swap on the branch head. */
+  expectedHead: string | null;
+  /** Defaults to `Restore <path> from <short commit id>`. */
+  message?: string;
+}
+/** One new commit; `restored` paths take the old content, `removed` paths did not exist in that version. */
+export interface RestoreResult { commit: Commit; restored: number; removed: number }
 export interface CherryPickInput {
   /** Branch that receives the copied changes. */
   branch: string;

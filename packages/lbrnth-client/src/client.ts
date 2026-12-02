@@ -34,6 +34,7 @@ export type LabyrinthCommand =
   | { action: "set-member"; member: string; memberRole: RepositoryRole | null }
   | { action: "audit"; after?: number; limit?: number }
   | { action: "remove"; repo: string; path: string; expectedHead: string; message?: string; branch?: string }
+  | { action: "restore"; repo: string; commit: string; path: string; expectedHead: string | null; message?: string; branch?: string }
   | { action: "rename"; repo: string; from: string; to: string; expectedHead: string | null; message?: string; branch?: string }
   | { action: "list" }
   | { action: "create"; name: string }
@@ -113,6 +114,7 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     audit: (after?: number, limit?: number) => send<RepositoryAuditEntry[]>({ action: "audit", after, limit }),
     remove: (repo: string, path: string, expectedHead: string, message?: string, branch?: string) => send<ArtifactCommit>({ action: "remove", repo, path, expectedHead, message, branch }),
     /** Move one artifact, or every artifact under a folder, to a new path in one commit. Refused if the destination exists. */
+    restore: (repo: string, commit: string, path: string, expectedHead: string | null, message?: string, branch?: string) => send<{ commit: ArtifactCommit; restored: number; removed: number }>({ action: "restore", repo, commit, path, expectedHead, message, branch }),
     rename: (repo: string, from: string, to: string, expectedHead: string | null, message?: string, branch?: string) => send<{ commit: ArtifactCommit; moved: number }>({ action: "rename", repo, from, to, expectedHead, message, branch }),
     repositories: () => send<RepositoryInfo[]>({ action: "list" }),
     createRepository: (name: string) => send<RepositoryInfo>({ action: "create", name }),

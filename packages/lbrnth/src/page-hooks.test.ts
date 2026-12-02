@@ -172,6 +172,25 @@ test("reverting the selected version sends the branch and head and reports the r
   assert.equal(p.el("notice").textContent, "Reverted c12345678 on main.");
 });
 
+test("restoring the open file from an earlier version sends the branch head; the latest version is refused locally", async () => {
+  const older = { id: "a1234567890", parent: null, tree: { "products/cumulus-mail/a.txt": "h1" }, author: "cid", message: "first", at: "2026-12-03T00:00:00Z" };
+  const latest = { id: "c1234567890", parent: "a1234567890", tree: { "products/cumulus-mail/a.txt": "h2" }, author: "cid", message: "change", at: "2026-12-03T01:00:00Z" };
+  const p = page({ bridge: null, branches: { main: "c1234567890" }, replies: { history: [latest, older], restore: { commit: { id: "r1" }, restored: 1, removed: 0 } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("file-path").value = "a.txt";
+  await p.listeners.get("restore-file:click")!({ preventDefault() {} }); await p.settle();
+  assert.equal(p.rpcBodies.some(b => b.action === "restore"), false);
+  assert.match(String(p.el("notice").textContent), /Select an earlier version first/);
+  p.el("revision").value = "a1234567890"; await p.listeners.get("revision:change")!({ preventDefault() {} }); await p.settle();
+  p.el("file-path").value = "a.txt";
+  await p.listeners.get("restore-file:click")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "restore")!;
+  assert.deepEqual({ ...body }, { action: "restore", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", commit: "a1234567890", path: "a.txt", expectedHead: "c1234567890", message: "Restore a.txt from a1234567" });
+  assert.equal(p.el("notice").textContent, "Restored a.txt from a12345678 in a new commit.");
+});
+
 test("copying the selected version sends the target branch and its head; conflicts write nothing", async () => {
   const commit = { id: "c1234567890", parent: null, tree: {}, author: "cid", message: "change", at: "2026-12-03T00:00:00Z" };
   const p = page({ bridge: null, branches: { main: "c1234567890", feature: "f9876543210" }, replies: { history: [commit], "cherry-pick": { status: "picked", commit: { id: "p1" }, textMerged: [] } } });

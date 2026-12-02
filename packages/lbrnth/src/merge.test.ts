@@ -386,3 +386,30 @@ test("HTTP cherry-pick uses the CID session, guards the head and refuses identit
   const r = send({ action: "cherry-pick", repo: repo.id, branch: "main", commit: c1.id, expectedHead: base.id }) as { status: string; commit: { message: string } };
   assert.equal(r.status, "picked"); assert.equal(r.commit.message, "edit");
 });
+
+test("file history lists only the versions that touched a path, with a limit", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "a1", changes: { "a.txt": "a1" } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "other", changes: { "x.txt": "x" } });
+  const c3 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c2.id, message: "same a", changes: { "a.txt": "a1" } });
+  const c4 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c3.id, message: "delete a", changes: { "a.txt": null } });
+  const all = s.sdk.fileHistory(s.repo.id, "main", "a.txt");
+  assert.deepEqual(all.commits.map(c => c.id), [c4.id, c1.id, s.base.id]); assert.equal(all.truncated, false);
+  const one = s.sdk.fileHistory(s.repo.id, "main", "a.txt", 2);
+  assert.deepEqual(one.commits.map(c => c.id), [c4.id, c1.id]); assert.equal(one.truncated, true);
+  assert.deepEqual(s.sdk.fileHistory(s.repo.id, "main", "nope.txt"), { commits: [], truncated: false });
+  error(() => s.sdk.fileHistory(s.repo.id, "ghost", "a.txt"), "not_found");
+  error(() => s.sdk.fileHistory(s.repo.id, "main", "a.txt", 0), "invalid");
+  error(() => s.sdk.fileHistory(s.repo.id, "main", ""), "invalid");
+});
+
+test("HTTP file-history uses the CID session and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "fh-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  const r = send({ action: "file-history", repo: repo.id, branch: "main", path: "products/veil/a.txt" }) as { commits: { id: string }[] };
+  assert.deepEqual(r.commits.map(c => c.id), [base.id]);
+  assert.throws(() => send({ action: "file-history", repo: repo.id, branch: "main", path: "a.txt", cid: "someone" }));
+  assert.throws(() => send({ action: "file-history", repo: repo.id, branch: "main", path: "a.txt", limit: "5" }));
+});

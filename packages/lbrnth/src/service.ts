@@ -469,6 +469,28 @@ export class Labyrinth {
       return commits;
     }, repoId);
   }
+  /**
+   * Versions on a branch (newest first, first-parent chain) in which one path was added, changed or deleted.
+   * `limit` 1-200; `truncated` says more exist. Unknown paths return an empty list.
+   */
+  fileHistory(cid: string, orgId: string, repoId: string, branch: string, path: string, limit = 50): { commits: Commit[]; truncated: boolean } {
+    return this.#run(cid, orgId, "repo:read", "history.file", org => {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200) fail("invalid", "limit must be 1-200");
+      if (typeof path !== "string" || !path || path.length > 1024) fail("invalid", "Path required");
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, branch)) fail("not_found", "Branch not found");
+      const byId = new Map(repo.commits.map(c => [c.id, c]));
+      const commits: Commit[] = []; let truncated = false; let id = repo.branches[branch];
+      while (id) {
+        const c = byId.get(id)!; const prev = c.parent ? byId.get(c.parent)! : null;
+        const now = own(c.tree, path) ? c.tree[path] : null;
+        const was = prev && own(prev.tree, path) ? prev.tree[path] : null;
+        if (now !== was) { if (commits.length >= limit) { truncated = true; break; } commits.push(c); }
+        id = c.parent;
+      }
+      return { commits, truncated };
+    }, repoId);
+  }
   readFile(cid: string, orgId: string, repoId: string, commitId: string, path: string): Uint8Array {
     return this.#run(cid, orgId, "repo:read", "object.read", org => {
       validPath(path); const repo = this.#repo(org, repoId); const c = this.#commit(repo, commitId);
@@ -559,6 +581,7 @@ export class Labyrinth {
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),
       revert: (repo: string, input: RevertInput) => this.revert(cid, orgId, repo, input),
       cherryPick: (repo: string, input: CherryPickInput) => this.cherryPick(cid, orgId, repo, input),
+      fileHistory: (repo: string, branch: string, path: string, limit?: number) => this.fileHistory(cid, orgId, repo, branch, path, limit),
     };
   }
 }

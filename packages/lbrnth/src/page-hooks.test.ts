@@ -183,3 +183,16 @@ test("copying the selected version sends the target branch and its head; conflic
   assert.deepEqual({ ...body }, { action: "cherry-pick", product: "cumulus-mail", repo: "repo-secret-id", branch: "feature", commit: "c1234567890", expectedHead: "f9876543210" });
   assert.equal(p.el("notice").textContent, "Copied c12345678 onto feature.");
 });
+
+test("file history asks for the open file's versions on the selected branch", async () => {
+  const c = { id: "c1234567890", message: "edit", at: "2026-12-03T00:00:00Z" };
+  const p = page({ bridge: null, branches: { main: "c1234567890" }, replies: { "file-history": { commits: [c], truncated: false } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("file-path").value = "a.txt";
+  await p.listeners.get("file-history:click")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "file-history")!;
+  assert.deepEqual({ ...body }, { action: "file-history", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", path: "products/cumulus-mail/a.txt" });
+  assert.match(String(p.el("file-history-results").textContent), /^c123456789 {2}.* {2}edit$/);
+});

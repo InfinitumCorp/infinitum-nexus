@@ -220,6 +220,12 @@ bind('more-history', 'click', async () => {
   renderHistory(); notice(`${state.history.length} versions loaded.`);
 });
 bind('diff', 'click', async () => { if (!state.commit) return; const changes = await rpc('diff', { repo: state.repo.id, from: state.commit.parent, to: state.commit.id, patch: true }); $('changes').textContent = changes.map(c => `${c.kind.toUpperCase()}  ${c.path}\n  ${c.before ?? '∅'} → ${c.after ?? '∅'}${typeof c.patch === 'string' ? `\n\n${c.patch}` : c.before && c.after ? '\n  (binary or too large to show line changes)' : ''}`).join('\n\n') || 'No file changes.'; });
+bind('file-history', 'click', async () => {
+  const path = $('file-path').value.trim();
+  if (!path) { notice('Open a file first.'); return; }
+  const r = await rpc('file-history', { repo: state.repo.id, branch: state.branch, path: `products/${state.product}/${path}` });
+  $('file-history-results').textContent = (r.commits.map(c => `${c.id.slice(0, 10)}  ${new Date(c.at).toLocaleString()}  ${c.message}`).join('\n') || 'No versions changed this file.') + (r.truncated ? '\n(newest versions only)' : '');
+});
 bind('search-files', 'submit', async () => {
   if (!state.commit) { notice('Commit a file before searching.'); return; }
   const r = await rpc('search', { repo: state.repo.id, commit: state.commit.id, query: $('search-text').value });

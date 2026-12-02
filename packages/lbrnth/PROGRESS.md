@@ -123,3 +123,12 @@ Done:
 - Android gate on a real clean state (aar and sources jar deleted first): `assembleDebug`, `testDebugUnitTest`
   (NO-SOURCE) and `lintDebug` BUILD SUCCESSFUL (NDK 28.2.13676358). Debug APK installed on the TECNO KM4, launched,
   process alive, no FATAL EXCEPTION in logcat. No AAR, APK or keystore committed.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): per-file history
+
+Done:
+- `fileHistory(repo, branch, path, limit)` (first-parent chain, versions where the path was added, changed or deleted;
+  limit 1-200 with `truncated`) across service, CID session, HTTP `file-history`, `lbrnth-client` and the workspace
+  page ("Show versions that changed the open file", under Version history & changes). No layout restyle.
+- Tests: service (limit, no-op rewrite skipped, delete, unknown path/branch), HTTP (identity claims refused), page.
+  lbrnth 115/115, typecheck clean; lbrnth-client 7/7; lbrnth-openclaw 9/9 + build.

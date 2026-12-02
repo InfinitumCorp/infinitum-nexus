@@ -119,6 +119,27 @@ test("branches isolate history, immutable tags and CAS reject stale updates", ()
   error(() => s.sdk.createTag(s.repo.id, "bad", "foreign-commit"), "not_found");
 });
 
+test("renaming a branch needs the current head, never touches main, refuses taken names and protected branches, and keeps commits and tags", () => {
+  const s = setup(); const a = first(s);
+  s.sdk.createBranch(s.repo.id, "feature/tmp", a.id);
+  const b = s.sdk.commit(s.repo.id, { branch: "feature/tmp", expectedHead: a.id, message: "Tmp", changes: { tmp: "1" } });
+  s.sdk.createTag(s.repo.id, "keep", b.id);
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/new", a.id), "conflict");
+  error(() => s.sdk.renameBranch(s.repo.id, "main", "trunk", a.id), "invalid");
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "main", b.id), "conflict");
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/tmp", b.id), "invalid");
+  error(() => s.sdk.renameBranch(s.repo.id, "nope", "x", null), "not_found");
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "__proto__", b.id), "invalid");
+  s.sdk.setBranchProtection(s.repo.id, "feature/tmp", true);
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/new", b.id), "forbidden");
+  s.sdk.setBranchProtection(s.repo.id, "feature/tmp", false);
+  s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/new", b.id);
+  const repo = s.sdk.repositories()[0];
+  assert.equal(repo.branches["feature/new"], b.id); assert.equal("feature/tmp" in repo.branches, false); assert.equal(repo.tags.keep, b.id);
+  assert.equal(s.sdk.history(s.repo.id, "feature/new")[0].id, b.id);
+  error(() => s.sdk.history(s.repo.id, "feature/tmp"), "not_found");
+});
+
 test("deleting a branch needs the current head, never touches main, and keeps commits and tags", () => {
   const s = setup(); const a = first(s);
   s.sdk.createBranch(s.repo.id, "feature/tmp", a.id);

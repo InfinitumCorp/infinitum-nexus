@@ -228,6 +228,16 @@ bind('delete-branch', 'submit', async () => {
   state.branch = 'main'; clearEditor();
   await afterChange(`Deleted branch ${name}. Its versions and tags are kept.`);
 });
+bind('rename-branch', 'submit', async () => {
+  const name = state.branch;
+  if (name === 'main') { notice('The main branch cannot be renamed.'); return; }
+  if (!discard()) return;
+  const to = (window.prompt(`New name for branch ${name}:`, name) ?? '').trim();
+  if (!to || to === name) return;
+  await rpc('rename-branch', { repo: state.repo.id, name, to, expectedHead: state.repo.branches[name] ?? null });
+  state.branch = to; clearEditor();
+  await afterChange(`Renamed branch ${name} to ${to}. Its versions and tags are kept.`);
+});
 bind('create-tag', 'submit', async () => { if (!state.commit) { notice('Commit a file before creating a tag.'); return; } await rpc('tag', { repo: state.repo.id, name: $('tag-name').value.trim(), commit: state.commit.id }); $('create-tag').reset(); const repo = state.repos.find(r => r.id === state.repo.id); if (repo) { const updated = (await rpc('list')).find(r => r.id === repo.id); if (updated) { state.repo.tags = updated.tags; $('tags').textContent = Object.entries(updated.tags).map(([name, id]) => `${name} → ${id.slice(0, 10)}`).join(' · '); } } notice('Immutable tag created.'); });
 bind('more-history', 'click', async () => {
   const before = state.history.at(-1)?.id; if (!before) return;

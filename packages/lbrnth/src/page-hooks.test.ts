@@ -149,6 +149,22 @@ test("deleting a branch sends the selected branch with its head; main is refused
   assert.match(String(p.el("notice").textContent), /^Deleted branch feature\./);
 });
 
+test("renaming a branch prompts for the new name and sends the selected branch with its head; main is refused in the page", async () => {
+  const p = page({ bridge: null, branches: { main: "head-main", feature: "head-f" }, replies: { "rename-branch": null } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("rename-branch:submit")!({ preventDefault() {} }); await p.settle();
+  assert.equal(p.rpcBodies.some(b => b.action === "rename-branch"), false);
+  assert.equal(p.el("notice").textContent, "The main branch cannot be renamed.");
+  p.el("branch").value = "feature";
+  await p.listeners.get("branch:change")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("rename-branch:submit")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "rename-branch")!;
+  assert.equal(body.name, "feature"); assert.equal(body.expectedHead, "head-f"); assert.equal(body.repo, "repo-secret-id");
+  assert.match(String(p.el("notice").textContent), /^Renamed branch feature to /);
+});
+
 test("protect toggles from the repository's protected list and names the selected branch", async () => {
   const p = page({ bridge: null, branches: { main: "head-main" }, replies: { "protect-branch": null } });
   await p.settle();

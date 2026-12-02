@@ -132,6 +132,7 @@ export class CidLabyrinth {
       createBranch: (repo: string, name: string, from: string | null) => call((cid, org) => this.#lab.createBranch(cid, org, repo, name, from)),
       setBranchProtection: (repo: string, name: string, protect: boolean) => call((cid, org) => this.#lab.setBranchProtection(cid, org, repo, name, protect)),
       deleteBranch: (repo: string, name: string, expectedHead: string | null) => call((cid, org) => this.#lab.deleteBranch(cid, org, repo, name, expectedHead)),
+      renameBranch: (repo: string, from: string, to: string, expectedHead: string | null) => call((cid, org) => this.#lab.renameBranch(cid, org, repo, from, to, expectedHead)),
       createTag: (repo: string, name: string, commit: string) => call((cid, org) => this.#lab.createTag(cid, org, repo, name, commit)),
       merge: (repo: string, input: MergeInput) => call((cid, org) => this.#lab.merge(cid, org, repo, input)),
       revert: (repo: string, input: RevertInput) => call((cid, org) => this.#lab.revert(cid, org, repo, input)),

@@ -1,5 +1,15 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 branch rename (feat/labyrinth-8h-claude-build)
+
+Done:
+- `renameBranch(repo, from, to, expectedHead)`: moves a branch name (commits and tags keep their ids). Refused: `main`,
+  a taken or identical name, unknown branch, protected branch (unprotect first), stale head. Across service, CID
+  session, HTTP `rename-branch`, `lbrnth-client` and a "Rename branch" form in the existing Branches & tags panel (no restyle).
+- Verified: lbrnth 133/133 + typecheck, lbrnth-client 7/7 + typecheck, apps/lbrnth-host 10/10.
+- Android gate (apps/veil-android, unchanged): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK
+  installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+
 ## 2026-12-03 restore (feat/labyrinth-8h-claude-build)
 
 Done:

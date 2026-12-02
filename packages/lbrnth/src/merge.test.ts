@@ -187,6 +187,21 @@ test("HTTP merge accepts resolutions as text, encoded content, take or null", as
   if (r.status === "merged") assert.deepEqual(r.resolved, ["products/veil/a.txt", "products/veil/b.bin", "products/veil/c.txt"]);
 });
 
+test("HTTP rename-branch uses the CID session, guards the head and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "rename-branch-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  send({ action: "branch", repo: repo.id, name: "feature", from: base.id });
+  assert.throws(() => send({ action: "rename-branch", repo: repo.id, name: "feature", to: "next", expectedHead: "stale" }));
+  assert.throws(() => send({ action: "rename-branch", repo: repo.id, name: "main", to: "trunk", expectedHead: base.id }));
+  assert.throws(() => send({ action: "rename-branch", repo: repo.id, name: "feature", to: "next", expectedHead: base.id, cid: "someone" }));
+  assert.throws(() => send({ action: "rename-branch", repo: repo.id, name: "feature", expectedHead: base.id }));
+  send({ action: "rename-branch", repo: repo.id, name: "feature", to: "next", expectedHead: base.id });
+  assert.throws(() => send({ action: "rename-branch", repo: repo.id, name: "feature", to: "again", expectedHead: base.id }));
+  assert.deepEqual(Object.keys((send({ action: "list" }) as { branches: object }[]).find((r: any) => r.id === repo.id)!.branches).sort(), ["main", "next"]);
+});
+
 test("HTTP delete-branch uses the CID session, guards the head and refuses identity claims", async () => {
   const s = await authenticatedSetup();
   const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });

@@ -343,6 +343,23 @@ export class Labyrinth {
       delete repo.branches[name];
     }, repoId);
   }
+  /**
+   * Rename a branch pointer. `main` can neither be renamed nor taken as a new name, the new name must be free, and a
+   * protected branch must be unprotected first. `expectedHead` must equal the branch head. Commits and tags keep
+   * their ids; only the movable name changes.
+   */
+  renameBranch(cid: string, orgId: string, repoId: string, from: string, to: string, expectedHead: string | null) {
+    return this.#run(cid, orgId, "repo:write", `branch.rename:${from}`, org => {
+      validName(from); validName(to); const repo = this.#repo(org, repoId);
+      if (from === "main") fail("invalid", "The main branch cannot be renamed");
+      if (from === to) fail("invalid", "The new name is the same as the old one");
+      if (!own(repo.branches, from)) fail("not_found", "Branch not found");
+      if (own(repo.branches, to)) fail("conflict", "Branch exists");
+      if (repo.protectedBranches?.includes(from)) fail("forbidden", "Protected branch: unprotect it before renaming");
+      if (repo.branches[from] !== expectedHead) fail("conflict", "Branch moved since it was read");
+      repo.branches[to] = repo.branches[from]; delete repo.branches[from];
+    }, repoId);
+  }
   /** Protect or unprotect a branch (administrators). Protected branches refuse direct commits and deletion; merges still apply. */
   setBranchProtection(cid: string, orgId: string, repoId: string, name: string, protect: boolean) {
     return this.#run(cid, orgId, "repo:admin", `branch.${protect ? "protect" : "unprotect"}:${name}`, org => {
@@ -683,6 +700,7 @@ export class Labyrinth {
       createBranch: (repo: string, name: string, from: string | null) => this.createBranch(cid, orgId, repo, name, from),
       setBranchProtection: (repo: string, name: string, protect: boolean) => this.setBranchProtection(cid, orgId, repo, name, protect),
       deleteBranch: (repo: string, name: string, expectedHead: string | null) => this.deleteBranch(cid, orgId, repo, name, expectedHead),
+      renameBranch: (repo: string, from: string, to: string, expectedHead: string | null) => this.renameBranch(cid, orgId, repo, from, to, expectedHead),
       createTag: (repo: string, name: string, commit: string) => this.createTag(cid, orgId, repo, name, commit),
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),
       revert: (repo: string, input: RevertInput) => this.revert(cid, orgId, repo, input),

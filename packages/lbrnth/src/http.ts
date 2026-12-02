@@ -30,6 +30,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
   switch (p.action) {
     case "branch": return session.createBranch(text(p.repo), text(p.name), head(p.from));
     case "tag": return session.createTag(text(p.repo), text(p.name), text(p.commit));
+    case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message) });
     case "members": return session.members();
     case "set-member": {
       if (p.memberRole !== null && !["reader", "writer", "admin", "owner"].includes(p.memberRole as string)) return invalid();

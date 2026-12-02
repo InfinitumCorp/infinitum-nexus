@@ -12,6 +12,7 @@ mode. Open it from either product's navigation after signing in.
 - Import text and binary files up to 1 MiB through the browser. Binary artifacts
   remain bytes, never executable previews. Larger server-SDK limits are unchanged;
   HTTP requests remain capped at 2 MiB including JSON/base64 overhead.
+- Merge one branch into another from the Branches & tags panel (see Branch merges below).
 - Create branches from a selected version and immutable tags. Browse paginated
   version history and file-level hash diffs. Every write compares the expected
   branch head; a conflict preserves the browser's editor text.
@@ -80,6 +81,7 @@ The browser-safe `createLabyrinthClient(product, options)` additionally exposes:
 | `session()` | Current verified CID, organization (null before onboarding), consent scopes and delegated flag; no credential bytes |
 | `createBranch(repo, name, from)` | Fork at a retained commit or start empty with null |
 | `createTag(repo, name, commit)` | Immutable reference |
+| `merge(repo, source, target, expectedHead, message?)` | Merge branch `source` into `target`; returns `up-to-date`, `fast-forward`, `merged` (new two-parent commit) or `conflict` (paths, nothing written) |
 | `members()`, `setMember(cid, roleOrNull)` | Existing-org repository roles; null revokes |
 | `audit(after?, limit?)` | Sequence-based pages; max 1000, default page size 100 when paging is requested |
 | `remove(repo, path, expectedHead, message?, branch?)` | Namespaced deletion in a new commit |
@@ -92,6 +94,25 @@ Existing `save`, `load`, `history`, `diff`, consent and delegated credentials re
 compatible. Existing unpaged `audit()` is retained for server/SDK compatibility;
 new browser requests explicitly use bounded pages. Product batch paths are prefixed
 by the server, and traversal or malformed content rejects the whole transaction.
+
+## Branch merges
+
+`POST /api/labyrinth` with `{ action: "merge", repo, source, target, expectedHead, message? }` (SDK:
+`Labyrinth.merge`, session handle `merge`, browser client `merge`). It needs `repo:write`.
+
+- `expectedHead` must equal the target branch head, as for commits; a stale head returns 409.
+- Target already contains source: `up-to-date`, nothing changes. Target is an ancestor of source (or empty):
+  `fast-forward`, the target ref moves and no commit is created.
+- Otherwise the merge is file by file against the nearest common ancestor (an empty tree for unrelated
+  histories). A path changed on one side takes that side; changed identically on both is kept; changed
+  differently on both (including edit vs delete) is a conflict. Conflicts return `{ status: "conflict",
+  conflicts: [paths] }` and write nothing, so the client resolves them with an ordinary commit and merges again.
+- Files are never line-merged, so binary artifacts stay byte-exact.
+- A merge commit stores the source head as `merged` (its second parent). The commit hash includes `merged` only
+  when present, so every existing commit id and snapshot still verifies. Integrity checks require the merged
+  parent to exist earlier in the snapshot. `history` follows first parents.
+- The workspace page lists the other branches under Branches & tags and merges the chosen one into the selected
+  branch. A conflict is shown as a notice naming the files.
 
 ## Offline operations
 
@@ -183,6 +204,6 @@ This is a source build and local verification, not a production activation. Host
 credentials, a real billing authority and organization allowlist were not supplied.
 The existing encrypted file adapter still requires one long-lived writer with
 persistent disk. It is not suitable for ephemeral serverless disks; use the
-Postgres-backed hosted service in [LBRNTH-HOSTED.md](LBRNTH-HOSTED.md). Live billing/KMS, Git wire protocol, merges, firmware sync
+Postgres-backed hosted service in [LBRNTH-HOSTED.md](LBRNTH-HOSTED.md). Live billing/KMS, Git wire protocol, line-level merge resolution, firmware sync
 and new implementations for registry-only products remain separate work. No
 production domains, DNS, package registry or unrelated product code is changed.

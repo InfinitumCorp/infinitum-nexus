@@ -6,6 +6,8 @@ export type Scope = "repo:read" | "repo:write" | "repo:admin";
 export interface Member { cid: string; role: Role }
 export interface Commit {
   id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string;
+  /** Second parent of a merge commit (the merged branch head). Absent on ordinary commits. */
+  merged?: string;
 }
 export interface Repository {
   id: string; name: string; visibility: "private"; createdAt: string;
@@ -47,6 +49,25 @@ export interface LabyrinthOptions {
    */
   corsOrigins?: readonly string[];
 }
+export interface MergeInput {
+  /** Branch whose head is merged in. */
+  source: string;
+  /** Branch that receives the merge. */
+  target: string;
+  /** Mandatory compare-and-swap on the target head. */
+  expectedHead: string | null;
+  /** Message for a merge commit (unused for a fast-forward). */
+  message: string;
+}
+/**
+ * "up-to-date": target already contains source; nothing written.
+ * "fast-forward": target moved to the source head; no new commit.
+ * "merged": a new merge commit with parent = target head and merged = source head.
+ * "conflict": nothing written; the paths both branches changed differently since the merge base.
+ */
+export type MergeResult =
+  | { status: "up-to-date" | "fast-forward" | "merged"; commit: Commit; base: string | null }
+  | { status: "conflict"; conflicts: string[]; base: string | null };
 export interface CommitInput {
   branch: string;
   /** Mandatory compare-and-swap: null for the initial commit. Prevents lost updates. */

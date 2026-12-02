@@ -3,11 +3,45 @@ import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
-import type { Commit, CommitInput, LabyrinthOptions, Organization, Repository, Role, Scope } from "./model.ts";
+import type { Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResult, Organization, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
+/** A file cannot also be a directory, even if intervening sorted names exist. */
+const checkTree = (tree: Record<string, string>) => {
+  for (const path of Object.keys(tree)) {
+    const parts = path.split("/");
+    for (let i = 1; i < parts.length; i++) if (own(tree, parts.slice(0, i).join("/"))) fail("invalid", "File/directory collision");
+  }
+};
+/** Every commit reachable from `id` through both parents, including `id`. */
+const ancestry = (byId: Map<string, Commit>, id: string | null): Set<string> => {
+  const seen = new Set<string>(); const queue = id ? [id] : [];
+  while (queue.length) {
+    const next = queue.pop()!;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    const c = byId.get(next)!;
+    if (c.parent) queue.push(c.parent);
+    if (c.merged) queue.push(c.merged);
+  }
+  return seen;
+};
+/** Nearest common ancestor of `a` and `b` (breadth-first from `a`), or null for unrelated histories. */
+const mergeBase = (byId: Map<string, Commit>, a: string, b: string): string | null => {
+  const other = ancestry(byId, b); const seen = new Set<string>(); const queue = [a];
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (other.has(id)) return id;
+    const c = byId.get(id)!;
+    if (c.parent) queue.push(c.parent);
+    if (c.merged) queue.push(c.merged);
+  }
+  return null;
+};
 const approved = (value: unknown): boolean => {
   // Never authorize from an unresolved async authority; also avoid an unhandled rejection.
   if (value instanceof Promise) void value.catch(() => {});
@@ -48,7 +82,7 @@ export class Labyrinth {
         }
         const seen = new Set<string>();
         for (const c of repo.commits) {
-          if (c.id !== commitHash(c) || (c.parent !== null && !seen.has(c.parent)) || Object.values(c.tree).some(h => !own(repo.objects, h))) fail("integrity", "Invalid commit");
+          if (c.id !== commitHash(c) || (c.parent !== null && !seen.has(c.parent)) || (c.merged !== undefined && (c.parent === null || !seen.has(c.merged))) || Object.values(c.tree).some(h => !own(repo.objects, h))) fail("integrity", "Invalid commit");
           seen.add(c.id);
         }
         if ([...Object.values(repo.branches), ...Object.values(repo.tags)].some(id => id !== null && !seen.has(id))) fail("integrity", "Invalid ref");
@@ -190,12 +224,7 @@ export class Labyrinth {
         if (total > 10 * 1024 * 1024) fail("invalid", "Commit exceeds 10 MiB");
         const id = hashBytes(bytes); repo.objects[id] = bytes.toString("base64"); tree[path] = id;
       }
-      const paths = Object.keys(tree).sort();
-      // A file cannot also be a directory, even if intervening sorted names exist.
-      for (const path of paths) {
-        const parts = path.split("/");
-        for (let i = 1; i < parts.length; i++) if (own(tree, parts.slice(0, i).join("/"))) fail("invalid", "File/directory collision");
-      }
+      checkTree(tree);
       const data = { parent, tree, author: cid, message: input.message, at: this.#at() };
       const commit = { ...data, id: commitHash(data) };
       if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
@@ -216,6 +245,51 @@ export class Labyrinth {
       validName(name); const repo = this.#repo(org, repoId); this.#commit(repo, commitId);
       if (own(repo.tags, name)) fail("conflict", "Tags are immutable");
       repo.tags[name] = commitId;
+    }, repoId);
+  }
+  /**
+   * Merge branch `source` into branch `target`, file by file against their nearest common ancestor.
+   * A path changed on only one side takes that side; a path changed identically on both is kept;
+   * a path changed differently on both is a conflict and nothing is written. Content is never
+   * line-merged, so binary artifacts stay byte-exact. `expectedHead` guards the target head.
+   */
+  merge(cid: string, orgId: string, repoId: string, input: MergeInput): MergeResult {
+    return this.#run(cid, orgId, "repo:write", `merge:${String(input?.source)}>${String(input?.target)}`, (org): MergeResult => {
+      if (!input || typeof input !== "object") fail("invalid", "Merge input required");
+      validName(input.source); validName(input.target);
+      if (input.source === input.target) fail("invalid", "Choose two different branches to merge");
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, input.source) || !own(repo.branches, input.target)) fail("not_found", "Branch not found");
+      const source = repo.branches[input.source]; const target = repo.branches[input.target];
+      if (input.expectedHead !== target) fail("conflict", "Branch head changed; reload before merging");
+      if (source === null) fail("invalid", "The source branch has no commits to merge");
+      const byId = new Map(repo.commits.map(c => [c.id, c]));
+      const sourceCommit = byId.get(source!)!;
+      if (target !== null && ancestry(byId, target).has(source!)) return { status: "up-to-date", commit: byId.get(target)!, base: source };
+      if (target === null || ancestry(byId, source).has(target)) {
+        repo.branches[input.target] = source;
+        return { status: "fast-forward", commit: sourceCommit, base: target };
+      }
+      if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000) fail("invalid", "Merge message required (up to 4000 characters)");
+      const base = mergeBase(byId, target, source!);
+      const baseTree = base ? byId.get(base)!.tree : {};
+      const ours = byId.get(target)!.tree; const theirs = sourceCommit.tree;
+      const tree: Record<string, string> = {}; const conflicts: string[] = [];
+      for (const path of [...new Set([...Object.keys(baseTree), ...Object.keys(ours), ...Object.keys(theirs)])].sort()) {
+        const b = own(baseTree, path) ? baseTree[path] : null;
+        const o = own(ours, path) ? ours[path] : null;
+        const t = own(theirs, path) ? theirs[path] : null;
+        const pick = o === t ? o : b === o ? t : b === t ? o : undefined;
+        if (pick === undefined) conflicts.push(path);
+        else if (pick !== null) tree[path] = pick;
+      }
+      if (conflicts.length) return { status: "conflict", conflicts, base };
+      checkTree(tree);
+      const data = { parent: target, tree, author: cid, message: input.message, at: this.#at(), merged: source! };
+      const commit: Commit = { ...data, id: commitHash(data) };
+      if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
+      repo.branches[input.target] = commit.id;
+      return { status: "merged", commit, base };
     }, repoId);
   }
   history(cid: string, orgId: string, repoId: string, branch = "main", limit = 100, before?: string): Commit[] {
@@ -280,6 +354,7 @@ export class Labyrinth {
       diff: (repo: string, from: string | null, to: string) => this.diff(cid, orgId, repo, from, to),
       createBranch: (repo: string, name: string, from: string | null) => this.createBranch(cid, orgId, repo, name, from),
       createTag: (repo: string, name: string, commit: string) => this.createTag(cid, orgId, repo, name, commit),
+      merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),
     };
   }
 }

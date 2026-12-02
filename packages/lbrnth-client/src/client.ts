@@ -1,6 +1,9 @@
 /** Browser/Worker-safe client. Never accepts CID/org claims as authentication. */
 export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string> }
-export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string }
+export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
+export type MergeResult =
+  | { status: "up-to-date" | "fast-forward" | "merged"; commit: ArtifactCommit; base: string | null }
+  | { status: "conflict"; conflicts: string[]; base: string | null };
 export interface EncodedArtifact { content: string; encoding: "utf-8" | "base64" }
 export type ArtifactChanges = Record<string, string | EncodedArtifact | null>;
 export type RepositoryRole = "owner" | "admin" | "writer" | "reader";
@@ -13,6 +16,7 @@ export type LabyrinthCommand =
   | { action: "session" }
   | { action: "branch"; repo: string; name: string; from: string | null }
   | { action: "tag"; repo: string; name: string; commit: string }
+  | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string }
   | { action: "members" }
   | { action: "set-member"; member: string; memberRole: RepositoryRole | null }
   | { action: "audit"; after?: number; limit?: number }
@@ -78,6 +82,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     session: () => send<RepositorySession>({ action: "session" }),
     createBranch: (repo: string, name: string, from: string | null) => send<void>({ action: "branch", repo, name, from }),
     createTag: (repo: string, name: string, commit: string) => send<void>({ action: "tag", repo, name, commit }),
+    /** Merge branch `source` into `target`; a "conflict" result lists paths and writes nothing. */
+    merge: (repo: string, source: string, target: string, expectedHead: string | null, message?: string) => send<MergeResult>({ action: "merge", repo, source, target, expectedHead, message }),
     members: () => send<RepositoryMember[]>({ action: "members" }),
     setMember: (member: string, memberRole: RepositoryRole | null) => send<void>({ action: "set-member", member, memberRole }),
     audit: (after?: number, limit?: number) => send<RepositoryAuditEntry[]>({ action: "audit", after, limit }),

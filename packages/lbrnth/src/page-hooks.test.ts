@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 /** Runs public/app.js against a minimal fake DOM, a fake /api/labyrinth and optional host bridges. */
-function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; token?: string | null }) {
+function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; token?: string | null; branches?: Record<string, string | null>; replies?: Record<string, unknown> }) {
   const elements = new Map<string, Record<string, unknown>>();
   const listeners = new Map<string, (event: unknown) => unknown>();
   const el = (id: string) => {
@@ -19,7 +19,7 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
   const tracked: Array<{ name: string; props: Record<string, unknown> }> = [];
   const inits: unknown[] = [];
   const rpcBodies: Record<string, unknown>[] = [];
-  const repo = { id: "repo-secret-id", name: "secret-project", branches: { main: null }, tags: {} };
+  const repo = { id: "repo-secret-id", name: "secret-project", branches: options.branches ?? { main: null }, tags: {} };
   const window: Record<string, unknown> = {
     addEventListener() {}, confirm: () => true,
     HRVSTUsage: { init: (o: { token: () => string | null }) => { inits.push({ ...o, token: o.token() }); return { track: (name: string, props: Record<string, unknown>) => tracked.push({ name, props }) }; } },
@@ -36,7 +36,8 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
   };
   const fetch = async (_url: string, init: { body: string }) => {
     const body = JSON.parse(init.body); rpcBodies.push(body);
-    const reply = body.action === "session" ? { cid: "cid-1", scopes: ["repo:read", "repo:write"], organization: { id: "org-1", name: "Client", admin: false } }
+    const reply = options.replies && Object.hasOwn(options.replies, body.action) ? options.replies[body.action]
+      : body.action === "session" ? { cid: "cid-1", scopes: ["repo:read", "repo:write"], organization: { id: "org-1", name: "Client", admin: false } }
       : body.action === "list" ? [repo]
       : body.action === "history" ? []
       : body.action === "create" ? repo
@@ -98,4 +99,35 @@ test("with an endpoint, usage goes to HRVST as app lbrnth with action names and 
   assert.ok(p.tracked.some(t => t.name === "do.create") && p.tracked.some(t => t.name === "do.save"));
   const serialized = JSON.stringify(p.tracked);
   for (const secret of ["secret-project", "repo-secret-id", "secret-file", "secret message", "secret content", "cid-1", "org-1", "Client"]) assert.equal(serialized.includes(secret), false, secret);
+});
+
+test("merging asks for the selected branch as target with its head; a conflict is reported and nothing reloads", async () => {
+  const p = page({ endpoint: "https://hrvst.test/v1/usage", bridge: "android", token: "t", branches: { main: "head-main", "feature/secret": "head-f" },
+    replies: { merge: { status: "conflict", conflicts: ["products/veil/secret-file.ts"], base: "b" } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("merge-source").value = "feature/secret";
+  const lists = p.rpcBodies.filter(b => b.action === "list").length;
+  await p.listeners.get("merge-branch:submit")!({ preventDefault() {} }); await p.settle();
+  const merge = p.rpcBodies.find(b => b.action === "merge")!;
+  assert.deepEqual({ ...merge }, { action: "merge", product: "cumulus-mail", repo: "repo-secret-id", source: "feature/secret", target: "main", expectedHead: "head-main" });
+  assert.match(String(p.el("notice").textContent), /^Not merged: feature\/secret and main both changed products\/veil\/secret-file\.ts\. Nothing was written\.$/);
+  assert.equal(p.rpcBodies.filter(b => b.action === "list").length, lists);
+  assert.equal(p.sent.filter(m => (m as { type: string }).type === "interstitial").length, 0);
+  const merged = p.tracked.find(t => t.name === "do.merge")!;
+  assert.deepEqual({ ...merged.props }, { product: "cumulus-mail", ok: true, status: 200 });
+  assert.equal(JSON.stringify(p.tracked).includes("secret"), false);
+});
+
+test("a clean merge reloads the workspace and reports it", async () => {
+  const p = page({ bridge: null, branches: { main: "head-main", feature: "head-f" }, replies: { merge: { status: "merged", commit: { id: "m1" }, base: "b" } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("merge-source").value = "feature";
+  const lists = p.rpcBodies.filter(b => b.action === "list").length;
+  await p.listeners.get("merge-branch:submit")!({ preventDefault() {} }); await p.settle();
+  assert.equal(p.el("notice").textContent, "Merged feature into main.");
+  assert.equal(p.rpcBodies.filter(b => b.action === "list").length, lists + 1);
 });

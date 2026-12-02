@@ -33,8 +33,12 @@ export const profileOf = (a: Account) => {
   };
 };
 
+/** Same-origin product pages a sign-in may return to (exact paths, no query). */
+const PRODUCT_PAGES = new Set(["/labyrinth"]);
+
 /** A same-origin path back into this sign-in, or null. Used after a social sign-in. */
 export function safeProductReturn(value: string | null | undefined): string | null {
+  if (value && PRODUCT_PAGES.has(value)) return value;
   if (!value || value.length > 3500) return null;
   if (!value.startsWith("/api/id/") && !value.startsWith("/realms/cumulus/")) return null;
   if (value.startsWith("//") || value.includes("\\") || /[\u0000\r\n]/.test(value)) return null;

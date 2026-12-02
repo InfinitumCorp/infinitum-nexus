@@ -63,3 +63,24 @@ test("a configured HRVST endpoint is named in the page and allowed by connect-sr
   assert.doesNotMatch(bad.html, /hrvst-usage-endpoint/, "a bad endpoint turns collection off, not the page");
   assert.match(bad.csp, /connect-src 'self';/);
 });
+
+test("signed out, the page offers Sign in and Create a Cumulus://ID that return to /labyrinth", () => {
+  const page = UI_ASSETS["index.html"];
+  const href = (id: string) => {
+    const m = page.match(new RegExp(`<a id="${id}" href="([^"]+)">([^<]+)</a>`));
+    assert.ok(m, `${id} link`);
+    return { url: new URL(m[1].replace(/&amp;/g, "&"), "https://host.example"), text: m[2] };
+  };
+  const signIn = href("cid-signin");
+  const create = href("cid-create");
+  assert.match(signIn.text, /^Sign in with Cumulus:\/\/ID/);
+  assert.match(create.text, /^Create a Cumulus:\/\/ID/);
+  for (const { url } of [signIn, create]) {
+    // Same origin: the host's own Cumulus://ID sign-in page, never a hard-coded issuer host.
+    assert.equal(url.origin, "https://host.example");
+    assert.equal(url.pathname, "/");
+    assert.equal(url.searchParams.get("next"), "/labyrinth");
+  }
+  assert.equal(create.url.searchParams.get("create"), "1");
+  assert.equal(signIn.url.searchParams.has("create"), false);
+});

@@ -915,6 +915,7 @@ function renderAuth(message = "") {
     err,
     el("p", { class: "muted small" }, [`Your @${MAIL_DOMAIN} address is your Cumulus://ID. It comes with 15 GB shared with Cumulus://Cloud and a FIRM Wallet. Free.`]),
   ])]));
+  if (state.createId) username.focus();
 }
 
 /* ---------------- Keyboard shortcuts and live refresh ---------------- */
@@ -1024,14 +1025,14 @@ function renderDesktopApprove(challenge) {
 
 /*
  * Coming from another Infinitum product ("Sign in with Cumulus://ID") or from Drive: /?next=<path>.
- * Only paths on this site are kept, and only the sign-in request and the Drive pages.
+ * Only paths on this site are kept, and only the sign-in request, the Drive pages and /labyrinth.
  */
 const NEXT_KEY = "cumulus-next";
 function takeNext() {
   const params = new URLSearchParams(location.search);
   const next = params.get("next");
-  if (next && /^\/(api\/id\/authorize\?|drive\/)/.test(next) && !next.startsWith("//")) {
-    try { sessionStorage.setItem(NEXT_KEY, JSON.stringify({ next, for: (params.get("for") || "").slice(0, 60) })); } catch {}
+  if (next && (next === "/labyrinth" || /^\/(api\/id\/authorize\?|drive\/)/.test(next)) && !next.startsWith("//")) {
+    try { sessionStorage.setItem(NEXT_KEY, JSON.stringify({ next, for: (params.get("for") || "").slice(0, 60), create: params.get("create") === "1" })); } catch {}
     history.replaceState(null, "", "/");
   }
   try { return JSON.parse(sessionStorage.getItem(NEXT_KEY) || "null"); } catch { return null; }
@@ -1066,6 +1067,8 @@ async function boot() {
   const desktopChallenge = takeDesktopChallenge();
   const pending = takeNext();
   state.signInFor = pending?.for || "";
+  // A product's "Create a Cumulus://ID" link (?create=1) lands on the same screen with the new-address field ready.
+  state.createId = pending?.create === true;
   const [page, arg] = location.hash.replace(/^#\/?/, "").split("/");
   if (page === "signin-error") return renderAuth(decodeURIComponent(arg || ""));
   if (page === "mfa" && arg) {

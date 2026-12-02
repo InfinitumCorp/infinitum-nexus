@@ -14,6 +14,14 @@ Done:
 - Tests: `ads.test.ts`, `usage.test.ts`, `page-hooks.test.ts` (runs the real page script against a fake DOM:
   bridge messages, interstitial cap, no repository data in usage events), UI CSP/meta tests.
 
+- `deploy-config.test.ts`: every `${VAR}` in deploy/labyrinth/compose.yaml is documented in
+  environment.example, which keeps the master key, entitlements and HRVST endpoint empty; HRVST stays off by default.
+- Verified green on this branch: lbrnth 70 tests + typecheck, lbrnth-client 7, lbrnth-openclaw 7 + build,
+  apps/lbrnth-host 10 + typecheck.
+- Reviewed origin/feat/labyrinth-complete-build, feat/lbrnth-postgres-host, feat/lbrnth-integrations,
+  docs/lbrnth-yandex: their changes are older versions of code this branch already carries (diffs against HEAD are
+  mostly deletions), so nothing was brought in.
+
 Open:
 - LABYRINTH production AdMob app and units (create in AdMob, replace TEST ids in `src/ads.ts` and `public/app.js`).
 - A host app with a WebView ads bridge; today's +SPCTR and Cumulus Mail Android apps use Chrome Custom Tabs.

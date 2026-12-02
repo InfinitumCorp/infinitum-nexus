@@ -164,3 +164,6 @@ Done:
   folder in its way), folder into itself, stale head, protected branch, reader role. Max 1000 paths per rename.
 - Tests: service (file, folder, every refusal, reader), HTTP (product confinement, identity claims), page (prompt,
   request body, cancel sends nothing). lbrnth 126/126, typecheck clean; lbrnth-client 7/7; apps/lbrnth-host 10/10.
+
+- Android gate for the rename push (apps/veil-android): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL;
+  debug APK installed on the connected TECNO KM4, launched, process alive, no FATAL EXCEPTION in logcat.

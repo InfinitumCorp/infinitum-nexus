@@ -31,6 +31,18 @@ or server address is shipped.
 - `TunnelE2ETest` is the device test. It needs an emulator or phone. Opening
   `/dev/kvm` is a separate permission; this script does not change it.
 
+## Clean checkout: `veil.aar`
+
+`android/app/libs/veil.aar` is generated from `mobile/` with gomobile and is
+gitignored. Never commit it. A clean checkout builds without a manual step:
+
+- `scripts/build-aar.sh` generates the `.aar` (needs Go, `ANDROID_HOME`, and an NDK;
+  it uses the newest `$ANDROID_HOME/ndk/*` when `ANDROID_NDK_HOME` is unset).
+- `:app:buildVeilAar` runs that script automatically before `preBuild` when the
+  `.aar` is missing, so `./gradlew :app:assembleDebug` works on a fresh clone.
+  Delete the `.aar` to force a rebuild.
+- `scripts/build-apk.sh` calls the same script, then builds the debug and test APKs.
+
 ## Commands
 
 ```sh

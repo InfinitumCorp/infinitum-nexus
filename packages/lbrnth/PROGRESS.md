@@ -64,3 +64,13 @@ Open:
 - A host app with a WebView ads bridge; today's +SPCTR and Cumulus Mail Android apps use Chrome Custom Tabs.
 - A real HRVST host for `HRVST_USAGE_ENDPOINT`, listing the Labyrinth host origins in `HRVST_USAGE_ORIGINS`.
 - `origin/labyrinth-issuer-tokens` is marked "merge at cut-over, not before"; not brought in.
+
+## 2026-12-02 late (feat/labyrinth-8h-claude-build): veil.aar clean-checkout build
+
+Done:
+- `apps/veil-android/scripts/build-aar.sh` generates the gitignored `android/app/libs/veil.aar` (gomobile); `build-apk.sh` calls it.
+- Gradle `:app:buildVeilAar` (Exec, only when the .aar is missing) is wired before `preBuild`, so a clean checkout builds
+  with `./gradlew :app:assembleDebug`. Documented in apps/veil-android/BUILD.md; new `android` job in `.github/workflows/veil.yml`.
+- Android gate on a real clean state (aar and sources jar deleted first): `assembleDebug`, `testDebugUnitTest`
+  (NO-SOURCE) and `lintDebug` BUILD SUCCESSFUL (NDK 28.2.13676358). Debug APK installed on the TECNO KM4, launched,
+  process alive, no FATAL EXCEPTION in logcat. No AAR, APK or keystore committed.

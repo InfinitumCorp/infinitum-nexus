@@ -22,6 +22,9 @@ Done:
   docs/lbrnth-yandex: their changes are older versions of code this branch already carries (diffs against HEAD are
   mostly deletions), so nothing was brought in.
 
+- Final check at end of the 8-hour session (2026-12-02): lbrnth 70/70 tests pass, typecheck clean; branch in
+  sync with origin.
+
 Open:
 - LABYRINTH production AdMob app and units (create in AdMob, replace TEST ids in `src/ads.ts` and `public/app.js`).
 - A host app with a WebView ads bridge; today's +SPCTR and Cumulus Mail Android apps use Chrome Custom Tabs.

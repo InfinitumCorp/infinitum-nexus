@@ -153,3 +153,14 @@ Done:
 - OpenClaw plugin: read-only `labyrinth_blame` tool (on by default) shows which version wrote each line of one of
   the agent's own text files in the latest version of a branch (path confined to `products/openclaw/`, 2000 lines
   per call, only id/message/date of versions returned). Manifest regenerated; lbrnth-openclaw 10/10 + typecheck + build.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): rename / move
+
+Done:
+- `rename(repo, { branch, from, to, expectedHead, message? })` moves a file, or every file under a folder, in one
+  commit across service, CID session, product client (`rename`, paths stay inside `products/<product>/`), HTTP
+  `rename`, `lbrnth-client` and the workspace page ("Rename file" next to Delete file, existing button style).
+  Contents are not rewritten (same object hashes). Refused: missing source, existing destination (or a file or
+  folder in its way), folder into itself, stale head, protected branch, reader role. Max 1000 paths per rename.
+- Tests: service (file, folder, every refusal, reader), HTTP (product confinement, identity claims), page (prompt,
+  request body, cancel sends nothing). lbrnth 126/126, typecheck clean; lbrnth-client 7/7; apps/lbrnth-host 10/10.

@@ -86,6 +86,7 @@ The browser-safe `createLabyrinthClient(product, options)` additionally exposes:
 | `deleteBranch(repo, name, expectedHead)` | Delete a branch name (`repo:write`; never `main`; `expectedHead` must be the current head, else `conflict`). Commits and tags stay; HTTP action `delete-branch` |
 | `merge(repo, source, target, expectedHead, message?)` | Merge branch `source` into `target`; returns `up-to-date`, `fast-forward`, `merged` (new two-parent commit) or `conflict` (paths, nothing written) |
 | `revert(repo, { branch, commit, expectedHead, message? })` | Undo one earlier non-merge commit on a branch with a new commit (`reverted`) or list `conflict` paths and write nothing. Needs `repo:write`; protected branches refuse it. HTTP `revert` |
+| `rename(repo, from, to, expectedHead, message?, branch?)` | Move one artifact, or every artifact under a folder, to a new path in one commit (max 1000 paths; contents are not rewritten). Refused when the destination, anything under it, or a file in its way exists, when a folder would move into itself, and on protected branches. Needs `repo:write`. HTTP `rename` |
 | `members()`, `setMember(cid, roleOrNull)` | Existing-org repository roles; null revokes |
 | `audit(after?, limit?)` | Sequence-based pages; max 1000, default page size 100 when paging is requested |
 | `remove(repo, path, expectedHead, message?, branch?)` | Namespaced deletion in a new commit |

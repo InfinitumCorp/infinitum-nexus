@@ -61,6 +61,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     }
     case "audit": return session.audit(p.after === undefined ? undefined : typeof p.after === "number" ? p.after : invalid(), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "remove": return client.remove(text(p.repo), text(p.path), text(p.expectedHead), p.message === undefined ? undefined : text(p.message), p.branch === undefined ? undefined : text(p.branch));
+    case "rename": return client.rename(text(p.repo), text(p.from), text(p.to), head(p.expectedHead), p.message === undefined ? undefined : text(p.message), p.branch === undefined ? undefined : text(p.branch));
     case "provision": return auth.provision(token);
     case "token": return auth.issueToken(token);
     case "consent": return auth.consent(token, p.scopes as Scope[]);

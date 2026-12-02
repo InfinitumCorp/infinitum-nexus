@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Labyrinth } from "./service.ts";
 import { LabyrinthError } from "./model.ts";
-import type { CherryPickInput, CommitInput, LabyrinthOptions, MergeInput, RevertInput, Role, Scope, LabyrinthStorage } from "./model.ts";
+import type { CherryPickInput, CommitInput, LabyrinthOptions, MergeInput, RenameInput, RevertInput, Role, Scope, LabyrinthStorage } from "./model.ts";
 import { labyrinthProduct } from "@infinitum/lbrnth-client";
 
 export interface CidLabyrinthOptions extends Pick<LabyrinthOptions, "entitled" | "clock" | "limits"> {
@@ -137,6 +137,7 @@ export class CidLabyrinth {
       revert: (repo: string, input: RevertInput) => call((cid, org) => this.#lab.revert(cid, org, repo, input)),
       cherryPick: (repo: string, input: CherryPickInput) => call((cid, org) => this.#lab.cherryPick(cid, org, repo, input)),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => call((cid, org) => this.#lab.fileHistory(cid, org, repo, branch, path, limit)),
+      rename: (repo: string, input: RenameInput) => call((cid, org) => this.#lab.rename(cid, org, repo, input)),
       blame: (repo: string, commit: string, path: string) => call((cid, org) => this.#lab.blame(cid, org, repo, commit, path)),
       members: () => call((cid, org) => this.#lab.members(cid, org)),
       setMember: (member: string, role: Role | null) => adminCall((cid, org) => {
@@ -169,6 +170,7 @@ export class CidLabyrinth {
         return session.commit(repo, { ...input, changes });
       },
       remove: (repo: string, path: string, expectedHead: string, message = `Remove ${id} artifact`, branch = "main") => session.commit(repo, { branch, expectedHead, message, changes: { [pathFor(path)]: null } }),
+      rename: (repo: string, from: string, to: string, expectedHead: string | null, message?: string, branch = "main") => session.rename(repo, { branch, from: pathFor(from), to: pathFor(to), expectedHead, message }),
       load: (repo: string, commit: string, path: string) => session.readFile(repo, commit, pathFor(path)),
       history: session.history, diff: session.diff,
     };

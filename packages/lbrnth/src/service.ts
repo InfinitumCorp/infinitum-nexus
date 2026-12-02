@@ -3,7 +3,7 @@ import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
-import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
+import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
@@ -241,6 +241,50 @@ export class Labyrinth {
       repo.branches[input.branch] = commit.id;
       return commit;
     }, repoId, () => this.#preflightCommit(input));
+  }
+  /**
+   * Move a file, or every file under a folder, to a new path in one commit. Contents are not rewritten, so history
+   * of the bytes is intact. Refused when the branch is protected, the source is missing, the destination (or anything
+   * under it) already exists, or a folder would move into itself. At most 1000 paths move at once.
+   */
+  rename(cid: string, orgId: string, repoId: string, input: RenameInput): RenameResult {
+    return this.#run(cid, orgId, "repo:write", `rename:${String(input?.branch)}`, (org): RenameResult => {
+      if (!input || typeof input !== "object") fail("invalid", "Rename input required");
+      validName(input.branch); validPath(input.from); validPath(input.to);
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, input.branch)) fail("not_found", "Branch not found");
+      if (repo.protectedBranches?.includes(input.branch)) fail("forbidden", "Protected branch: change it by merging another branch");
+      const parent = repo.branches[input.branch];
+      if (input.expectedHead !== parent) fail("conflict", "Branch head changed; reload before renaming");
+      const { from, to } = input;
+      if (from === to) fail("invalid", "Source and destination are the same");
+      if (to.startsWith(`${from}/`)) fail("invalid", "A folder cannot move into itself");
+      const message = input.message === undefined ? `Rename ${from.slice(0, 200)} to ${to.slice(0, 200)}` : input.message;
+      if (typeof message !== "string" || !message.trim() || message.length > 4000) fail("invalid", "Rename message required (up to 4000 characters)");
+      const tree: Record<string, string> = parent ? { ...this.#commit(repo, parent).tree } : {};
+      const sources = Object.keys(tree).filter(p => p === from || p.startsWith(`${from}/`));
+      if (!sources.length) fail("not_found", "Path not found");
+      if (sources.length > 1000) fail("invalid", "Rename moves at most 1000 paths");
+      const moving = new Set(sources);
+      const moved = sources.map(p => [p, to + p.slice(from.length), tree[p]] as const);
+      // Anything staying put must not sit at, above or below a destination.
+      const folders = new Set<string>();
+      for (const path of Object.keys(tree)) if (!moving.has(path)) { const parts = path.split("/"); for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join("/")); }
+      for (const [, next] of moved) {
+        validPath(next);
+        const parts = next.split("/");
+        const above = parts.slice(0, -1).some((_, i) => { const up = parts.slice(0, i + 1).join("/"); return own(tree, up) && !moving.has(up); });
+        if ((own(tree, next) && !moving.has(next)) || folders.has(next) || above) fail("conflict", "Destination already exists");
+      }
+      for (const [old] of moved) delete tree[old];
+      for (const [, next, hash] of moved) tree[next] = hash;
+      checkTree(tree);
+      const data = { parent, tree, author: cid, message, at: this.#at() };
+      const commit: Commit = { ...data, id: commitHash(data) };
+      if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
+      repo.branches[input.branch] = commit.id;
+      return { commit, moved: moved.length };
+    }, repoId);
   }
   createBranch(cid: string, orgId: string, repoId: string, name: string, commitId: string | null) {
     return this.#run(cid, orgId, "repo:write", `branch.create:${name}`, org => {
@@ -610,6 +654,7 @@ export class Labyrinth {
       revert: (repo: string, input: RevertInput) => this.revert(cid, orgId, repo, input),
       cherryPick: (repo: string, input: CherryPickInput) => this.cherryPick(cid, orgId, repo, input),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => this.fileHistory(cid, orgId, repo, branch, path, limit),
+      rename: (repo: string, input: RenameInput) => this.rename(cid, orgId, repo, input),
       blame: (repo: string, commit: string, path: string) => this.blame(cid, orgId, repo, commit, path),
     };
   }

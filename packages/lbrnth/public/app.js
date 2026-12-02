@@ -163,6 +163,14 @@ bind('remove', 'click', async () => {
   if (!window.confirm(`Delete ${path} from ${state.branch}? Earlier versions will retain it.`)) return;
   await rpc('remove', { repo: state.repo.id, branch: state.branch, path, expectedHead, message: $('message').value.trim() || `Delete ${path}` }); clearEditor(); await afterChange('File deleted in a new commit.'); ads?.committed();
 });
+bind('rename', 'click', async () => {
+  let expectedHead; try { expectedHead = head(); } catch { notice('Select the latest version before renaming.'); return; }
+  const from = $('file-path').value.trim(); if (!from || !expectedHead || !Object.hasOwn(state.commit.tree, `products/${state.product}/${from}`)) { notice('Select an existing file to rename.'); return; }
+  const to = (window.prompt(`New path for ${from}:`, from) ?? '').trim();
+  if (!to || to === from) return;
+  await rpc('rename', { repo: state.repo.id, branch: state.branch, from, to, expectedHead, message: $('message').value.trim() || `Rename ${from} to ${to}` });
+  clearEditor(); await afterChange(`Renamed ${from} to ${to} in a new commit.`); ads?.committed();
+});
 bind('download', 'click', async () => {
   if (!$('file-path').value) return;
   const blob = URL.createObjectURL(new Blob([state.sourceBytes ?? $('content').value], { type: state.binary ? 'application/octet-stream' : 'text/plain;charset=utf-8' }));

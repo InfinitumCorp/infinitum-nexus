@@ -450,3 +450,55 @@ test("HTTP blame uses the CID session and refuses identity claims", async () => 
   assert.deepEqual(r.lines.map(l => l.text), ["x", "y"]);
   assert.throws(() => send({ action: "blame", repo: repo.id, commit: base.id, path: "a.txt", cid: "someone" }));
 });
+
+test("rename moves a file or a whole folder in one commit without rewriting content", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "tree", changes: { "src/x.ts": "x", "src/deep/y.ts": "y", "srcs/z.ts": "z" } });
+  const file = s.sdk.rename(s.repo.id, { branch: "main", from: "a.txt", to: "docs/a.txt", expectedHead: c1.id });
+  assert.equal(file.moved, 1); assert.equal(file.commit.message, "Rename a.txt to docs/a.txt"); assert.equal(file.commit.parent, c1.id);
+  assert.equal(file.commit.tree["docs/a.txt"], c1.tree["a.txt"]); assert.equal("a.txt" in file.commit.tree, false);
+  assert.equal(head(s, "main"), file.commit.id);
+  const folder = s.sdk.rename(s.repo.id, { branch: "main", from: "src", to: "lib", expectedHead: file.commit.id, message: "move src" });
+  assert.equal(folder.moved, 2); assert.equal(folder.commit.message, "move src");
+  assert.deepEqual(Object.keys(folder.commit.tree).sort(), ["b.txt", "c.bin", "docs/a.txt", "lib/deep/y.ts", "lib/x.ts", "srcs/z.ts"]);
+  assert.equal(text(s, folder.commit.id, "lib/deep/y.ts"), "y");
+  assert.equal(s.sdk.diff(s.repo.id, file.commit.id, folder.commit.id).filter(d => d.kind === "modified").length, 0);
+});
+
+test("rename refuses a missing source, an existing destination, a folder into itself and a stale head", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "tree", changes: { "d/one.txt": "1", "d/two.txt": "2", "e": "file" } });
+  const r = (from: string, to: string, expectedHead: string | null = c1.id, branch = "main") => () => s.sdk.rename(s.repo.id, { branch, from, to, expectedHead });
+  error(r("nope.txt", "x.txt"), "not_found");
+  error(r("a.txt", "b.txt"), "conflict");
+  error(r("a.txt", "d"), "conflict");         // `d` is already a folder
+  error(r("d", "e"), "conflict");          // `e` is a file, so e/one.txt cannot exist
+  error(r("a.txt", "e/inner.txt"), "conflict");
+  error(r("d", "d/inner"), "invalid");
+  error(r("a.txt", "a.txt"), "invalid");
+  error(r("a.txt", "../x"), "invalid");
+  error(r("a.txt", "x.txt", s.base.id), "conflict");
+  error(r("a.txt", "x.txt", c1.id, "ghost"), "not_found");
+  assert.equal(head(s, "main"), c1.id);
+  s.sdk.setBranchProtection(s.repo.id, "main", true);
+  error(r("a.txt", "x.txt"), "forbidden");
+  assert.throws(() => s.sdk.rename(s.repo.id, { branch: "main", from: "a.txt", to: "x.txt", expectedHead: c1.id, message: " " }));
+});
+
+test("rename needs write access: readers are refused", () => {
+  const s = setup();
+  s.lab.setMember("alice", "client-a", "bob", "reader");
+  const bob = s.lab.forClient("bob", "client-a");
+  error(() => bob.rename(s.repo.id, { branch: "main", from: "a.txt", to: "x.txt", expectedHead: s.base.id }), "forbidden");
+});
+
+test("HTTP rename is confined to the product folder and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "rename-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  const r = send({ action: "rename", repo: repo.id, from: "a.txt", to: "sub/b.txt", expectedHead: base.id }) as { moved: number; commit: { id: string; tree: Record<string, string> } };
+  assert.equal(r.moved, 1); assert.deepEqual(Object.keys(r.commit.tree), ["products/veil/sub/b.txt"]);
+  assert.throws(() => send({ action: "rename", repo: repo.id, from: "sub/b.txt", to: "c.txt", expectedHead: r.commit.id, cid: "someone" }));
+  assert.throws(() => send({ action: "rename", repo: repo.id, from: "sub/b.txt", to: "", expectedHead: base.id }));
+});

@@ -93,6 +93,20 @@ export interface RevertInput {
 export type RevertResult =
   | { status: "reverted"; commit: Commit; textMerged: string[] }
   | { status: "conflict"; conflicts: string[] };
+export interface RenameInput {
+  /** Branch that receives the rename commit. */
+  branch: string;
+  /** An existing file path, or a folder: every path under `from/` moves. */
+  from: string;
+  /** New path (or folder). Nothing at or under it may exist already, and a folder cannot move into itself. */
+  to: string;
+  /** Mandatory compare-and-swap on the branch head. */
+  expectedHead: string | null;
+  /** Defaults to `Rename <from> to <to>`. */
+  message?: string;
+}
+/** One new commit whose tree only moves paths; file contents are untouched. */
+export interface RenameResult { commit: Commit; moved: number }
 export interface CherryPickInput {
   /** Branch that receives the copied changes. */
   branch: string;

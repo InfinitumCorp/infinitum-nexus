@@ -15,13 +15,14 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
     });
     return elements.get(id)!;
   };
+  const prompts: string[] = []; let promptAnswer: string | null | undefined;
   const sent: unknown[] = [];
   const tracked: Array<{ name: string; props: Record<string, unknown> }> = [];
   const inits: unknown[] = [];
   const rpcBodies: Record<string, unknown>[] = [];
   const repo = { id: "repo-secret-id", name: "secret-project", branches: options.branches ?? { main: null }, tags: {} };
   const window: Record<string, unknown> = {
-    addEventListener() {}, confirm: () => true,
+    addEventListener() {}, confirm: () => true, prompt: (message: string) => { prompts.push(message); return promptAnswer === undefined ? "docs/a.txt" : promptAnswer; },
     HRVSTUsage: { init: (o: { token: () => string | null }) => { inits.push({ ...o, token: o.token() }); return { track: (name: string, props: Record<string, unknown>) => tracked.push({ name, props }) }; } },
     CumulusID: { token: () => options.token ?? null },
   };
@@ -48,7 +49,7 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
   Object.assign(window, { document });
   runInNewContext(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), context);
   const settle = () => new Promise(resolve => setTimeout(resolve, 20));
-  return { sent, tracked, inits, rpcBodies, el, listeners, settle };
+  return { sent, tracked, inits, rpcBodies, el, listeners, settle, prompts, answer: (v: string | null) => { promptAnswer = v; } };
 }
 
 test("in an Android host the workspace asks the bridge for a TEST banner, and every 5th commit for an interstitial", async () => {
@@ -208,4 +209,21 @@ test("blame asks for the open file in the selected version and prints one line p
   const body = p.rpcBodies.find(b => b.action === "blame")!;
   assert.deepEqual({ ...body }, { action: "blame", product: "cumulus-mail", repo: "repo-secret-id", commit: "c1234567890", path: "products/cumulus-mail/a.txt" });
   assert.equal(p.el("blame-results").textContent, "c123456789     1  one\nc123456789     2  two");
+});
+
+test("renaming the open file prompts for the new path and sends the branch and head; cancelling sends nothing", async () => {
+  const commit = { id: "c1234567890", parent: null, tree: { "products/cumulus-mail/a.txt": "h" }, author: "cid", message: "change", at: "2026-12-03T00:00:00Z" };
+  const p = page({ bridge: null, branches: { main: "c1234567890" }, replies: { history: [commit], rename: { commit: { id: "r1" }, moved: 1 } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("file-path").value = "a.txt";
+  await p.listeners.get("rename:click")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "rename")!;
+  assert.deepEqual({ ...body }, { action: "rename", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", from: "a.txt", to: "docs/a.txt", expectedHead: "c1234567890", message: "Rename a.txt to docs/a.txt" });
+  assert.equal(p.el("notice").textContent, "Renamed a.txt to docs/a.txt in a new commit.");
+  p.prompts.length = 0; p.answer(null); p.rpcBodies.length = 0;
+  p.el("file-path").value = "a.txt";
+  await p.listeners.get("rename:click")!({ preventDefault() {} }); await p.settle();
+  assert.equal(p.rpcBodies.some(b => b.action === "rename"), false);
 });

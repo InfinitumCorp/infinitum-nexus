@@ -3,9 +3,11 @@ export interface RepositoryInfo { id: string; name: string; visibility: "private
 export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
 export type MergeResult =
   | { status: "up-to-date" | "fast-forward"; commit: ArtifactCommit; base: string | null }
-  | { status: "merged"; commit: ArtifactCommit; base: string | null; textMerged: string[] }
+  | { status: "merged"; commit: ArtifactCommit; base: string | null; textMerged: string[]; resolved: string[] }
   | { status: "conflict"; conflicts: string[]; base: string | null };
 export interface EncodedArtifact { content: string; encoding: "utf-8" | "base64" }
+/** For a conflicting path: keep one branch's version, new text/encoded content, or null to delete. */
+export type MergeResolution = string | EncodedArtifact | null | { take: "target" | "source" };
 export type ArtifactChanges = Record<string, string | EncodedArtifact | null>;
 export type RepositoryRole = "owner" | "admin" | "writer" | "reader";
 export interface RepositoryMember { cid: string; role: RepositoryRole }
@@ -17,7 +19,7 @@ export type LabyrinthCommand =
   | { action: "session" }
   | { action: "branch"; repo: string; name: string; from: string | null }
   | { action: "tag"; repo: string; name: string; commit: string }
-  | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string }
+  | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string; resolutions?: Record<string, MergeResolution> }
   | { action: "members" }
   | { action: "set-member"; member: string; memberRole: RepositoryRole | null }
   | { action: "audit"; after?: number; limit?: number }
@@ -84,7 +86,7 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     createBranch: (repo: string, name: string, from: string | null) => send<void>({ action: "branch", repo, name, from }),
     createTag: (repo: string, name: string, commit: string) => send<void>({ action: "tag", repo, name, commit }),
     /** Merge branch `source` into `target`; a "conflict" result lists paths and writes nothing. */
-    merge: (repo: string, source: string, target: string, expectedHead: string | null, message?: string) => send<MergeResult>({ action: "merge", repo, source, target, expectedHead, message }),
+    merge: (repo: string, source: string, target: string, expectedHead: string | null, message?: string, resolutions?: Record<string, MergeResolution>) => send<MergeResult>({ action: "merge", repo, source, target, expectedHead, message, resolutions }),
     members: () => send<RepositoryMember[]>({ action: "members" }),
     setMember: (member: string, memberRole: RepositoryRole | null) => send<void>({ action: "set-member", member, memberRole }),
     audit: (after?: number, limit?: number) => send<RepositoryAuditEntry[]>({ action: "audit", after, limit }),

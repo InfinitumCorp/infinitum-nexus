@@ -3,7 +3,7 @@ import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
-import type { Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResult, Organization, Repository, Role, Scope } from "./model.ts";
+import type { Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { mergeText, unifiedPatch } from "./textmerge.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
@@ -269,8 +269,11 @@ export class Labyrinth {
       if (source === null) fail("invalid", "The source branch has no commits to merge");
       const byId = new Map(repo.commits.map(c => [c.id, c]));
       const sourceCommit = byId.get(source!)!;
-      if (target !== null && ancestry(byId, target).has(source!)) return { status: "up-to-date", commit: byId.get(target)!, base: source };
+      const resolutions = this.#resolutions(input.resolutions);
+      const refuseResolutions = () => { if (resolutions.size) fail("invalid", "Resolutions are only for conflicting paths"); };
+      if (target !== null && ancestry(byId, target).has(source!)) { refuseResolutions(); return { status: "up-to-date", commit: byId.get(target)!, base: source }; }
       if (target === null || ancestry(byId, source).has(target)) {
+        refuseResolutions();
         repo.branches[input.target] = source;
         return { status: "fast-forward", commit: sourceCommit, base: target };
       }
@@ -278,7 +281,7 @@ export class Labyrinth {
       const base = mergeBase(byId, target, source!);
       const baseTree = base ? byId.get(base)!.tree : {};
       const ours = byId.get(target)!.tree; const theirs = sourceCommit.tree;
-      const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = [];
+      const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = []; const resolved: string[] = [];
       const bytes = (id: string) => Buffer.from(repo.objects[id], "base64");
       for (const path of [...new Set([...Object.keys(baseTree), ...Object.keys(ours), ...Object.keys(theirs)])].sort()) {
         const b = own(baseTree, path) ? baseTree[path] : null;
@@ -290,17 +293,42 @@ export class Labyrinth {
           const result = mergeText(bytes(b), bytes(o), bytes(t));
           if (result) { const id = hashBytes(result); repo.objects[id] = Buffer.from(result).toString("base64"); pick = id; textMerged.push(path); }
         }
+        if (pick === undefined && resolutions.has(path)) {
+          const choice = resolutions.get(path)!;
+          if (choice === null) pick = null;
+          else if (typeof choice === "object" && !(choice instanceof Uint8Array)) pick = choice.take === "target" ? o : t;
+          else { const data = Buffer.from(choice); const id = hashBytes(data); repo.objects[id] = data.toString("base64"); pick = id; }
+          resolved.push(path);
+        }
         if (pick === undefined) conflicts.push(path);
         else if (pick !== null) tree[path] = pick;
       }
+      if (resolved.length !== resolutions.size) fail("invalid", "Resolutions are only for conflicting paths");
       if (conflicts.length) return { status: "conflict", conflicts, base };
       checkTree(tree);
       const data = { parent: target, tree, author: cid, message: input.message, at: this.#at(), merged: source! };
       const commit: Commit = { ...data, id: commitHash(data) };
       if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
       repo.branches[input.target] = commit.id;
-      return { status: "merged", commit, base, textMerged };
+      return { status: "merged", commit, base, textMerged, resolved };
     }, repoId);
+  }
+  #resolutions(value: MergeInput["resolutions"]): Map<string, MergeResolution> {
+    const out = new Map<string, MergeResolution>();
+    if (value === undefined) return out;
+    if (!value || typeof value !== "object" || Array.isArray(value)) fail("invalid", "Resolutions must be a path map");
+    let bytes = 0;
+    for (const path of Object.keys(value)) {
+      if (out.size >= 1000) fail("invalid", "Too many resolutions");
+      validPath(path);
+      const choice = value[path];
+      if (choice === null || typeof choice === "string" || choice instanceof Uint8Array) {
+        if (choice !== null) { bytes += typeof choice === "string" ? Buffer.byteLength(choice) : choice.byteLength; if (bytes > 10 * 1024 * 1024) fail("invalid", "Resolutions exceed 10 MiB"); }
+        out.set(path, choice);
+      } else if (choice && typeof choice === "object" && (choice.take === "target" || choice.take === "source") && Object.keys(choice).length === 1) out.set(path, { take: choice.take });
+      else fail("invalid", "Invalid resolution");
+    }
+    return out;
   }
   history(cid: string, orgId: string, repoId: string, branch = "main", limit = 100, before?: string): Commit[] {
     return this.#run(cid, orgId, "repo:read", "history.read", org => {

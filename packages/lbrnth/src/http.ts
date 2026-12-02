@@ -1,6 +1,6 @@
 import { labyrinthProduct } from "@infinitum/lbrnth-client";
 import { CidLabyrinth } from "./auth.ts";
-import type { CommitInput, Role, Scope } from "./model.ts";
+import type { CommitInput, MergeResolution, Role, Scope } from "./model.ts";
 import { LabyrinthError } from "./model.ts";
 const invalid = (): never => { throw new LabyrinthError("invalid", "Invalid Labyrinth command"); };
 const text = (v: unknown): string => typeof v === "string" && v.length > 0 && v.length <= 4000 ? v : invalid();
@@ -13,6 +13,22 @@ const content = (value: unknown, encoding: unknown): string | Uint8Array => {
   return bytes;
 };
 const head = (v: unknown): string | null => v === null ? null : text(v);
+const resolutions = (value: unknown): Record<string, MergeResolution> | undefined => {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalid();
+  const entries = Object.entries(value);
+  if (entries.length > 1000) return invalid();
+  const out: Record<string, MergeResolution> = Object.create(null);
+  for (const [path, choice] of entries) {
+    if (choice === null || typeof choice === "string") out[path] = choice;
+    else if (choice && typeof choice === "object" && !Array.isArray(choice)) {
+      const c = choice as Record<string, unknown>;
+      if (Object.hasOwn(c, "take")) { if ((c.take !== "target" && c.take !== "source") || Object.keys(c).length !== 1) return invalid(); out[path] = { take: c.take }; }
+      else out[path] = content(c.content, c.encoding);
+    } else return invalid();
+  }
+  return out;
+};
 export function labyrinthToken(header: string | null): string | undefined {
   return header?.match(/^Bearer ([^\s]{1,512})$/)?.[1];
 }
@@ -30,7 +46,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
   switch (p.action) {
     case "branch": return session.createBranch(text(p.repo), text(p.name), head(p.from));
     case "tag": return session.createTag(text(p.repo), text(p.name), text(p.commit));
-    case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message) });
+    case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message), resolutions: resolutions(p.resolutions) });
     case "members": return session.members();
     case "set-member": {
       if (p.memberRole !== null && !["reader", "writer", "admin", "owner"].includes(p.memberRole as string)) return invalid();

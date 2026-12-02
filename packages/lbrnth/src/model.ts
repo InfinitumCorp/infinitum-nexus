@@ -58,7 +58,13 @@ export interface MergeInput {
   expectedHead: string | null;
   /** Message for a merge commit (unused for a fast-forward). */
   message: string;
+  /**
+   * Choices for paths an earlier attempt reported as conflicts: keep one side, new content, or null to delete.
+   * Only conflicting paths may be named; any conflict left unresolved still returns "conflict".
+   */
+  resolutions?: Record<string, MergeResolution>;
 }
+export type MergeResolution = string | Uint8Array | null | { take: "target" | "source" };
 /**
  * "up-to-date": target already contains source; nothing written.
  * "fast-forward": target moved to the source head; no new commit.
@@ -69,7 +75,7 @@ export interface MergeInput {
 export type MergeResult =
   | { status: "up-to-date" | "fast-forward"; commit: Commit; base: string | null }
   /** `textMerged`: text files both branches edited, combined line by line without overlap. */
-  | { status: "merged"; commit: Commit; base: string | null; textMerged: string[] }
+  | { status: "merged"; commit: Commit; base: string | null; textMerged: string[]; resolved: string[] }
   | { status: "conflict"; conflicts: string[]; base: string | null };
 export interface CommitInput {
   branch: string;

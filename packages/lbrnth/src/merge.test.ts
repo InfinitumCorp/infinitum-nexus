@@ -121,3 +121,68 @@ test("HTTP merge command uses the live CID session and refuses identity claims",
   if (r.status === "merged") assert.equal(r.commit.message, "Merge feature into main");
   assert.throws(() => send({ action: "merge", repo: repo.id, source: "feature", target: "main", expectedHead: main.id, cid: "someone" }));
 });
+
+test("conflicts resolve on a retry: keep a side, new content, binary content, or delete", () => {
+  const s = setup();
+  const m = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "m", changes: { "a.txt": "a-main", "b.txt": "b-main", "c.bin": Uint8Array.of(1) } });
+  const f = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "f", changes: { "a.txt": "a-feat", "b.txt": null, "c.bin": Uint8Array.of(2), "d.txt": "d" } });
+  const first = s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "merge" });
+  assert.deepEqual(first, { status: "conflict", conflicts: ["a.txt", "b.txt", "c.bin"], base: s.base.id });
+  // Leaving one conflict unresolved still conflicts and writes nothing.
+  const partial = s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "merge", resolutions: { "a.txt": { take: "source" } } });
+  assert.deepEqual(partial, { status: "conflict", conflicts: ["b.txt", "c.bin"], base: s.base.id });
+  assert.equal(head(s, "main"), m.id);
+  const r = s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "merge", resolutions: { "a.txt": "a-both", "b.txt": { take: "target" }, "c.bin": Uint8Array.of(7, 0) } });
+  assert.equal(r.status, "merged");
+  if (r.status !== "merged") return;
+  assert.deepEqual(r.resolved, ["a.txt", "b.txt", "c.bin"]);
+  assert.equal(r.commit.merged, f.id); assert.equal(r.commit.id, commitHash(r.commit));
+  assert.equal(text(s, r.commit.id, "a.txt"), "a-both");
+  assert.equal(text(s, r.commit.id, "b.txt"), "b-main");
+  assert.deepEqual([...s.sdk.readFile(s.repo.id, r.commit.id, "c.bin")], [7, 0]);
+  assert.equal(text(s, r.commit.id, "d.txt"), "d");
+  // Survives a reload with integrity intact.
+  assert.equal(new Labyrinth(s.opts).forClient("alice", "client-a").repositories()[0].branches.main, r.commit.id);
+});
+
+test("a resolution can delete a path or take the side that deleted it", () => {
+  const s = setup();
+  const m = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "m", changes: { "a.txt": "a-main", "b.txt": "b-main" } });
+  s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "f", changes: { "a.txt": "a-feat", "b.txt": null } });
+  const r = s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "merge", resolutions: { "a.txt": null, "b.txt": { take: "source" } } });
+  assert.equal(r.status, "merged");
+  if (r.status === "merged") assert.deepEqual(Object.keys(r.commit.tree).sort(), ["c.bin"]);
+});
+
+test("resolutions are refused for paths that do not conflict and when no merge commit is made", () => {
+  const s = setup();
+  const m = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "m", changes: { "a.txt": "a-main" } });
+  s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "f", changes: { "a.txt": "a-feat", "b.txt": "b1" } });
+  error(() => s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "m", resolutions: { "a.txt": "x", "b.txt": "y" } }), "invalid");
+  error(() => s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "m", resolutions: { "a.txt": { take: "both" } as never } }), "invalid");
+  error(() => s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "m", resolutions: { "../a.txt": "x" } }), "invalid");
+  assert.equal(head(s, "main"), m.id);
+  // Fast-forward and up-to-date merges take no resolutions.
+  s.sdk.createBranch(s.repo.id, "ff", s.base.id);
+  error(() => s.sdk.merge(s.repo.id, { source: "main", target: "ff", expectedHead: s.base.id, message: "m", resolutions: { "a.txt": "x" } }), "invalid");
+  error(() => s.sdk.merge(s.repo.id, { source: "ff", target: "main", expectedHead: m.id, message: "m", resolutions: { "a.txt": "x" } }), "invalid");
+});
+
+test("HTTP merge accepts resolutions as text, encoded content, take or null", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "merge-resolve" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a", "b.bin": "b", "c.txt": "c" } }) as { id: string };
+  send({ action: "branch", repo: repo.id, name: "feature", from: base.id });
+  const main = send({ action: "commit", repo: repo.id, expectedHead: base.id, message: "m", changes: { "a.txt": "am", "b.bin": "bm", "c.txt": "cm" } }) as { id: string };
+  send({ action: "commit", repo: repo.id, branch: "feature", expectedHead: base.id, message: "f", changes: { "a.txt": "af", "b.bin": "bf", "c.txt": "cf" } });
+  const first = send({ action: "merge", repo: repo.id, source: "feature", target: "main", expectedHead: main.id }) as MergeResult;
+  // HTTP merges are whole-tree: conflicts and resolutions use full repository paths.
+  assert.deepEqual(first, { status: "conflict", conflicts: ["products/veil/a.txt", "products/veil/b.bin", "products/veil/c.txt"], base: base.id });
+  assert.throws(() => send({ action: "merge", repo: repo.id, source: "feature", target: "main", expectedHead: main.id, resolutions: ["a.txt"] }));
+  assert.throws(() => send({ action: "merge", repo: repo.id, source: "feature", target: "main", expectedHead: main.id, resolutions: { "products/veil/a.txt": { take: "source", extra: 1 } } }));
+  const r = send({ action: "merge", repo: repo.id, source: "feature", target: "main", expectedHead: main.id,
+    resolutions: { "products/veil/a.txt": "a-both", "products/veil/b.bin": { content: Buffer.from([1, 2, 3]).toString("base64"), encoding: "base64" }, "products/veil/c.txt": { take: "target" } } }) as MergeResult;
+  assert.equal(r.status, "merged");
+  if (r.status === "merged") assert.deepEqual(r.resolved, ["products/veil/a.txt", "products/veil/b.bin", "products/veil/c.txt"]);
+});

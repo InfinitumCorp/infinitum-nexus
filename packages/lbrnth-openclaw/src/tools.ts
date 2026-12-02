@@ -34,6 +34,7 @@ const searchParams = Type.Object({
   repo, branch,
   query: Type.String({ minLength: 1, maxLength: 200, description: "Text to find (case-insensitive, one line, not a pattern)." }),
 }, { additionalProperties: false });
+const blameParams = Type.Object({ repo, path, branch }, { additionalProperties: false });
 const saveParams = Type.Object({
   repo, path, branch,
   content: Type.String({ description: "Full new file content (text, up to 1 MiB)." }),
@@ -85,6 +86,14 @@ export function labyrinthToolDefinitions(make: (settings: Settings) => Labyrinth
       parameters: searchParams,
       workspaceAccess: false as const,
       execute: (p: Static<typeof searchParams>, config: Settings, context?: Context) => make(config).search(p.repo, p.query, p.branch, context?.signal),
+    },
+    {
+      name: "labyrinth_blame",
+      label: "Labyrinth: who wrote each line",
+      description: "Show which version wrote each line of one of the agent's own text files (latest version on a branch, up to 2000 lines).",
+      parameters: blameParams,
+      workspaceAccess: false as const,
+      execute: (p: Static<typeof blameParams>, config: Settings, context?: Context) => make(config).blame(p.repo, p.path, p.branch, context?.signal),
     },
     {
       name: "labyrinth_save",

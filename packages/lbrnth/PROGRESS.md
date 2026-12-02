@@ -146,3 +146,10 @@ Done:
   lbrnth-client 7/7 + typecheck.
 - Android gate (apps/veil-android, the only Android target): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD
   SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive, no FATAL EXCEPTION in logcat.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): OpenClaw blame tool
+
+Done:
+- OpenClaw plugin: read-only `labyrinth_blame` tool (on by default) shows which version wrote each line of one of
+  the agent's own text files in the latest version of a branch (path confined to `products/openclaw/`, 2000 lines
+  per call, only id/message/date of versions returned). Manifest regenerated; lbrnth-openclaw 10/10 + typecheck + build.

@@ -184,7 +184,7 @@ bind('more-history', 'click', async () => {
   $('revision').append(...earlier.map(c => option(c.id, `${c.id.slice(0, 9)} — ${c.message}`)));
   renderHistory(); notice(`${state.history.length} versions loaded.`);
 });
-bind('diff', 'click', async () => { if (!state.commit) return; const changes = await rpc('diff', { repo: state.repo.id, from: state.commit.parent, to: state.commit.id }); $('changes').textContent = changes.map(c => `${c.kind.toUpperCase()}  ${c.path}\n  ${c.before ?? '∅'} → ${c.after ?? '∅'}`).join('\n\n') || 'No file changes.'; });
+bind('diff', 'click', async () => { if (!state.commit) return; const changes = await rpc('diff', { repo: state.repo.id, from: state.commit.parent, to: state.commit.id, patch: true }); $('changes').textContent = changes.map(c => `${c.kind.toUpperCase()}  ${c.path}\n  ${c.before ?? '∅'} → ${c.after ?? '∅'}${typeof c.patch === 'string' ? `\n\n${c.patch}` : c.before && c.after ? '\n  (binary or too large to show line changes)' : ''}`).join('\n\n') || 'No file changes.'; });
 async function loadMembers() { const members = await rpc('members'); table('members', ['Member CID', 'Role'], members.map(m => [m.cid, m.role])); }
 bind('load-members', 'click', loadMembers);
 function clearAgentToken() { $('agent-token').value = ''; $('agent-token-box').hidden = true; }

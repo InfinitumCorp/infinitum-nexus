@@ -19,7 +19,7 @@ mode. Open it from either product's navigation after signing in.
 - Explicit permission grants and entitled-organization provisioning, with reader,
   writer, admin and owner membership management. CID directory membership,
   live plan/scopes/session checks and last-owner protection remain authoritative.
-- Admin audit browsing in bounded pages. The audit stays hash-chained and
+- Admin audit browsing in bounded pages. "Compare selected version to its parent" shows line changes for text files. The audit stays hash-chained and
   encrypted; it is not an externally anchored ledger.
 - Authenticated HTTP/client operations for session information, branches, tags,
   membership, audit, file deletion, binary transport and atomic multi-file commits.
@@ -88,6 +88,7 @@ The browser-safe `createLabyrinthClient(product, options)` additionally exposes:
 | `saveArtifact(repo, path, artifact, expectedHead, message?, branch?)` | `{content, encoding: "utf-8" | "base64"}` |
 | `loadArtifact(repo, commit, path)` | Canonical base64, preserving binary bytes |
 | `commit(repo, changes, expectedHead, message, branch?)` | Atomic batch; values are text, encoded artifacts, or null deletions |
+| `diff(repo, from, to, patch?)` | Changed paths with old/new hashes; with `patch: true`, each text file also carries a unified line patch (3 lines of context), `null` for binary, oversized or very different files or after 1 MiB of patch text |
 | `history(repo, branch?, limit?, before?)` | `before` must be a commit on that branch; returns its ancestors, excluding the cursor |
 
 Existing `save`, `load`, `history`, `diff`, consent and delegated credentials remain

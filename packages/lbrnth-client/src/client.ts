@@ -27,7 +27,7 @@ export type LabyrinthCommand =
   | { action: "save"; repo: string; path: string; content: string; encoding?: "utf-8" | "base64"; expectedHead: string | null; message?: string; branch?: string }
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
   | { action: "history"; repo: string; branch?: string; limit?: number; before?: string }
-  | { action: "diff"; repo: string; from: string | null; to: string }
+  | { action: "diff"; repo: string; from: string | null; to: string; patch?: boolean }
   | { action: "provision" }
   | { action: "token" }
   | { action: "consent"; scopes: ("repo:read" | "repo:write" | "repo:admin")[] };
@@ -94,7 +94,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     save: (repo: string, path: string, content: string, expectedHead: string | null, message?: string, branch?: string) => send<ArtifactCommit>({ action: "save", repo, path, content, expectedHead, message, branch }),
     load: async (repo: string, commit: string, path: string) => (await send<{ content: string }>({ action: "load", repo, commit, path })).content,
     history: (repo: string, branch?: string, limit?: number, before?: string) => send<ArtifactCommit[]>({ action: "history", repo, branch, limit, before }),
-    diff: (repo: string, from: string | null, to: string) => send<{ path: string; before: string | null; after: string | null; kind: string }[]>({ action: "diff", repo, from, to }),
+    /** With `patch`, text files carry a unified line patch (null for binary or oversized files). */
+    diff: (repo: string, from: string | null, to: string, patch?: boolean) => send<{ path: string; before: string | null; after: string | null; kind: string; patch?: string | null }[]>({ action: "diff", repo, from, to, patch }),
     /** User-invoked consent only; requires direct CID login, not a repository token. */
     consent: (scopes: ("repo:read" | "repo:write" | "repo:admin")[]) => send<unknown>({ action: "consent", scopes }),
     /** Same-origin CID cookie only; keep the returned repository-only bearer in memory. */

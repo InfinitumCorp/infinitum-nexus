@@ -15,11 +15,14 @@ Done:
   toward the AdMob interstitial cap like a commit.
 - OpenClaw plugin deliberately has no merge tool: a merge rewrites the whole tree, and the plugin promises the agent
   only touches `products/openclaw/`.
+- Line diffs: `diff(..., { patch: true })` (HTTP/client `patch: true`) adds a unified patch per text file
+  (`unifiedPatch` in `src/textmerge.ts`; null for binary/oversized; 1 MiB total). "Compare selected version to its
+  parent" now shows them in the existing changes panel. Patches are checked by re-applying them to random inputs.
 - Tests: `merge.test.ts`, `textmerge.test.ts` (Myers checked against a DP LCS on random inputs), page merge flow;
   shared CID test session moved to `test-setup.ts` so importing it no longer re-runs `auth.test.ts`.
 
 Verified:
-- lbrnth 86/86 tests, typecheck clean; lbrnth-client 7/7; lbrnth-openclaw 7/7 + build; apps/lbrnth-host 10/10.
+- lbrnth 89/89 tests (after line diffs; 86/86 at the merge push), typecheck clean; lbrnth-client 7/7; lbrnth-openclaw 7/7 + build; apps/lbrnth-host 10/10.
 - `pnpm security:labyrinth`: 0 advisories, 0 secret hits. `pnpm pack:labyrinth`: both tarballs packed.
 - Android gate (only Android target in the repo is apps/veil-android; Labyrinth has none):
   `scripts/build-apk.sh` (gomobile AAR + `assembleDebug` + `assembleDebugAndroidTest`) BUILD SUCCESSFUL;

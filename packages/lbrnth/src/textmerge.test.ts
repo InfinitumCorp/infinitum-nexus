@@ -80,3 +80,56 @@ test("branch merge combines a text file both branches edited and reports it", ()
   const again = new Labyrinth({ storage, entitled: () => true, can: () => true, canProvision: () => true }).forClient("alice", "org");
   assert.equal(Buffer.from(again.readFile(repo.id, r.commit.id, "app.ts")).toString().includes("export { f }"), true);
 });
+
+import { unifiedPatch } from "./textmerge.ts";
+import { labyrinthCommand } from "./http.ts";
+import { authenticatedSetup } from "./test-setup.ts";
+
+test("unified patches use 3 lines of context, merge nearby hunks and mark a missing final newline", () => {
+  const base = Array.from({ length: 20 }, (_, i) => `l${i}\n`).join("");
+  const next = base.replace("l2\n", "L2\n").replace("l15\n", "").replace("l19\n", "l19");
+  assert.equal(unifiedPatch(enc(base), enc(next)),
+    "@@ -1,6 +1,6 @@\n l0\n l1\n-l2\n+L2\n l3\n l4\n l5\n" +
+    "@@ -13,8 +13,7 @@\n l12\n l13\n l14\n-l15\n l16\n l17\n l18\n-l19\n+l19\n\\ No newline at end of file\n");
+  assert.equal(unifiedPatch(null, enc("a\nb\n")), "@@ -0,0 +1,2 @@\n+a\n+b\n");
+  assert.equal(unifiedPatch(enc("x\n"), null), "@@ -1,1 +0,0 @@\n-x\n");
+  assert.equal(unifiedPatch(enc("same\n"), enc("same\n")), "");
+  assert.equal(unifiedPatch(Uint8Array.of(0, 1), Uint8Array.of(0, 2)), null);
+});
+
+test("applying a generated patch reproduces the new version", () => {
+  const apply = (before: string[], patch: string) => {
+    const out: string[] = []; let at = 0;
+    for (const hunk of patch.split(/^(?=@@ )/m).filter(Boolean)) {
+      const [, oldStart, oldCount] = hunk.match(/^@@ -(\d+),(\d+)/)!.map(Number);
+      const startIndex = oldCount === 0 ? oldStart : oldStart - 1;
+      while (at < startIndex) out.push(before[at++]);
+      for (const line of hunk.split("\n").slice(1, -1)) {
+        if (line.startsWith("\\")) { out[out.length - 1] = out[out.length - 1].replace(/\n$/, ""); continue; }
+        if (line[0] === " ") { out.push(before[at++]); }
+        else if (line[0] === "-") at++;
+        else out.push(line.slice(1) + "\n");
+      }
+    }
+    while (at < before.length) out.push(before[at++]);
+    return out.join("");
+  };
+  for (let round = 0; round < 300; round++) {
+    const a = randomLines(rand(25)).map(l => l + "\n"); const b = randomLines(rand(25)).map(l => l + "\n");
+    const patch = unifiedPatch(enc(a.join("")), enc(b.join("")))!;
+    assert.equal(apply(a, patch), b.join(""), patch);
+  }
+});
+
+test("HTTP diff returns patches only when asked, and null for binary artifacts", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "patches" }) as { id: string };
+  const one = send({ action: "commit", repo: repo.id, expectedHead: null, message: "1", changes: { "a.txt": "a\nb\n", "b.bin": { content: "AAEC", encoding: "base64" } } }) as { id: string };
+  const two = send({ action: "commit", repo: repo.id, expectedHead: one.id, message: "2", changes: { "a.txt": "a\nB\n", "b.bin": { content: "AAED", encoding: "base64" } } }) as { id: string };
+  const plain = send({ action: "diff", repo: repo.id, from: one.id, to: two.id }) as Record<string, unknown>[];
+  assert.equal(plain.every(e => !("patch" in e)), true);
+  const patched = send({ action: "diff", repo: repo.id, from: one.id, to: two.id, patch: true }) as { path: string; patch: string | null }[];
+  assert.deepEqual(patched.map(e => [e.path, e.patch]), [["products/veil/a.txt", "@@ -1,2 +1,2 @@\n a\n-b\n+B\n"], ["products/veil/b.bin", null]]);
+  assert.throws(() => send({ action: "diff", repo: repo.id, from: one.id, to: two.id, patch: "yes" }));
+});

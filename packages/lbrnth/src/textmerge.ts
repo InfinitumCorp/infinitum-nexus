@@ -81,3 +81,44 @@ export function mergeText(base: Uint8Array, ours: Uint8Array, theirs: Uint8Array
   }
   return new TextEncoder().encode(out.join(""));
 }
+
+/**
+ * Unified line patch (3 lines of context) between two versions of a text artifact; null = added/removed side
+ * absent. Returns null when either side is not mergeable text by the same rules as `mergeText`.
+ * No file headers: callers already know the path.
+ */
+export function unifiedPatch(before: Uint8Array | null, after: Uint8Array | null, context = 3): string | null {
+  const a = before ? lines(before) : []; const b = after ? lines(after) : [];
+  if (!a || !b) return null;
+  const match = matchLines(a, b);
+  if (!match) return null;
+  type Op = { kind: " " | "-" | "+"; text: string; i: number; j: number };
+  const ops: Op[] = []; let j = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (match[i] < 0) { ops.push({ kind: "-", text: a[i], i, j }); continue; }
+    while (j < match[i]) { ops.push({ kind: "+", text: b[j], i, j }); j++; }
+    ops.push({ kind: " ", text: a[i], i, j }); j++;
+  }
+  while (j < b.length) { ops.push({ kind: "+", text: b[j], i: a.length, j }); j++; }
+  const out: string[] = [];
+  let k = 0;
+  while (k < ops.length) {
+    while (k < ops.length && ops[k].kind === " ") k++;
+    if (k >= ops.length) break;
+    const start = Math.max(0, k - context); let end = k;
+    // Extend while the next change is within 2*context unchanged lines.
+    for (;;) {
+      while (end < ops.length && ops[end].kind !== " ") end++;
+      let gap = end; while (gap < ops.length && ops[gap].kind === " ") gap++;
+      if (gap < ops.length && gap - end <= 2 * context) { end = gap; continue; }
+      end = Math.min(ops.length, end + context); break;
+    }
+    const hunk = ops.slice(start, end);
+    const oldCount = hunk.filter(o => o.kind !== "+").length; const newCount = hunk.filter(o => o.kind !== "-").length;
+    const oldStart = hunk[0].i + (oldCount ? 1 : 0); const newStart = hunk[0].j + (newCount ? 1 : 0);
+    out.push(`@@ -${oldStart},${oldCount} +${newStart},${newCount} @@\n`);
+    for (const op of hunk) out.push(op.kind + (op.text.endsWith("\n") ? op.text : `${op.text}\n\\ No newline at end of file\n`));
+    k = end;
+  }
+  return out.join("");
+}

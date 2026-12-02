@@ -5,7 +5,9 @@ import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin 
 import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResult, Organization, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
-import { mergeText } from "./textmerge.ts";
+import { mergeText, unifiedPatch } from "./textmerge.ts";
+/** Total patch text one diff may return; later files get `patch: null`. */
+const PATCH_BUDGET = 1024 * 1024;
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
@@ -326,15 +328,27 @@ export class Labyrinth {
       return bytes;
     }, repoId);
   }
-  /** Content-addressed file diff. No binary data is coerced into text. null = empty tree. */
-  diff(cid: string, orgId: string, repoId: string, from: string | null, to: string) {
+  /**
+   * Content-addressed file diff. No binary data is coerced into text. null = empty tree.
+   * With `patch`, each entry also carries a unified line patch for UTF-8 text, or null for binary,
+   * oversized or very different files and once the 1 MiB patch budget is spent.
+   */
+  diff(cid: string, orgId: string, repoId: string, from: string | null, to: string, options?: { patch?: boolean }) {
     return this.#run(cid, orgId, "repo:read", "diff.read", org => {
       const repo = this.#repo(org, repoId); const before = from === null ? {} : this.#commit(repo, from).tree;
       const after = this.#commit(repo, to).tree;
+      let budget = PATCH_BUDGET;
+      const bytes = (id: string | null) => id === null ? null : Buffer.from(repo.objects[id], "base64");
       return [...new Set([...Object.keys(before), ...Object.keys(after)])].sort().flatMap(path => {
         const oldHash = own(before, path) ? before[path] : null;
         const newHash = own(after, path) ? after[path] : null;
-        return oldHash === newHash ? [] : [{ path, before: oldHash, after: newHash, kind: oldHash === null ? "added" : newHash === null ? "deleted" : "modified" }];
+        if (oldHash === newHash) return [];
+        const entry = { path, before: oldHash, after: newHash, kind: oldHash === null ? "added" : newHash === null ? "deleted" : "modified" };
+        if (!options?.patch) return [entry];
+        let patch = budget > 0 ? unifiedPatch(bytes(oldHash), bytes(newHash)) : null;
+        if (patch !== null && patch.length > budget) patch = null;
+        if (patch !== null) budget -= patch.length;
+        return [{ ...entry, patch }];
       });
     }, repoId);
   }
@@ -359,7 +373,7 @@ export class Labyrinth {
       commit: (repo: string, input: CommitInput) => this.commit(cid, orgId, repo, input),
       readFile: (repo: string, commit: string, path: string) => this.readFile(cid, orgId, repo, commit, path),
       history: (repo: string, branch?: string, limit?: number, before?: string) => this.history(cid, orgId, repo, branch, limit, before),
-      diff: (repo: string, from: string | null, to: string) => this.diff(cid, orgId, repo, from, to),
+      diff: (repo: string, from: string | null, to: string, options?: { patch?: boolean }) => this.diff(cid, orgId, repo, from, to, options),
       createBranch: (repo: string, name: string, from: string | null) => this.createBranch(cid, orgId, repo, name, from),
       createTag: (repo: string, name: string, commit: string) => this.createTag(cid, orgId, repo, name, commit),
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),

@@ -69,7 +69,10 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
       return client.commit(text(p.repo), { branch: p.branch === undefined ? "main" : text(p.branch), expectedHead: head(p.expectedHead), message: text(p.message), changes });
     }
     case "history": return client.history(text(p.repo), p.branch === undefined ? undefined : text(p.branch), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid(), p.before === undefined ? undefined : text(p.before));
-    case "diff": return client.diff(text(p.repo), head(p.from), text(p.to));
+    case "diff": {
+      if (p.patch !== undefined && typeof p.patch !== "boolean") return invalid();
+      return client.diff(text(p.repo), head(p.from), text(p.to), { patch: p.patch === true });
+    }
     default: return invalid();
   }
 }

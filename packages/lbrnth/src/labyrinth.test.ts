@@ -119,6 +119,21 @@ test("branches isolate history, immutable tags and CAS reject stale updates", ()
   error(() => s.sdk.createTag(s.repo.id, "bad", "foreign-commit"), "not_found");
 });
 
+test("deleting a branch needs the current head, never touches main, and keeps commits and tags", () => {
+  const s = setup(); const a = first(s);
+  s.sdk.createBranch(s.repo.id, "feature/tmp", a.id);
+  const b = s.sdk.commit(s.repo.id, { branch: "feature/tmp", expectedHead: a.id, message: "Tmp", changes: { tmp: "1" } });
+  s.sdk.createTag(s.repo.id, "keep", b.id);
+  error(() => s.sdk.deleteBranch(s.repo.id, "feature/tmp", a.id), "conflict");
+  error(() => s.sdk.deleteBranch(s.repo.id, "main", a.id), "invalid");
+  error(() => s.sdk.deleteBranch(s.repo.id, "nope", null), "not_found");
+  error(() => s.sdk.deleteBranch(s.repo.id, "__proto__", null), "invalid");
+  s.sdk.deleteBranch(s.repo.id, "feature/tmp", b.id);
+  error(() => s.sdk.history(s.repo.id, "feature/tmp"), "not_found");
+  assert.equal(Buffer.from(s.sdk.readFile(s.repo.id, b.id, "tmp")).toString(), "1");
+  s.sdk.createBranch(s.repo.id, "feature/tmp", b.id);
+});
+
 test("rejects traversal, prototype keys, collisions and overlarge commits atomically", () => {
   const s = setup(); const a = first(s);
   const invalid = ["../escape", "/absolute", "a/../b", "a//b", "__proto__", "x/constructor", "back\\slash", "a\u0000b"];

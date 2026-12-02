@@ -186,3 +186,16 @@ test("HTTP merge accepts resolutions as text, encoded content, take or null", as
   assert.equal(r.status, "merged");
   if (r.status === "merged") assert.deepEqual(r.resolved, ["products/veil/a.txt", "products/veil/b.bin", "products/veil/c.txt"]);
 });
+
+test("HTTP delete-branch uses the CID session, guards the head and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "delete-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  send({ action: "branch", repo: repo.id, name: "feature", from: base.id });
+  assert.throws(() => send({ action: "delete-branch", repo: repo.id, name: "feature", expectedHead: "stale" }));
+  assert.throws(() => send({ action: "delete-branch", repo: repo.id, name: "main", expectedHead: base.id }));
+  assert.throws(() => send({ action: "delete-branch", repo: repo.id, name: "feature", expectedHead: base.id, cid: "someone" }));
+  send({ action: "delete-branch", repo: repo.id, name: "feature", expectedHead: base.id });
+  assert.throws(() => send({ action: "delete-branch", repo: repo.id, name: "feature", expectedHead: base.id }));
+});

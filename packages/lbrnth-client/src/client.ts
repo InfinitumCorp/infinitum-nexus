@@ -18,6 +18,7 @@ export type LabyrinthCommand =
   | { action: "organization"; name: string }
   | { action: "session" }
   | { action: "branch"; repo: string; name: string; from: string | null }
+  | { action: "delete-branch"; repo: string; name: string; expectedHead: string | null }
   | { action: "tag"; repo: string; name: string; commit: string }
   | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string; resolutions?: Record<string, MergeResolution> }
   | { action: "members" }
@@ -84,6 +85,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     createOrganization: (name: string) => send<{ id: string; name: string }>({ action: "organization", name }),
     session: () => send<RepositorySession>({ action: "session" }),
     createBranch: (repo: string, name: string, from: string | null) => send<void>({ action: "branch", repo, name, from }),
+    /** Delete a branch (never `main`) when its head is still `expectedHead`; commits and tags are kept. */
+    deleteBranch: (repo: string, name: string, expectedHead: string | null) => send<void>({ action: "delete-branch", repo, name, expectedHead }),
     createTag: (repo: string, name: string, commit: string) => send<void>({ action: "tag", repo, name, commit }),
     /** Merge branch `source` into `target`; a "conflict" result lists paths and writes nothing. */
     merge: (repo: string, source: string, target: string, expectedHead: string | null, message?: string, resolutions?: Record<string, MergeResolution>) => send<MergeResult>({ action: "merge", repo, source, target, expectedHead, message, resolutions }),

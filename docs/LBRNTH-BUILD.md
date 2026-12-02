@@ -12,6 +12,7 @@ mode. Open it from either product's navigation after signing in.
 - Import text and binary files up to 1 MiB through the browser. Binary artifacts
   remain bytes, never executable previews. Larger server-SDK limits are unchanged;
   HTTP requests remain capped at 2 MiB including JSON/base64 overhead.
+- Delete a branch (not `main`) from the same panel; versions and tags are kept.
 - Merge one branch into another from the Branches & tags panel (see Branch merges below).
 - Create branches from a selected version and immutable tags. Browse paginated
   version history and file-level hash diffs. Every write compares the expected
@@ -81,6 +82,7 @@ The browser-safe `createLabyrinthClient(product, options)` additionally exposes:
 | `session()` | Current verified CID, organization (null before onboarding), consent scopes and delegated flag; no credential bytes |
 | `createBranch(repo, name, from)` | Fork at a retained commit or start empty with null |
 | `createTag(repo, name, commit)` | Immutable reference |
+| `deleteBranch(repo, name, expectedHead)` | Delete a branch name (`repo:write`; never `main`; `expectedHead` must be the current head, else `conflict`). Commits and tags stay; HTTP action `delete-branch` |
 | `merge(repo, source, target, expectedHead, message?)` | Merge branch `source` into `target`; returns `up-to-date`, `fast-forward`, `merged` (new two-parent commit) or `conflict` (paths, nothing written) |
 | `members()`, `setMember(cid, roleOrNull)` | Existing-org repository roles; null revokes |
 | `audit(after?, limit?)` | Sequence-based pages; max 1000, default page size 100 when paging is requested |

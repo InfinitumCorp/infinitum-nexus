@@ -243,6 +243,20 @@ export class Labyrinth {
       repo.branches[name] = commitId;
     }, repoId);
   }
+  /**
+   * Delete a branch pointer. `main` can never be deleted. `expectedHead` must equal the branch head, so a
+   * branch that moved since the caller looked is not deleted. Commits stay in the repository (history, tags and
+   * merges that reference them still verify); only the movable name goes away.
+   */
+  deleteBranch(cid: string, orgId: string, repoId: string, name: string, expectedHead: string | null) {
+    return this.#run(cid, orgId, "repo:write", `branch.delete:${name}`, org => {
+      validName(name); const repo = this.#repo(org, repoId);
+      if (name === "main") fail("invalid", "The main branch cannot be deleted");
+      if (!own(repo.branches, name)) fail("not_found", "Branch not found");
+      if (repo.branches[name] !== expectedHead) fail("conflict", "Branch moved since it was read");
+      delete repo.branches[name];
+    }, repoId);
+  }
   createTag(cid: string, orgId: string, repoId: string, name: string, commitId: string) {
     return this.#run(cid, orgId, "repo:write", `tag.create:${name}`, org => {
       validName(name); const repo = this.#repo(org, repoId); this.#commit(repo, commitId);
@@ -403,6 +417,7 @@ export class Labyrinth {
       history: (repo: string, branch?: string, limit?: number, before?: string) => this.history(cid, orgId, repo, branch, limit, before),
       diff: (repo: string, from: string | null, to: string, options?: { patch?: boolean }) => this.diff(cid, orgId, repo, from, to, options),
       createBranch: (repo: string, name: string, from: string | null) => this.createBranch(cid, orgId, repo, name, from),
+      deleteBranch: (repo: string, name: string, expectedHead: string | null) => this.deleteBranch(cid, orgId, repo, name, expectedHead),
       createTag: (repo: string, name: string, commit: string) => this.createTag(cid, orgId, repo, name, commit),
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),
     };

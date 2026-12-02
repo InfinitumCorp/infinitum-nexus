@@ -131,3 +131,19 @@ test("a clean merge reloads the workspace and reports it", async () => {
   assert.equal(p.el("notice").textContent, "Merged feature into main. 2 text files were combined line by line.");
   assert.equal(p.rpcBodies.filter(b => b.action === "list").length, lists + 1);
 });
+
+test("deleting a branch sends the selected branch with its head; main is refused in the page", async () => {
+  const p = page({ bridge: null, branches: { main: "head-main", feature: "head-f" }, replies: { "delete-branch": null } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("delete-branch:submit")!({ preventDefault() {} }); await p.settle();
+  assert.equal(p.rpcBodies.some(b => b.action === "delete-branch"), false);
+  assert.equal(p.el("notice").textContent, "The main branch cannot be deleted.");
+  p.el("branch").value = "feature";
+  await p.listeners.get("branch:change")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("delete-branch:submit")!({ preventDefault() {} }); await p.settle();
+  const del = p.rpcBodies.find(b => b.action === "delete-branch")!;
+  assert.deepEqual({ ...del }, { action: "delete-branch", product: "cumulus-mail", repo: "repo-secret-id", name: "feature", expectedHead: "head-f" });
+  assert.match(String(p.el("notice").textContent), /^Deleted branch feature\./);
+});

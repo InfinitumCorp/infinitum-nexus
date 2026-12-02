@@ -3,6 +3,10 @@
 ## 2026-12-02, 12-hour session (feat/labyrinth-8h-claude-build)
 
 Done:
+- Branch deletion: `Labyrinth.deleteBranch` (never `main`, head-guarded with `expectedHead`, commits and tags kept),
+  session handle, HTTP `delete-branch`, client `deleteBranch`, and a "Delete branch" form in the existing Branches &
+  tags panel (no restyle). Tests: service, HTTP (identity claims refused), page. lbrnth 96/96, client 7/7,
+  openclaw 8/8, lbrnth-host 10/10, typecheck clean. Android gate unchanged: no Android target changed in this step.
 - Branch merges: `Labyrinth.merge`, session/HTTP `merge`, browser client `merge(repo, source, target, expectedHead,
   message?)`. Up-to-date and fast-forward detection; otherwise a file-level three-way merge against the nearest
   common ancestor. Merge commits store the source head as `merged`, hashed only when present, so every earlier

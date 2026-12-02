@@ -129,6 +129,7 @@ export class CidLabyrinth {
       history: (repo: string, branch?: string, limit?: number, before?: string) => call((cid, org) => this.#lab.history(cid, org, repo, branch, limit, before)),
       diff: (repo: string, from: string | null, to: string, options?: { patch?: boolean }) => call((cid, org) => this.#lab.diff(cid, org, repo, from, to, options)),
       createBranch: (repo: string, name: string, from: string | null) => call((cid, org) => this.#lab.createBranch(cid, org, repo, name, from)),
+      deleteBranch: (repo: string, name: string, expectedHead: string | null) => call((cid, org) => this.#lab.deleteBranch(cid, org, repo, name, expectedHead)),
       createTag: (repo: string, name: string, commit: string) => call((cid, org) => this.#lab.createTag(cid, org, repo, name, commit)),
       merge: (repo: string, input: MergeInput) => call((cid, org) => this.#lab.merge(cid, org, repo, input)),
       members: () => call((cid, org) => this.#lab.members(cid, org)),

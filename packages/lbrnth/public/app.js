@@ -176,6 +176,14 @@ bind('merge-branch', 'submit', async () => {
   await afterChange(result.status === 'up-to-date' ? `${state.branch} already contains ${source}.` : result.status === 'fast-forward' ? `${state.branch} moved forward to ${source}.` : `Merged ${source} into ${state.branch}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
   if (result.status === 'merged') ads?.committed();
 });
+bind('delete-branch', 'submit', async () => {
+  const name = state.branch;
+  if (name === 'main') { notice('The main branch cannot be deleted.'); return; }
+  if (!discard()) return;
+  await rpc('delete-branch', { repo: state.repo.id, name, expectedHead: state.repo.branches[name] ?? null });
+  state.branch = 'main'; clearEditor();
+  await afterChange(`Deleted branch ${name}. Its versions and tags are kept.`);
+});
 bind('create-tag', 'submit', async () => { if (!state.commit) { notice('Commit a file before creating a tag.'); return; } await rpc('tag', { repo: state.repo.id, name: $('tag-name').value.trim(), commit: state.commit.id }); $('create-tag').reset(); const repo = state.repos.find(r => r.id === state.repo.id); if (repo) { const updated = (await rpc('list')).find(r => r.id === repo.id); if (updated) { state.repo.tags = updated.tags; $('tags').textContent = Object.entries(updated.tags).map(([name, id]) => `${name} → ${id.slice(0, 10)}`).join(' · '); } } notice('Immutable tag created.'); });
 bind('more-history', 'click', async () => {
   const before = state.history.at(-1)?.id; if (!before) return;

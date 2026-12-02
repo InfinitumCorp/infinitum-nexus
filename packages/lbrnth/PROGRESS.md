@@ -10,8 +10,9 @@ Done:
   `revert`, client `revert`, and a "Revert version" form in the existing history panel (no restyle; counts toward the
   AdMob interstitial cap like a commit; HRVST records only product/ok/status). Tests in `merge.test.ts` and
   `page-hooks.test.ts`.
-- Verified: lbrnth 107/107 + typecheck, lbrnth-client 7/7 + typecheck. No Android target changed in this step (gate
-  last run earlier today on apps/veil-android).
+- Verified: lbrnth 107/107 + typecheck, lbrnth-client 7/7 + typecheck.
+- Android gate (apps/veil-android, unchanged): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK
+  installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
 
 ## 2026-12-03 (feat/labyrinth-8h-claude-build)
 

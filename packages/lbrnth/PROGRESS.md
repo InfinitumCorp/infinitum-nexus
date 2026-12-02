@@ -7,7 +7,10 @@ Done:
   host; 1-200 characters on one line; max 200 matches with `truncated`; binary, NUL, invalid UTF-8 and files over
   1 MiB counted in `skipped`), session `search`, HTTP `search`, client `search`, and a search form in the existing
   "Version history & changes" panel (existing markup/styles). Tests in `merge.test.ts` (service + HTTP).
-- Verified: lbrnth 101/101 + typecheck, lbrnth-client 7/7, lbrnth-openclaw 8/8, apps/lbrnth-host green.
+- OpenClaw plugin: read-only `labyrinth_search` tool (on by default) searches the agent's own `products/openclaw/`
+  files in the latest version of a branch; other products' matches are dropped before the model sees them.
+  Manifest regenerated; 9/9 tests, build passes.
+- Verified: lbrnth 101/101 + typecheck, lbrnth-client 7/7, lbrnth-openclaw 9/9 + build, apps/lbrnth-host green.
 - Android gate (only Android target is apps/veil-android; unchanged): `assembleDebug`, `testDebugUnitTest` (NO-SOURCE)
   and `lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive,
   no FATAL EXCEPTION in logcat. No APK, AAR or keystore committed.

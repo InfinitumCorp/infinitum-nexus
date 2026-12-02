@@ -30,6 +30,10 @@ const changesParams = Type.Object({
   repo, branch,
   commit: Type.String({ description: "Version id (or its first 7+ characters) from labyrinth_history." }),
 }, { additionalProperties: false });
+const searchParams = Type.Object({
+  repo, branch,
+  query: Type.String({ minLength: 1, maxLength: 200, description: "Text to find (case-insensitive, one line, not a pattern)." }),
+}, { additionalProperties: false });
 const saveParams = Type.Object({
   repo, path, branch,
   content: Type.String({ description: "Full new file content (text, up to 1 MiB)." }),
@@ -73,6 +77,14 @@ export function labyrinthToolDefinitions(make: (settings: Settings) => Labyrinth
       parameters: changesParams,
       workspaceAccess: false as const,
       execute: (p: Static<typeof changesParams>, config: Settings, context?: Context) => make(config).changes(p.repo, p.commit, p.branch, context?.signal),
+    },
+    {
+      name: "labyrinth_search",
+      label: "Labyrinth: search files",
+      description: "Find lines containing some text in the agent's own files in the latest version of a branch (case-insensitive, up to 200 matches).",
+      parameters: searchParams,
+      workspaceAccess: false as const,
+      execute: (p: Static<typeof searchParams>, config: Settings, context?: Context) => make(config).search(p.repo, p.query, p.branch, context?.signal),
     },
     {
       name: "labyrinth_save",

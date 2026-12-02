@@ -164,6 +164,20 @@ export class LabyrinthTools {
     return { repo: target.name, commit: found.id, parent: found.parent, files, truncated };
   }
 
+  /**
+   * Case-insensitive text search in the latest version of a branch, over this agent's own files only.
+   * Other products' matches are dropped before anything reaches the model.
+   */
+  async search(repo: string, query: string, branch = "main", signal?: AbortSignal): Promise<{ repo: string; branch: string; commit: string; matches: Array<{ path: string; line: number; text: string }>; truncated: boolean }> {
+    const target = await this.#repository(repo, signal);
+    const name = text(branch, "branch", 200);
+    const commit = target.branches[name];
+    if (!commit) throw new LabyrinthToolError(404, `Labyrinth: branch ${JSON.stringify(name)} has no commits`);
+    const found = await this.#call<{ matches: Array<{ path: string; line: number; text: string }>; truncated: boolean }>("search", { repo: target.id, commit, query: text(query, "query", 200) }, signal);
+    const matches = found.matches.filter(m => m.path.startsWith(PREFIX)).map(m => ({ path: m.path.slice(PREFIX.length), line: m.line, text: m.text }));
+    return { repo: target.name, branch: name, commit, matches, truncated: found.truncated };
+  }
+
   async history(repo: string, branch = "main", limit = 20, signal?: AbortSignal): Promise<CommitSummary[]> {
     const target = await this.#repository(repo, signal);
     const n = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), 100) : 20;

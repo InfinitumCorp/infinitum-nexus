@@ -26,6 +26,7 @@
       "labyrinth_read",
       "labyrinth_history",
       "labyrinth_changes",
+      "labyrinth_search",
       "labyrinth_save"
     ]
   },

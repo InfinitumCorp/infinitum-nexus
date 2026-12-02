@@ -199,6 +199,11 @@ bind('more-history', 'click', async () => {
   renderHistory(); notice(`${state.history.length} versions loaded.`);
 });
 bind('diff', 'click', async () => { if (!state.commit) return; const changes = await rpc('diff', { repo: state.repo.id, from: state.commit.parent, to: state.commit.id, patch: true }); $('changes').textContent = changes.map(c => `${c.kind.toUpperCase()}  ${c.path}\n  ${c.before ?? '∅'} → ${c.after ?? '∅'}${typeof c.patch === 'string' ? `\n\n${c.patch}` : c.before && c.after ? '\n  (binary or too large to show line changes)' : ''}`).join('\n\n') || 'No file changes.'; });
+bind('search-files', 'submit', async () => {
+  if (!state.commit) { notice('Commit a file before searching.'); return; }
+  const r = await rpc('search', { repo: state.repo.id, commit: state.commit.id, query: $('search-text').value });
+  $('search-results').textContent = (r.matches.map(m => `${m.path}:${m.line}  ${m.text}`).join('\n') || 'No matches.') + (r.truncated ? '\n(first matches only; narrow the search)' : '') + (r.skipped ? `\n${r.skipped} binary or oversized file(s) not searched.` : '');
+});
 async function loadMembers() { const members = await rpc('members'); table('members', ['Member CID', 'Role'], members.map(m => [m.cid, m.role])); }
 bind('load-members', 'click', loadMembers);
 function clearAgentToken() { $('agent-token').value = ''; $('agent-token-box').hidden = true; }

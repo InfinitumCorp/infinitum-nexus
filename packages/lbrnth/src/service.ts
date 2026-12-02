@@ -8,6 +8,10 @@ import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } f
 import { mergeText, unifiedPatch } from "./textmerge.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const PATCH_BUDGET = 1024 * 1024;
+/** Search ceilings: matches returned, characters kept per matching line, and bytes of one file scanned. */
+const SEARCH_MAX_MATCHES = 200, SEARCH_LINE_CHARS = 240, SEARCH_FILE_BYTES = 1024 * 1024;
+export type SearchMatch = { path: string; line: number; text: string };
+export type SearchResult = { matches: SearchMatch[]; truncated: boolean; skipped: number };
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
@@ -407,6 +411,33 @@ export class Labyrinth {
       });
     }, repoId);
   }
+  /**
+   * Case-insensitive literal search over the UTF-8 text files of one version (no regular expressions, so a
+   * query can never stall the host). Binary, NUL-containing and files over 1 MiB are counted in `skipped`.
+   * At most 200 matches come back; `truncated` says there were more. Paths are searched in sorted order.
+   */
+  search(cid: string, orgId: string, repoId: string, commitId: string, query: string, limit = SEARCH_MAX_MATCHES): SearchResult {
+    return this.#run(cid, orgId, "repo:read", "search.read", (org): SearchResult => {
+      if (typeof query !== "string" || query.length < 1 || query.length > 200 || query.includes("\n") || query.includes("\0")) fail("invalid", "Search text must be 1-200 characters on one line");
+      if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_MATCHES) fail("invalid", `limit must be 1-${SEARCH_MAX_MATCHES}`);
+      const repo = this.#repo(org, repoId); const c = this.#commit(repo, commitId);
+      const needle = query.toLowerCase(); const decoder = new TextDecoder("utf-8", { fatal: true });
+      const matches: SearchMatch[] = []; let skipped = 0, truncated = false;
+      for (const path of Object.keys(c.tree).sort()) {
+        const bytes = Buffer.from(repo.objects[c.tree[path]], "base64");
+        let body: string;
+        try { if (bytes.length > SEARCH_FILE_BYTES || bytes.includes(0)) throw new Error("skip"); body = decoder.decode(bytes); } catch { skipped++; continue; }
+        const lines = body.split(/\r\n|\n|\r/);
+        for (let i = 0; i < lines.length; i++) {
+          if (!lines[i].toLowerCase().includes(needle)) continue;
+          if (matches.length >= limit) { truncated = true; break; }
+          matches.push({ path, line: i + 1, text: lines[i].slice(0, SEARCH_LINE_CHARS) });
+        }
+        if (truncated) break;
+      }
+      return { matches, truncated, skipped };
+    }, repoId);
+  }
   /** Trusted auth adapter records credential issuance without storing any bearer in audit. */
   recordCredentialIssue(cid: string, orgId: string) {
     this.#run(cid, orgId, "repo:read", "credential.issue", () => undefined);
@@ -429,6 +460,7 @@ export class Labyrinth {
       readFile: (repo: string, commit: string, path: string) => this.readFile(cid, orgId, repo, commit, path),
       history: (repo: string, branch?: string, limit?: number, before?: string) => this.history(cid, orgId, repo, branch, limit, before),
       diff: (repo: string, from: string | null, to: string, options?: { patch?: boolean }) => this.diff(cid, orgId, repo, from, to, options),
+      search: (repo: string, commit: string, query: string, limit?: number) => this.search(cid, orgId, repo, commit, query, limit),
       createBranch: (repo: string, name: string, from: string | null) => this.createBranch(cid, orgId, repo, name, from),
       setBranchProtection: (repo: string, name: string, protect: boolean) => this.setBranchProtection(cid, orgId, repo, name, protect),
       deleteBranch: (repo: string, name: string, expectedHead: string | null) => this.deleteBranch(cid, orgId, repo, name, expectedHead),

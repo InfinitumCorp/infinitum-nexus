@@ -47,6 +47,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "branch": return session.createBranch(text(p.repo), text(p.name), head(p.from));
     case "protect-branch": return session.setBranchProtection(text(p.repo), text(p.name), p.protect === true ? true : p.protect === false ? false : invalid());
     case "delete-branch": return session.deleteBranch(text(p.repo), text(p.name), head(p.expectedHead));
+    case "search": return session.search(text(p.repo), text(p.commit), text(p.query), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "tag": return session.createTag(text(p.repo), text(p.name), text(p.commit));
     case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message), resolutions: resolutions(p.resolutions) });
     case "members": return session.members();

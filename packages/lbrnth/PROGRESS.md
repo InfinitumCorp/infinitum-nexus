@@ -1,5 +1,17 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 (feat/labyrinth-8h-claude-build)
+
+Done:
+- Text search in a version: `Labyrinth.search` (case-insensitive literal match, no regex so a query cannot stall the
+  host; 1-200 characters on one line; max 200 matches with `truncated`; binary, NUL, invalid UTF-8 and files over
+  1 MiB counted in `skipped`), session `search`, HTTP `search`, client `search`, and a search form in the existing
+  "Version history & changes" panel (existing markup/styles). Tests in `merge.test.ts` (service + HTTP).
+- Verified: lbrnth 101/101 + typecheck, lbrnth-client 7/7, lbrnth-openclaw 8/8, apps/lbrnth-host green.
+- Android gate (only Android target is apps/veil-android; unchanged): `assembleDebug`, `testDebugUnitTest` (NO-SOURCE)
+  and `lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive,
+  no FATAL EXCEPTION in logcat. No APK, AAR or keystore committed.
+
 ## 2026-12-02, 12-hour session (feat/labyrinth-8h-claude-build)
 
 Done:

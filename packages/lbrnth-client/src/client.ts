@@ -31,6 +31,7 @@ export type LabyrinthCommand =
   | { action: "save"; repo: string; path: string; content: string; encoding?: "utf-8" | "base64"; expectedHead: string | null; message?: string; branch?: string }
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
   | { action: "history"; repo: string; branch?: string; limit?: number; before?: string }
+  | { action: "search"; repo: string; commit: string; query: string; limit?: number }
   | { action: "diff"; repo: string; from: string | null; to: string; patch?: boolean }
   | { action: "provision" }
   | { action: "token" }
@@ -104,6 +105,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     history: (repo: string, branch?: string, limit?: number, before?: string) => send<ArtifactCommit[]>({ action: "history", repo, branch, limit, before }),
     /** With `patch`, text files carry a unified line patch (null for binary or oversized files). */
     diff: (repo: string, from: string | null, to: string, patch?: boolean) => send<{ path: string; before: string | null; after: string | null; kind: string; patch?: string | null }[]>({ action: "diff", repo, from, to, patch }),
+    /** Case-insensitive literal text search over the text files of one version (max 200 matches). */
+    search: (repo: string, commit: string, query: string, limit?: number) => send<{ matches: { path: string; line: number; text: string }[]; truncated: boolean; skipped: number }>({ action: "search", repo, commit, query, limit }),
     /** User-invoked consent only; requires direct CID login, not a repository token. */
     consent: (scopes: ("repo:read" | "repo:write" | "repo:admin")[]) => send<unknown>({ action: "consent", scopes }),
     /** Same-origin CID cookie only; keep the returned repository-only bearer in memory. */

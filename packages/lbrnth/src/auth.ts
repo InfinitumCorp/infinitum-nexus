@@ -128,6 +128,7 @@ export class CidLabyrinth {
       readFile: (repo: string, commit: string, path: string) => call((cid, org) => this.#lab.readFile(cid, org, repo, commit, path)),
       history: (repo: string, branch?: string, limit?: number, before?: string) => call((cid, org) => this.#lab.history(cid, org, repo, branch, limit, before)),
       diff: (repo: string, from: string | null, to: string, options?: { patch?: boolean }) => call((cid, org) => this.#lab.diff(cid, org, repo, from, to, options)),
+      search: (repo: string, commit: string, query: string, limit?: number) => call((cid, org) => this.#lab.search(cid, org, repo, commit, query, limit)),
       createBranch: (repo: string, name: string, from: string | null) => call((cid, org) => this.#lab.createBranch(cid, org, repo, name, from)),
       setBranchProtection: (repo: string, name: string, protect: boolean) => call((cid, org) => this.#lab.setBranchProtection(cid, org, repo, name, protect)),
       deleteBranch: (repo: string, name: string, expectedHead: string | null) => call((cid, org) => this.#lab.deleteBranch(cid, org, repo, name, expectedHead)),

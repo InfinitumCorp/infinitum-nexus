@@ -212,3 +212,33 @@ test("HTTP protect-branch needs a boolean and blocks direct commits", async () =
   send({ action: "protect-branch", repo: repo.id, name: "main", protect: false });
   send({ action: "commit", repo: repo.id, expectedHead: base.id, message: "ok", changes: { "b.txt": "b" } });
 });
+
+test("search finds literal text case-insensitively, skips binary files and bounds results", () => {
+  const s = setup();
+  const c = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "s", changes: { "src/a.ts": "one\nHello World\r\nthree HELLO", "big.txt": "x".repeat(1024 * 1024 + 1), "bin.dat": Uint8Array.of(0x68, 0x65, 0x6c, 0x6c, 0x6f, 0), "bad.txt": Uint8Array.of(0xff, 0xfe, 0x68) }});
+  const r = s.sdk.search(s.repo.id, c.id, "hello");
+  assert.deepEqual(r.matches, [{ path: "src/a.ts", line: 2, text: "Hello World" }, { path: "src/a.ts", line: 3, text: "three HELLO" }]);
+  assert.equal(r.truncated, false);
+  assert.equal(r.skipped, 4); // big.txt, bin.dat, bad.txt, c.bin
+  assert.equal(s.sdk.search(s.repo.id, c.id, "hello", 1).truncated, true);
+  assert.deepEqual(s.sdk.search(s.repo.id, c.id, "nothing-here").matches, []);
+  // regex characters are literal
+  assert.deepEqual(s.sdk.search(s.repo.id, c.id, ".*").matches, []);
+  error(() => s.sdk.search(s.repo.id, c.id, ""), "invalid");
+  error(() => s.sdk.search(s.repo.id, c.id, "a\nb"), "invalid");
+  error(() => s.sdk.search(s.repo.id, c.id, "x".repeat(201)), "invalid");
+  error(() => s.sdk.search(s.repo.id, c.id, "a", 0), "invalid");
+  error(() => s.sdk.search(s.repo.id, "0".repeat(64), "a"), "not_found");
+});
+
+test("HTTP search needs a session, a text query and a numeric limit, and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "search-http" }) as { id: string };
+  const c = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "needle in a haystack" } }) as { id: string };
+  const r = send({ action: "search", repo: repo.id, commit: c.id, query: "NEEDLE" }) as { matches: { path: string; line: number }[] };
+  assert.deepEqual(r.matches.map(m => [m.path, m.line]), [["products/veil/a.txt", 1]]);
+  assert.throws(() => send({ action: "search", repo: repo.id, commit: c.id, query: "needle", limit: "5" }));
+  assert.throws(() => send({ action: "search", repo: repo.id, commit: c.id, query: "needle", cid: "someone" }));
+  assert.throws(() => send({ action: "search", repo: repo.id, commit: c.id }));
+});

@@ -2,7 +2,8 @@
 export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string> }
 export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
 export type MergeResult =
-  | { status: "up-to-date" | "fast-forward" | "merged"; commit: ArtifactCommit; base: string | null }
+  | { status: "up-to-date" | "fast-forward"; commit: ArtifactCommit; base: string | null }
+  | { status: "merged"; commit: ArtifactCommit; base: string | null; textMerged: string[] }
   | { status: "conflict"; conflicts: string[]; base: string | null };
 export interface EncodedArtifact { content: string; encoding: "utf-8" | "base64" }
 export type ArtifactChanges = Record<string, string | EncodedArtifact | null>;

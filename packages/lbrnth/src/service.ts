@@ -5,6 +5,7 @@ import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin 
 import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResult, Organization, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
+import { mergeText } from "./textmerge.ts";
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
@@ -249,9 +250,10 @@ export class Labyrinth {
   }
   /**
    * Merge branch `source` into branch `target`, file by file against their nearest common ancestor.
-   * A path changed on only one side takes that side; a path changed identically on both is kept;
-   * a path changed differently on both is a conflict and nothing is written. Content is never
-   * line-merged, so binary artifacts stay byte-exact. `expectedHead` guards the target head.
+   * A path changed on only one side takes that side; a path changed identically on both is kept.
+   * A UTF-8 text file changed on both sides is merged line by line when the edits do not overlap
+   * (listed in `textMerged`); anything else changed differently on both is a conflict and nothing is
+   * written. Binary artifacts are never line-merged and stay byte-exact. `expectedHead` guards the target head.
    */
   merge(cid: string, orgId: string, repoId: string, input: MergeInput): MergeResult {
     return this.#run(cid, orgId, "repo:write", `merge:${String(input?.source)}>${String(input?.target)}`, (org): MergeResult => {
@@ -274,12 +276,18 @@ export class Labyrinth {
       const base = mergeBase(byId, target, source!);
       const baseTree = base ? byId.get(base)!.tree : {};
       const ours = byId.get(target)!.tree; const theirs = sourceCommit.tree;
-      const tree: Record<string, string> = {}; const conflicts: string[] = [];
+      const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = [];
+      const bytes = (id: string) => Buffer.from(repo.objects[id], "base64");
       for (const path of [...new Set([...Object.keys(baseTree), ...Object.keys(ours), ...Object.keys(theirs)])].sort()) {
         const b = own(baseTree, path) ? baseTree[path] : null;
         const o = own(ours, path) ? ours[path] : null;
         const t = own(theirs, path) ? theirs[path] : null;
-        const pick = o === t ? o : b === o ? t : b === t ? o : undefined;
+        let pick = o === t ? o : b === o ? t : b === t ? o : undefined;
+        if (pick === undefined && b !== null && o !== null && t !== null) {
+          // Both sides edited the same text file: merge it line by line when the edits do not overlap.
+          const result = mergeText(bytes(b), bytes(o), bytes(t));
+          if (result) { const id = hashBytes(result); repo.objects[id] = Buffer.from(result).toString("base64"); pick = id; textMerged.push(path); }
+        }
         if (pick === undefined) conflicts.push(path);
         else if (pick !== null) tree[path] = pick;
       }
@@ -289,7 +297,7 @@ export class Labyrinth {
       const commit: Commit = { ...data, id: commitHash(data) };
       if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
       repo.branches[input.target] = commit.id;
-      return { status: "merged", commit, base };
+      return { status: "merged", commit, base, textMerged };
     }, repoId);
   }
   history(cid: string, orgId: string, repoId: string, branch = "main", limit = 100, before?: string): Commit[] {

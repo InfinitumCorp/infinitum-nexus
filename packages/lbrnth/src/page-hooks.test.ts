@@ -121,13 +121,13 @@ test("merging asks for the selected branch as target with its head; a conflict i
 });
 
 test("a clean merge reloads the workspace and reports it", async () => {
-  const p = page({ bridge: null, branches: { main: "head-main", feature: "head-f" }, replies: { merge: { status: "merged", commit: { id: "m1" }, base: "b" } } });
+  const p = page({ bridge: null, branches: { main: "head-main", feature: "head-f" }, replies: { merge: { status: "merged", commit: { id: "m1" }, base: "b", textMerged: ["products/veil/a.txt", "products/veil/b.txt"] } } });
   await p.settle();
   p.el("repo-name").value = "secret-project";
   await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
   p.el("merge-source").value = "feature";
   const lists = p.rpcBodies.filter(b => b.action === "list").length;
   await p.listeners.get("merge-branch:submit")!({ preventDefault() {} }); await p.settle();
-  assert.equal(p.el("notice").textContent, "Merged feature into main.");
+  assert.equal(p.el("notice").textContent, "Merged feature into main. 2 text files were combined line by line.");
   assert.equal(p.rpcBodies.filter(b => b.action === "list").length, lists + 1);
 });

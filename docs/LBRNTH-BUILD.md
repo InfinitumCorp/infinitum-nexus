@@ -104,10 +104,15 @@ by the server, and traversal or malformed content rejects the whole transaction.
 - Target already contains source: `up-to-date`, nothing changes. Target is an ancestor of source (or empty):
   `fast-forward`, the target ref moves and no commit is created.
 - Otherwise the merge is file by file against the nearest common ancestor (an empty tree for unrelated
-  histories). A path changed on one side takes that side; changed identically on both is kept; changed
-  differently on both (including edit vs delete) is a conflict. Conflicts return `{ status: "conflict",
-  conflicts: [paths] }` and write nothing, so the client resolves them with an ordinary commit and merges again.
-- Files are never line-merged, so binary artifacts stay byte-exact.
+  histories). A path changed on one side takes that side; changed identically on both is kept.
+- A UTF-8 text file both sides edited is merged line by line (diff3 over Myers diffs) when no region was
+  changed on both sides; such paths are listed in `textMerged`. Line terminators are kept byte for byte.
+  Text merging is skipped (the path conflicts) for content with NUL bytes or invalid UTF-8, files over 1 MiB
+  or 20,000 lines, and rewrites of more than 2,000 lines per side (`src/textmerge.ts`).
+- Anything else changed differently on both sides (overlapping lines, binary edits, edit vs delete, two
+  different additions) is a conflict. Conflicts return `{ status: "conflict", conflicts: [paths] }` and write
+  nothing, so the client resolves them with an ordinary commit and merges again.
+- Binary artifacts are never line-merged and stay byte-exact.
 - A merge commit stores the source head as `merged` (its second parent). The commit hash includes `merged` only
   when present, so every existing commit id and snapshot still verifies. Integrity checks require the merged
   parent to exist earlier in the snapshot. `history` follows first parents.
@@ -204,6 +209,6 @@ This is a source build and local verification, not a production activation. Host
 credentials, a real billing authority and organization allowlist were not supplied.
 The existing encrypted file adapter still requires one long-lived writer with
 persistent disk. It is not suitable for ephemeral serverless disks; use the
-Postgres-backed hosted service in [LBRNTH-HOSTED.md](LBRNTH-HOSTED.md). Live billing/KMS, Git wire protocol, line-level merge resolution, firmware sync
+Postgres-backed hosted service in [LBRNTH-HOSTED.md](LBRNTH-HOSTED.md). Live billing/KMS, Git wire protocol, interactive conflict resolution, firmware sync
 and new implementations for registry-only products remain separate work. No
 production domains, DNS, package registry or unrelated product code is changed.

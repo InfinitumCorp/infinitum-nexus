@@ -63,10 +63,13 @@ export interface MergeInput {
  * "up-to-date": target already contains source; nothing written.
  * "fast-forward": target moved to the source head; no new commit.
  * "merged": a new merge commit with parent = target head and merged = source head.
- * "conflict": nothing written; the paths both branches changed differently since the merge base.
+ * "conflict": nothing written; the paths both branches changed differently since the merge base
+ *   (overlapping text edits, binary edits, or an edit on one side and a deletion on the other).
  */
 export type MergeResult =
-  | { status: "up-to-date" | "fast-forward" | "merged"; commit: Commit; base: string | null }
+  | { status: "up-to-date" | "fast-forward"; commit: Commit; base: string | null }
+  /** `textMerged`: text files both branches edited, combined line by line without overlap. */
+  | { status: "merged"; commit: Commit; base: string | null; textMerged: string[] }
   | { status: "conflict"; conflicts: string[]; base: string | null };
 export interface CommitInput {
   branch: string;

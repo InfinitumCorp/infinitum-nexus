@@ -242,3 +242,81 @@ test("HTTP search needs a session, a text query and a numeric limit, and refuses
   assert.throws(() => send({ action: "search", repo: repo.id, commit: c.id, query: "needle", cid: "someone" }));
   assert.throws(() => send({ action: "search", repo: repo.id, commit: c.id }));
 });
+
+test("revert undoes one commit with a new commit and keeps history", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "change a, add d, delete b", changes: { "a.txt": "a1", "d.txt": "d1", "b.txt": null } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "later", changes: { "e.txt": "e1" } });
+  const r = s.sdk.revert(s.repo.id, { branch: "main", commit: c1.id, expectedHead: c2.id });
+  assert.equal(r.status, "reverted");
+  if (r.status !== "reverted") return;
+  assert.equal(r.commit.parent, c2.id); assert.equal(r.commit.merged, undefined);
+  assert.equal(r.commit.message, 'Revert "change a, add d, delete b"');
+  assert.equal(r.commit.id, commitHash(r.commit));
+  assert.deepEqual(Object.keys(r.commit.tree).sort(), ["a.txt", "b.txt", "c.bin", "e.txt"]);
+  assert.equal(text(s, r.commit.id, "a.txt"), "a0"); assert.equal(text(s, r.commit.id, "b.txt"), "b0"); assert.equal(text(s, r.commit.id, "e.txt"), "e1");
+  assert.deepEqual(s.sdk.history(s.repo.id, "main").map(x => x.id), [r.commit.id, c2.id, c1.id, s.base.id]);
+});
+
+test("revert combines non-overlapping text edits made since and reports overlaps as conflicts", () => {
+  const s = setup();
+  const base = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "lines", changes: { "t.txt": "1\n2\n3\n4\n5\n" } });
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: base.id, message: "edit line 1", changes: { "t.txt": "one\n2\n3\n4\n5\n" } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "edit line 5", changes: { "t.txt": "one\n2\n3\n4\nfive\n" } });
+  const r = s.sdk.revert(s.repo.id, { branch: "main", commit: c1.id, expectedHead: c2.id, message: "Undo line 1" });
+  assert.equal(r.status, "reverted");
+  if (r.status !== "reverted") return;
+  assert.deepEqual(r.textMerged, ["t.txt"]);
+  assert.equal(text(s, r.commit.id, "t.txt"), "1\n2\n3\n4\nfive\n");
+  const c3 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: r.commit.id, message: "edit line 1 again", changes: { "t.txt": "uno\n2\n3\n4\nfive\n" } });
+  const c4 = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "f", changes: { "a.txt": "af" } });
+  const again = s.sdk.revert(s.repo.id, { branch: "main", commit: c1.id, expectedHead: c3.id });
+  assert.deepEqual(again, { status: "conflict", conflicts: ["t.txt"] });
+  assert.equal(head(s, "main"), c3.id);
+  void c4;
+});
+
+test("revert refuses merge commits, foreign versions, stale heads, protected branches and no-ops", () => {
+  const s = setup();
+  const m = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "m", changes: { "a.txt": "am" } });
+  const f = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "f", changes: { "b.txt": "bf" } });
+  const mc = merged(s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "Merge feature" }));
+  error(() => s.sdk.revert(s.repo.id, { branch: "main", commit: mc.id, expectedHead: mc.id }), "invalid");
+  error(() => s.sdk.revert(s.repo.id, { branch: "feature", commit: m.id, expectedHead: f.id }), "invalid");
+  error(() => s.sdk.revert(s.repo.id, { branch: "main", commit: m.id, expectedHead: m.id }), "conflict");
+  error(() => s.sdk.revert(s.repo.id, { branch: "main", commit: "nope", expectedHead: mc.id }), "not_found");
+  error(() => s.sdk.revert(s.repo.id, { branch: "ghost", commit: m.id, expectedHead: mc.id }), "not_found");
+  error(() => s.sdk.revert(s.repo.id, { branch: "main", commit: m.id, expectedHead: mc.id, message: "  " }), "invalid");
+  const r = s.sdk.revert(s.repo.id, { branch: "main", commit: m.id, expectedHead: mc.id });
+  assert.equal(r.status, "reverted");
+  if (r.status !== "reverted") return;
+  error(() => s.sdk.revert(s.repo.id, { branch: "main", commit: m.id, expectedHead: r.commit.id }), "invalid");
+  s.sdk.setBranchProtection(s.repo.id, "main", true);
+  error(() => s.sdk.revert(s.repo.id, { branch: "main", commit: f.id, expectedHead: r.commit.id }), "forbidden");
+});
+
+test("revert can undo the first commit of a branch and needs write access", () => {
+  const s = setup();
+  const root = s.sdk.createBranch(s.repo.id, "empty", null);
+  void root;
+  const first = s.sdk.commit(s.repo.id, { branch: "empty", expectedHead: null, message: "first", changes: { "x.txt": "x" } });
+  const second = s.sdk.commit(s.repo.id, { branch: "empty", expectedHead: first.id, message: "second", changes: { "y.txt": "y" } });
+  const r = s.sdk.revert(s.repo.id, { branch: "empty", commit: first.id, expectedHead: second.id });
+  assert.equal(r.status, "reverted");
+  if (r.status === "reverted") assert.deepEqual(Object.keys(r.commit.tree), ["y.txt"]);
+  const readonly = new Labyrinth({ ...s.opts, can: (_c, _p, scope) => scope === "repo:read" });
+  assert.throws(() => readonly.revert("alice", "client-a", s.repo.id, { branch: "main", commit: s.base.id, expectedHead: s.base.id }), (e: unknown) => e instanceof LabyrinthError);
+});
+
+test("HTTP revert uses the CID session, guards the head and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "revert-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  const c1 = send({ action: "commit", repo: repo.id, expectedHead: base.id, message: "edit", changes: { "a.txt": "b" } }) as { id: string };
+  assert.throws(() => send({ action: "revert", repo: repo.id, branch: "main", commit: c1.id, expectedHead: base.id }));
+  assert.throws(() => send({ action: "revert", repo: repo.id, branch: "main", commit: c1.id, expectedHead: c1.id, cid: "someone" }));
+  assert.throws(() => send({ action: "revert", repo: repo.id, branch: "main", commit: 5, expectedHead: c1.id }));
+  const r = send({ action: "revert", repo: repo.id, branch: "main", commit: c1.id, expectedHead: c1.id }) as { status: string; commit: { tree: Record<string, string>; message: string } };
+  assert.equal(r.status, "reverted"); assert.equal(r.commit.message, 'Revert "edit"');
+});

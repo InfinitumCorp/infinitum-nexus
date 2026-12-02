@@ -177,6 +177,15 @@ bind('merge-branch', 'submit', async () => {
   await afterChange(result.status === 'up-to-date' ? `${state.branch} already contains ${source}.` : result.status === 'fast-forward' ? `${state.branch} moved forward to ${source}.` : `Merged ${source} into ${state.branch}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
   if (result.status === 'merged') ads?.committed();
 });
+bind('revert-version', 'submit', async () => {
+  if (!state.commit) { notice('Select a version to revert.'); return; }
+  if (!discard()) return;
+  const result = await rpc('revert', { repo: state.repo.id, branch: state.branch, commit: state.commit.id, expectedHead: state.repo.branches[state.branch] ?? null });
+  if (result.status === 'conflict') { notice(`Not reverted: ${result.conflicts.join(', ')} changed since that version. Nothing was written.`); return; }
+  clearEditor();
+  await afterChange(`Reverted ${state.commit.id.slice(0, 9)} on ${state.branch}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
+  ads?.committed();
+});
 bind('protect-branch', 'submit', async () => {
   const name = state.branch; const on = !(state.repo.protectedBranches ?? []).includes(name);
   await rpc('protect-branch', { repo: state.repo.id, name, protect: on });

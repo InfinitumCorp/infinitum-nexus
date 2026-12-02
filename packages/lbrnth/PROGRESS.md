@@ -1,5 +1,18 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 later (feat/labyrinth-8h-claude-build)
+
+Done:
+- Revert: `Labyrinth.revert` undoes one non-merge commit on a branch with a new commit (history never rewritten).
+  Paths go back to the parent's version when the branch still holds the commit's version; non-overlapping text edits
+  made since are combined line by line; anything else is a `conflict` listing paths, nothing written. Refuses merge
+  commits, versions not on the branch, stale heads, protected branches and no-op reverts. Session `revert`, HTTP
+  `revert`, client `revert`, and a "Revert version" form in the existing history panel (no restyle; counts toward the
+  AdMob interstitial cap like a commit; HRVST records only product/ok/status). Tests in `merge.test.ts` and
+  `page-hooks.test.ts`.
+- Verified: lbrnth 107/107 + typecheck, lbrnth-client 7/7 + typecheck. No Android target changed in this step (gate
+  last run earlier today on apps/veil-android).
+
 ## 2026-12-03 (feat/labyrinth-8h-claude-build)
 
 Done:

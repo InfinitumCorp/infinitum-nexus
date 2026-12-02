@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Labyrinth } from "./service.ts";
 import { LabyrinthError } from "./model.ts";
-import type { CommitInput, LabyrinthOptions, MergeInput, Role, Scope, LabyrinthStorage } from "./model.ts";
+import type { CommitInput, LabyrinthOptions, MergeInput, RevertInput, Role, Scope, LabyrinthStorage } from "./model.ts";
 import { labyrinthProduct } from "@infinitum/lbrnth-client";
 
 export interface CidLabyrinthOptions extends Pick<LabyrinthOptions, "entitled" | "clock" | "limits"> {
@@ -134,6 +134,7 @@ export class CidLabyrinth {
       deleteBranch: (repo: string, name: string, expectedHead: string | null) => call((cid, org) => this.#lab.deleteBranch(cid, org, repo, name, expectedHead)),
       createTag: (repo: string, name: string, commit: string) => call((cid, org) => this.#lab.createTag(cid, org, repo, name, commit)),
       merge: (repo: string, input: MergeInput) => call((cid, org) => this.#lab.merge(cid, org, repo, input)),
+      revert: (repo: string, input: RevertInput) => call((cid, org) => this.#lab.revert(cid, org, repo, input)),
       members: () => call((cid, org) => this.#lab.members(cid, org)),
       setMember: (member: string, role: Role | null) => adminCall((cid, org) => {
         // Labyrinth role is explicit, but the target must still belong to the same CID directory org.

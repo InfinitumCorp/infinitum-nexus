@@ -79,6 +79,20 @@ export type MergeResult =
   /** `textMerged`: text files both branches edited, combined line by line without overlap. */
   | { status: "merged"; commit: Commit; base: string | null; textMerged: string[]; resolved: string[] }
   | { status: "conflict"; conflicts: string[]; base: string | null };
+export interface RevertInput {
+  /** Branch that receives the revert commit. */
+  branch: string;
+  /** The (non-merge) commit whose changes are undone; it must be part of the branch. */
+  commit: string;
+  /** Mandatory compare-and-swap on the branch head. */
+  expectedHead: string | null;
+  /** Defaults to `Revert "<message of the commit>"`. */
+  message?: string;
+}
+/** "reverted": a new commit with the branch head as parent. "conflict": nothing written; paths edited since in a way that cannot be combined. */
+export type RevertResult =
+  | { status: "reverted"; commit: Commit; textMerged: string[] }
+  | { status: "conflict"; conflicts: string[] };
 export interface CommitInput {
   branch: string;
   /** Mandatory compare-and-swap: null for the initial commit. Prevents lost updates. */

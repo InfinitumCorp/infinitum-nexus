@@ -158,3 +158,15 @@ test("protect toggles from the repository's protected list and names the selecte
   assert.deepEqual({ ...body }, { action: "protect-branch", product: "cumulus-mail", repo: "repo-secret-id", name: "main", protect: true });
   assert.equal(p.el("notice").textContent, "main is protected: it changes only by merge.");
 });
+
+test("reverting the selected version sends the branch and head and reports the result; conflicts write nothing", async () => {
+  const commit = { id: "c1234567890", parent: null, tree: {}, author: "cid", message: "change", at: "2026-12-03T00:00:00Z" };
+  const p = page({ bridge: null, branches: { main: "c1234567890" }, replies: { history: [commit], revert: { status: "reverted", commit: { id: "r1" }, textMerged: [] } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("revert-version:submit")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "revert")!;
+  assert.deepEqual({ ...body }, { action: "revert", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", commit: "c1234567890", expectedHead: "c1234567890" });
+  assert.equal(p.el("notice").textContent, "Reverted c12345678 on main.");
+});

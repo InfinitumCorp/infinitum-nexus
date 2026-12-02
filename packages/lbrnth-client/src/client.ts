@@ -40,6 +40,7 @@ export type LabyrinthCommand =
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
   | { action: "history"; repo: string; branch?: string; limit?: number; before?: string }
   | { action: "file-history"; repo: string; branch: string; path: string; limit?: number }
+  | { action: "blame"; repo: string; commit: string; path: string }
   | { action: "search"; repo: string; commit: string; query: string; limit?: number }
   | { action: "diff"; repo: string; from: string | null; to: string; patch?: boolean }
   | { action: "provision" }
@@ -119,6 +120,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     diff: (repo: string, from: string | null, to: string, patch?: boolean) => send<{ path: string; before: string | null; after: string | null; kind: string; patch?: string | null }[]>({ action: "diff", repo, from, to, patch }),
     /** Versions on a branch (newest first) where one path was added, changed or deleted (limit 1-200). */
     fileHistory: (repo: string, branch: string, path: string, limit?: number) => send<{ commits: ArtifactCommit[]; truncated: boolean }>({ action: "file-history", repo, branch, path, limit }),
+    /** Which version introduced each line of a text file in one version (first-parent history). `lines[i].commit` indexes `commits`. */
+    blame: (repo: string, commit: string, path: string) => send<{ commits: ArtifactCommit[]; lines: { commit: number; text: string }[] }>({ action: "blame", repo, commit, path }),
     /** Case-insensitive literal text search over the text files of one version (max 200 matches). */
     search: (repo: string, commit: string, query: string, limit?: number) => send<{ matches: { path: string; line: number; text: string }[]; truncated: boolean; skipped: number }>({ action: "search", repo, commit, query, limit }),
     /** User-invoked consent only; requires direct CID login, not a repository token. */

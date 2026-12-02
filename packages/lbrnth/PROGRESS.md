@@ -132,3 +132,17 @@ Done:
   page ("Show versions that changed the open file", under Version history & changes). No layout restyle.
 - Tests: service (limit, no-op rewrite skipped, delete, unknown path/branch), HTTP (identity claims refused), page.
   lbrnth 115/115, typecheck clean; lbrnth-client 7/7; lbrnth-openclaw 9/9 + build.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): line blame
+
+Done:
+- `blame(repo, commit, path)` (which version introduced each line of a UTF-8 text file, following first-parent
+  history) across service, CID session, HTTP `blame`, `lbrnth-client` and the workspace page ("Show which version
+  wrote each line of the open file", under Version history & changes). Core is `blameText` in `src/textmerge.ts`
+  (Myers line matching carried back through the file's versions; untraceable lines are attributed to the version
+  where tracing stopped). Binary/oversized files are refused with `invalid`. No layout restyle.
+- Tests: `blameText` against a brute-force replay of random edit histories, service (rewrites, deletion and
+  recreation, CRLF, missing final newline, errors), HTTP (identity claims refused). lbrnth 121/121, typecheck clean;
+  lbrnth-client 7/7 + typecheck.
+- Android gate (apps/veil-android, the only Android target): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD
+  SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive, no FATAL EXCEPTION in logcat.

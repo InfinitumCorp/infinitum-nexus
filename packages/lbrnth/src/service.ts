@@ -5,7 +5,7 @@ import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin 
 import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
-import { mergeText, unifiedPatch } from "./textmerge.ts";
+import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -13,6 +13,7 @@ const PATCH_BUDGET = 1024 * 1024;
 const SEARCH_MAX_MATCHES = 200, SEARCH_LINE_CHARS = 240, SEARCH_FILE_BYTES = 1024 * 1024;
 export type SearchMatch = { path: string; line: number; text: string };
 export type SearchResult = { matches: SearchMatch[]; truncated: boolean; skipped: number };
+export type BlameResult = { commits: Pick<Commit, "id" | "message" | "at">[]; lines: { commit: number; text: string }[] };
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
@@ -482,7 +483,7 @@ export class Labyrinth {
       const byId = new Map(repo.commits.map(c => [c.id, c]));
       const commits: Commit[] = []; let truncated = false; let id = repo.branches[branch];
       while (id) {
-        const c = byId.get(id)!; const prev = c.parent ? byId.get(c.parent)! : null;
+        const c: Commit = byId.get(id)!; const prev: Commit | null = c.parent ? byId.get(c.parent)! : null;
         const now = own(c.tree, path) ? c.tree[path] : null;
         const was = prev && own(prev.tree, path) ? prev.tree[path] : null;
         if (now !== was) { if (commits.length >= limit) { truncated = true; break; } commits.push(c); }
@@ -551,6 +552,33 @@ export class Labyrinth {
       return { matches, truncated, skipped };
     }, repoId);
   }
+  /**
+   * Which version introduced each line of a UTF-8 text file, following the first-parent history of the version.
+   * `lines[i].commit` indexes `commits` (newest first). Texts are cut at 240 characters.
+   */
+  blame(cid: string, orgId: string, repoId: string, commitId: string, path: string): BlameResult {
+    return this.#run(cid, orgId, "repo:read", "blame.read", (org): BlameResult => {
+      validPath(path); const repo = this.#repo(org, repoId); const start = this.#commit(repo, commitId);
+      if (!own(start.tree, path)) fail("not_found", "Path not found");
+      const byId = new Map(repo.commits.map(c => [c.id, c]));
+      const bytesOf = (c: Commit) => own(c.tree, path) ? Buffer.from(repo.objects[c.tree[path]], "base64") : null;
+      // Only versions that changed the file matter; each is the first of a run that shares one content hash.
+      const chain: Commit[] = []; let id: string | null = start.id;
+      while (id) {
+        const c: Commit = byId.get(id)!; const prev: Commit | null = c.parent ? byId.get(c.parent)! : null;
+        const now = own(c.tree, path) ? c.tree[path] : null; const was = prev && own(prev.tree, path) ? prev.tree[path] : null;
+        if (now !== was) chain.push(c);
+        id = c.parent;
+      }
+      const owners = blameText([...chain.map(bytesOf), null]);
+      if (!owners) return fail("invalid", "Blame needs a UTF-8 text file of at most 1 MiB and 20000 lines");
+      const body = bytesOf(start)!.toString("utf8"); const text = body === "" ? [] : body.split(/(?<=\n)/);
+      return {
+        commits: chain.map(({ id, message, at }) => ({ id, message, at })),
+        lines: text.map((t, i) => ({ commit: owners[i], text: t.replace(/\r?\n$/, "").slice(0, SEARCH_LINE_CHARS) })),
+      };
+    }, repoId);
+  }
   /** Trusted auth adapter records credential issuance without storing any bearer in audit. */
   recordCredentialIssue(cid: string, orgId: string) {
     this.#run(cid, orgId, "repo:read", "credential.issue", () => undefined);
@@ -582,6 +610,7 @@ export class Labyrinth {
       revert: (repo: string, input: RevertInput) => this.revert(cid, orgId, repo, input),
       cherryPick: (repo: string, input: CherryPickInput) => this.cherryPick(cid, orgId, repo, input),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => this.fileHistory(cid, orgId, repo, branch, path, limit),
+      blame: (repo: string, commit: string, path: string) => this.blame(cid, orgId, repo, commit, path),
     };
   }
 }

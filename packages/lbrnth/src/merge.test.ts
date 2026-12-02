@@ -413,3 +413,40 @@ test("HTTP file-history uses the CID session and refuses identity claims", async
   assert.throws(() => send({ action: "file-history", repo: repo.id, branch: "main", path: "a.txt", cid: "someone" }));
   assert.throws(() => send({ action: "file-history", repo: repo.id, branch: "main", path: "a.txt", limit: "5" }));
 });
+
+test("blame attributes each line to the version that wrote it, across rewrites and deletions", () => {
+  const s = setup();
+  const lines = (...l: string[]) => l.map(x => `${x}\n`).join("");
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "v1", changes: { "f.txt": lines("one", "two", "three") } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "other file", changes: { "x.txt": "x" } });
+  const c3 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c2.id, message: "v3", changes: { "f.txt": lines("one", "TWO", "three", "four") } });
+  const c4 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c3.id, message: "v4", changes: { "f.txt": lines("zero", "one", "TWO", "four") } });
+  const b = s.sdk.blame(s.repo.id, c4.id, "f.txt");
+  assert.deepEqual(b.commits.map(c => c.id), [c4.id, c3.id, c1.id]);
+  assert.deepEqual(b.lines.map(l => [l.text, b.commits[l.commit].message]), [["zero", "v4"], ["one", "v1"], ["TWO", "v3"], ["four", "v3"]]);
+  const old = s.sdk.blame(s.repo.id, c1.id, "f.txt");
+  assert.deepEqual(old.lines.map(l => old.commits[l.commit].message), ["v1", "v1", "v1"]);
+  error(() => s.sdk.blame(s.repo.id, c4.id, "nope.txt"), "not_found");
+  error(() => s.sdk.blame(s.repo.id, c4.id, "c.bin"), "invalid");
+  error(() => s.sdk.blame(s.repo.id, "deadbeef", "f.txt"), "not_found");
+});
+
+test("blame follows a file that was deleted and recreated, and handles CRLF and missing final newline", () => {
+  const s = setup();
+  const c1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "make", changes: { "g.txt": "a\r\nb" } });
+  const c2 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c1.id, message: "gone", changes: { "g.txt": null } });
+  const c3 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c2.id, message: "again", changes: { "g.txt": "a\r\nb" } });
+  const c4 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: c3.id, message: "tail", changes: { "g.txt": "a\r\nb\r\nc" } });
+  const b = s.sdk.blame(s.repo.id, c4.id, "g.txt");
+  assert.deepEqual(b.lines.map(l => [l.text, b.commits[l.commit].message]), [["a", "again"], ["b", "tail"], ["c", "tail"]]);
+});
+
+test("HTTP blame uses the CID session and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "blame-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "x\ny\n" } }) as { id: string };
+  const r = send({ action: "blame", repo: repo.id, commit: base.id, path: "products/veil/a.txt" }) as { lines: { text: string }[] };
+  assert.deepEqual(r.lines.map(l => l.text), ["x", "y"]);
+  assert.throws(() => send({ action: "blame", repo: repo.id, commit: base.id, path: "a.txt", cid: "someone" }));
+});

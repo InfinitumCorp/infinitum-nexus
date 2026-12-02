@@ -196,3 +196,16 @@ test("file history asks for the open file's versions on the selected branch", as
   assert.deepEqual({ ...body }, { action: "file-history", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", path: "products/cumulus-mail/a.txt" });
   assert.match(String(p.el("file-history-results").textContent), /^c123456789 {2}.* {2}edit$/);
 });
+
+test("blame asks for the open file in the selected version and prints one line per source line", async () => {
+  const history = [{ id: "c1234567890", message: "edit", at: "2026-12-03T00:00:00Z" }];
+  const p = page({ bridge: null, branches: { main: "c1234567890" }, replies: { history, blame: { commits: history, lines: [{ commit: 0, text: "one" }, { commit: 0, text: "two" }] } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("file-path").value = "a.txt";
+  await p.listeners.get("blame:click")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "blame")!;
+  assert.deepEqual({ ...body }, { action: "blame", product: "cumulus-mail", repo: "repo-secret-id", commit: "c1234567890", path: "products/cumulus-mail/a.txt" });
+  assert.equal(p.el("blame-results").textContent, "c123456789     1  one\nc123456789     2  two");
+});

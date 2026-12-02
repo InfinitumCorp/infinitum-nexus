@@ -137,6 +137,7 @@ export class CidLabyrinth {
       revert: (repo: string, input: RevertInput) => call((cid, org) => this.#lab.revert(cid, org, repo, input)),
       cherryPick: (repo: string, input: CherryPickInput) => call((cid, org) => this.#lab.cherryPick(cid, org, repo, input)),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => call((cid, org) => this.#lab.fileHistory(cid, org, repo, branch, path, limit)),
+      blame: (repo: string, commit: string, path: string) => call((cid, org) => this.#lab.blame(cid, org, repo, commit, path)),
       members: () => call((cid, org) => this.#lab.members(cid, org)),
       setMember: (member: string, role: Role | null) => adminCall((cid, org) => {
         // Labyrinth role is explicit, but the target must still belong to the same CID directory org.

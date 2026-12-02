@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchLines, mergeText, TEXT_MERGE_MAX_BYTES } from "./textmerge.ts";
+import { blameText, matchLines, mergeText, TEXT_MERGE_MAX_BYTES } from "./textmerge.ts";
 import { Labyrinth, MemoryStorage } from "./index.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -132,4 +132,35 @@ test("HTTP diff returns patches only when asked, and null for binary artifacts",
   const patched = send({ action: "diff", repo: repo.id, from: one.id, to: two.id, patch: true }) as { path: string; patch: string | null }[];
   assert.deepEqual(patched.map(e => [e.path, e.patch]), [["products/veil/a.txt", "@@ -1,2 +1,2 @@\n a\n-b\n+B\n"], ["products/veil/b.bin", null]]);
   assert.throws(() => send({ action: "diff", repo: repo.id, from: one.id, to: two.id, patch: "yes" }));
+});
+
+test("blameText agrees with a brute-force replay of random edit histories", () => {
+  const enc = (l: string[]) => new TextEncoder().encode(l.map(x => `${x}\n`).join(""));
+  let seed = 7; const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  for (let round = 0; round < 200; round++) {
+    // Every line gets a unique id naming the version that wrote it, so the expected owners are known exactly.
+    let cur: string[] = []; const versions: string[][] = []; let counter = 0;
+    const steps = 2 + rnd(5);
+    for (let v = 0; v < steps; v++) {
+      const next = cur.slice();
+      for (let e = rnd(4); e >= 0; e--) {
+        if (next.length && rnd(2)) next.splice(rnd(next.length), 1);
+        else next.splice(rnd(next.length + 1), 0, `v${v}-${counter++}`);
+      }
+      versions.push(next); cur = next;
+    }
+    const newestFirst = versions.slice().reverse().map(enc);
+    const owners = blameText([...newestFirst, null]);
+    assert.ok(owners);
+    const last = versions[versions.length - 1];
+    assert.equal(owners.length, last.length);
+    last.forEach((line, i) => assert.equal(versions.length - 1 - owners![i], Number(line.slice(1, line.indexOf("-")))));
+  }
+});
+
+test("blameText returns null for absent or binary content and attributes untraceable lines to the version", () => {
+  assert.equal(blameText([]), null);
+  assert.equal(blameText([null]), null);
+  assert.equal(blameText([Uint8Array.of(0, 1)]), null);
+  assert.deepEqual(blameText([new TextEncoder().encode("a\nb\n"), Uint8Array.of(0, 1)]), [0, 0]);
 });

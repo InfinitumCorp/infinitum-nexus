@@ -226,6 +226,12 @@ bind('file-history', 'click', async () => {
   const r = await rpc('file-history', { repo: state.repo.id, branch: state.branch, path: `products/${state.product}/${path}` });
   $('file-history-results').textContent = (r.commits.map(c => `${c.id.slice(0, 10)}  ${new Date(c.at).toLocaleString()}  ${c.message}`).join('\n') || 'No versions changed this file.') + (r.truncated ? '\n(newest versions only)' : '');
 });
+bind('blame', 'click', async () => {
+  const path = $('file-path').value.trim();
+  if (!state.commit || !path) { notice('Open a file in a saved version first.'); return; }
+  const r = await rpc('blame', { repo: state.repo.id, commit: state.commit.id, path: `products/${state.product}/${path}` });
+  $('blame-results').textContent = r.lines.map((l, i) => `${r.commits[l.commit].id.slice(0, 10)}  ${String(i + 1).padStart(4)}  ${l.text}`).join('\n') || 'The file is empty.';
+});
 bind('search-files', 'submit', async () => {
   if (!state.commit) { notice('Commit a file before searching.'); return; }
   const r = await rpc('search', { repo: state.repo.id, commit: state.commit.id, query: $('search-text').value });

@@ -122,3 +122,29 @@ export function unifiedPatch(before: Uint8Array | null, after: Uint8Array | null
   }
   return out.join("");
 }
+
+/**
+ * Line blame for UTF-8 text. `versions` runs newest first, one entry per version of the file along a single
+ * history line (null = the file is absent in that version). Returns, for each line of `versions[0]`, the index
+ * into `versions` of the version that introduced it. Lines that cannot be traced past a version (binary
+ * content, size caps, or a rewrite beyond the edit budget) are attributed to that version.
+ * Returns null when the newest version is absent or not mergeable text.
+ */
+export function blameText(versions: ReadonlyArray<Uint8Array | null>): number[] | null {
+  if (!versions.length || !versions[0]) return null;
+  let cur = lines(versions[0]);
+  if (!cur) return null;
+  const result: number[] = new Array(cur.length).fill(0);
+  let target: number[] = cur.map((_, i) => i); // line of `cur` -> index in the newest version, -1 = already settled
+  for (let k = 0; k < versions.length && cur.length; k++) {
+    const parentBytes = k + 1 < versions.length ? versions[k + 1] : null;
+    const parent = parentBytes ? lines(parentBytes) : null;
+    const match = parent ? matchLines(parent, cur) : null;
+    if (!parent || !match) { for (const t of target) if (t >= 0) result[t] = k; break; }
+    const carried = new Set<number>(); const next: number[] = new Array(parent.length).fill(-1);
+    for (let i = 0; i < parent.length; i++) if (match[i] >= 0) { carried.add(match[i]); next[i] = target[match[i]]; }
+    for (let j = 0; j < cur.length; j++) if (!carried.has(j) && target[j] >= 0) result[target[j]] = k;
+    cur = parent; target = next;
+  }
+  return result;
+}

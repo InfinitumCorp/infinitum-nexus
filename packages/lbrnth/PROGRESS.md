@@ -13,6 +13,9 @@ Done:
 - Workspace page: "Merge another branch into the selected branch" in the existing Branches & tags panel (existing
   markup and styles, no restyle). HRVST records it as `do.merge` (product/ok/status only); a clean merge counts
   toward the AdMob interstitial cap like a commit.
+- OpenClaw plugin: new read-only `labyrinth_changes` tool (on by default, like the other reads) shows what one
+  version changed in the agent's own `products/openclaw/` files with line patches; other products' paths are
+  filtered out and patch text is capped at 64 KiB per call. Manifest regenerated; 8/8 tests, build passes.
 - OpenClaw plugin deliberately has no merge tool: a merge rewrites the whole tree, and the plugin promises the agent
   only touches `products/openclaw/`.
 - Line diffs: `diff(..., { patch: true })` (HTTP/client `patch: true`) adds a unified patch per text file

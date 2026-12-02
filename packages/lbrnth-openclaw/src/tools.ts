@@ -26,6 +26,10 @@ const historyParams = Type.Object({
   repo, branch,
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "How many versions. Default 20." })),
 }, { additionalProperties: false });
+const changesParams = Type.Object({
+  repo, branch,
+  commit: Type.String({ description: "Version id (or its first 7+ characters) from labyrinth_history." }),
+}, { additionalProperties: false });
 const saveParams = Type.Object({
   repo, path, branch,
   content: Type.String({ description: "Full new file content (text, up to 1 MiB)." }),
@@ -61,6 +65,14 @@ export function labyrinthToolDefinitions(make: (settings: Settings) => Labyrinth
       parameters: historyParams,
       workspaceAccess: false as const,
       execute: (p: Static<typeof historyParams>, config: Settings, context?: Context) => make(config).history(p.repo, p.branch, p.limit, context?.signal),
+    },
+    {
+      name: "labyrinth_changes",
+      label: "Labyrinth: what a version changed",
+      description: "Show what one version changed in the agent's own files, with line-by-line changes for text files.",
+      parameters: changesParams,
+      workspaceAccess: false as const,
+      execute: (p: Static<typeof changesParams>, config: Settings, context?: Context) => make(config).changes(p.repo, p.commit, p.branch, context?.signal),
     },
     {
       name: "labyrinth_save",

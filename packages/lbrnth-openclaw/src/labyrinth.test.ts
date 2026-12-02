@@ -27,6 +27,12 @@ function relay(options: { status?: number } = {}) {
         return reply(200, { id: head });
       }
       case "history": return reply(200, [{ id: head, parent: "c0", message: "m", at: "2026-11-12T00:00:00Z", author: "cid_x", tree: Object.fromEntries([...files.keys()].map(k => [k, "h"])) }]);
+      case "diff": return body.patch === true && body.from === "c0" && body.to === head ? reply(200, [
+        { path: "products/architect/secret.ts", kind: "modified", patch: "@@ -1,1 +1,1 @@\n-architect secret\n+x\n" },
+        { path: "products/openclaw/notes/a.md", kind: "modified", patch: "@@ -1,1 +1,1 @@\n-old\n+new\n" },
+        { path: "products/openclaw/big.txt", kind: "added", patch: "+".repeat(70 * 1024) },
+        { path: "products/openclaw/img.bin", kind: "modified", patch: null },
+      ]) : reply(400, { error: "Invalid Labyrinth command" });
       default: return reply(400, { error: "Invalid Labyrinth command" });
     }
   };
@@ -83,6 +89,22 @@ test("history shows only this agent's files", async () => {
   assert.equal("author" in commit, false);
 });
 
+test("changes shows only this agent's files, with patches capped for the model", async () => {
+  const r = relay();
+  const tools = new LabyrinthTools({ token: TOKEN }, { fetch: r.fetch, env: {} });
+  const [commit] = await tools.history("work");
+  const result = await tools.changes("work", commit.id);
+  assert.equal(result.commit, commit.id); assert.equal(result.parent, "c0");
+  assert.deepEqual(result.files, [
+    { path: "notes/a.md", kind: "modified", patch: "@@ -1,1 +1,1 @@\n-old\n+new\n" },
+    { path: "big.txt", kind: "added", patch: null },
+    { path: "img.bin", kind: "modified", patch: null },
+  ]);
+  assert.equal(result.truncated, true);
+  assert.equal(JSON.stringify(result).includes("architect"), false);
+  await assert.rejects(tools.changes("work", "zzzzzzzz"), (e: unknown) => e instanceof LabyrinthToolError && e.status === 404);
+});
+
 test("credentials: env fallback, format check, never echoed in errors", async () => {
   assert.throws(() => new LabyrinthTools({}, { env: {} }), /LBRNTH_TOKEN/);
   assert.throws(() => new LabyrinthTools({ token: "cid-session-cookie" }, { env: {} }), /LBRNTH_TOKEN/);
@@ -101,7 +123,7 @@ test("endpoint must be https and paths stay inside the agent folder", () => {
 });
 
 test("tool set: save is opt-in, reads are not, and the manifest file matches the code", async () => {
-  assert.deepEqual(TOOL_NAMES, ["labyrinth_repositories", "labyrinth_read", "labyrinth_history", "labyrinth_save"]);
+  assert.deepEqual(TOOL_NAMES, ["labyrinth_repositories", "labyrinth_read", "labyrinth_history", "labyrinth_changes", "labyrinth_save"]);
   const optional = labyrinthToolDefinitions().filter(t => "optional" in t && t.optional).map(t => t.name);
   assert.deepEqual(optional, ["labyrinth_save"]);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

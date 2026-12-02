@@ -3,7 +3,7 @@ import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
-import type { Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
+import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { mergeText, unifiedPatch } from "./textmerge.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
@@ -370,20 +370,7 @@ export class Labyrinth {
       if (typeof message !== "string" || !message.trim() || message.length > 4000) fail("invalid", "Revert message required (up to 4000 characters)");
       const before = target.parent ? byId.get(target.parent)!.tree : {};
       const ours = byId.get(head!)!.tree;
-      const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = [];
-      const bytes = (id: string) => Buffer.from(repo.objects[id], "base64");
-      for (const path of [...new Set([...Object.keys(target.tree), ...Object.keys(before), ...Object.keys(ours)])].sort()) {
-        const b = own(target.tree, path) ? target.tree[path] : null;
-        const o = own(ours, path) ? ours[path] : null;
-        const t = own(before, path) ? before[path] : null;
-        let pick = o === t ? o : b === o ? t : b === t ? o : undefined;
-        if (pick === undefined && b !== null && o !== null && t !== null) {
-          const result = mergeText(bytes(b), bytes(o), bytes(t));
-          if (result) { const id = hashBytes(result); repo.objects[id] = Buffer.from(result).toString("base64"); pick = id; textMerged.push(path); }
-        }
-        if (pick === undefined) conflicts.push(path);
-        else if (pick !== null) tree[path] = pick;
-      }
+      const { tree, conflicts, textMerged } = this.#threeWay(repo, target.tree, before, ours);
       if (conflicts.length) return { status: "conflict", conflicts };
       checkTree(tree);
       const unchanged = Object.keys(tree).length === Object.keys(ours).length && Object.keys(tree).every(p => own(ours, p) && ours[p] === tree[p]);
@@ -393,6 +380,59 @@ export class Labyrinth {
       if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
       repo.branches[input.branch] = commit.id;
       return { status: "reverted", commit, textMerged };
+    }, repoId);
+  }
+  /** Per-path three-way combine of `theirs` onto `ours` relative to `base`; text edits that do not overlap are merged line by line. */
+  #threeWay(repo: Repository, base: Record<string, string>, theirs: Record<string, string>, ours: Record<string, string>) {
+    const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = [];
+    const bytes = (id: string) => Buffer.from(repo.objects[id], "base64");
+    for (const path of [...new Set([...Object.keys(base), ...Object.keys(theirs), ...Object.keys(ours)])].sort()) {
+      const b = own(base, path) ? base[path] : null;
+      const o = own(ours, path) ? ours[path] : null;
+      const t = own(theirs, path) ? theirs[path] : null;
+      let pick = o === t ? o : b === o ? t : b === t ? o : undefined;
+      if (pick === undefined && b !== null && o !== null && t !== null) {
+        const result = mergeText(bytes(b), bytes(o), bytes(t));
+        if (result) { const id = hashBytes(result); repo.objects[id] = Buffer.from(result).toString("base64"); pick = id; textMerged.push(path); }
+      }
+      if (pick === undefined) conflicts.push(path);
+      else if (pick !== null) tree[path] = pick;
+    }
+    return { tree, conflicts, textMerged };
+  }
+  /**
+   * Copy one commit's changes onto a branch as a new commit (the commit may come from any branch). Same combine rules
+   * as `revert`: non-overlapping text edits merge, anything else is a conflict and nothing is written. Merge commits
+   * and commits already part of the branch are refused; protected branches refuse it like any direct commit.
+   */
+  cherryPick(cid: string, orgId: string, repoId: string, input: CherryPickInput): CherryPickResult {
+    return this.#run(cid, orgId, "repo:write", `cherry-pick:${String(input?.branch)}`, (org): CherryPickResult => {
+      if (!input || typeof input !== "object") fail("invalid", "Cherry-pick input required");
+      validName(input.branch);
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, input.branch)) fail("not_found", "Branch not found");
+      if (repo.protectedBranches?.includes(input.branch)) fail("forbidden", "Protected branch: change it by merging another branch");
+      const head = repo.branches[input.branch];
+      if (input.expectedHead !== head) fail("conflict", "Branch head changed; reload before cherry-picking");
+      if (typeof input.commit !== "string") fail("invalid", "Commit to cherry-pick required");
+      const source = this.#commit(repo, input.commit);
+      if (source.merged) fail("invalid", "A merge commit cannot be cherry-picked");
+      const byId = new Map(repo.commits.map(c => [c.id, c]));
+      if (head !== null && ancestry(byId, head).has(source.id)) fail("invalid", "That version is already part of this branch");
+      const message = input.message === undefined ? source.message : input.message;
+      if (typeof message !== "string" || !message.trim() || message.length > 4000) fail("invalid", "Cherry-pick message required (up to 4000 characters)");
+      const before = source.parent ? byId.get(source.parent)!.tree : {};
+      const ours = head === null ? {} : byId.get(head)!.tree;
+      const { tree, conflicts, textMerged } = this.#threeWay(repo, before, source.tree, ours);
+      if (conflicts.length) return { status: "conflict", conflicts };
+      checkTree(tree);
+      const unchanged = Object.keys(tree).length === Object.keys(ours).length && Object.keys(tree).every(p => own(ours, p) && ours[p] === tree[p]);
+      if (unchanged) fail("invalid", "Nothing to cherry-pick: the branch already has those changes");
+      const data = { parent: head, tree, author: cid, message, at: this.#at() };
+      const commit: Commit = { ...data, id: commitHash(data) };
+      if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
+      repo.branches[input.branch] = commit.id;
+      return { status: "picked", commit, textMerged };
     }, repoId);
   }
   #resolutions(value: MergeInput["resolutions"]): Map<string, MergeResolution> {
@@ -518,6 +558,7 @@ export class Labyrinth {
       createTag: (repo: string, name: string, commit: string) => this.createTag(cid, orgId, repo, name, commit),
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),
       revert: (repo: string, input: RevertInput) => this.revert(cid, orgId, repo, input),
+      cherryPick: (repo: string, input: CherryPickInput) => this.cherryPick(cid, orgId, repo, input),
     };
   }
 }

@@ -93,6 +93,20 @@ export interface RevertInput {
 export type RevertResult =
   | { status: "reverted"; commit: Commit; textMerged: string[] }
   | { status: "conflict"; conflicts: string[] };
+export interface CherryPickInput {
+  /** Branch that receives the copied changes. */
+  branch: string;
+  /** The (non-merge) commit to copy; it may live on any branch but must not already be part of the target branch. */
+  commit: string;
+  /** Mandatory compare-and-swap on the target branch head. */
+  expectedHead: string | null;
+  /** Defaults to the message of the copied commit. */
+  message?: string;
+}
+/** "picked": a new commit with the branch head as parent. "conflict": nothing written. */
+export type CherryPickResult =
+  | { status: "picked"; commit: Commit; textMerged: string[] }
+  | { status: "conflict"; conflicts: string[] };
 export interface CommitInput {
   branch: string;
   /** Mandatory compare-and-swap: null for the initial commit. Prevents lost updates. */

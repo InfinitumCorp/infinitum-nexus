@@ -95,6 +95,7 @@ async function openRepo() {
   if (!Object.hasOwn(repo.branches, state.branch)) state.branch = Object.keys(repo.branches)[0];
   $('branch').replaceChildren(...Object.keys(repo.branches).map(name => option(name, name))); $('branch').value = state.branch;
   $('merge-source').replaceChildren(...Object.keys(repo.branches).filter(name => name !== state.branch).map(name => option(name, name)));
+  $('pick-target').replaceChildren(...Object.keys(repo.branches).filter(name => name !== state.branch).map(name => option(name, name)));
   state.history = await rpc('history', { repo: repo.id, branch: state.branch, limit: 100 });
   state.commit = state.history[0] ?? null;
   $('revision').replaceChildren(...state.history.map(c => option(c.id, `${c.id.slice(0, 9)} — ${c.message}`)));
@@ -184,6 +185,17 @@ bind('revert-version', 'submit', async () => {
   if (result.status === 'conflict') { notice(`Not reverted: ${result.conflicts.join(', ')} changed since that version. Nothing was written.`); return; }
   clearEditor();
   await afterChange(`Reverted ${state.commit.id.slice(0, 9)} on ${state.branch}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
+  ads?.committed();
+});
+bind('pick-version', 'submit', async () => {
+  if (!state.commit) { notice('Select a version to copy.'); return; }
+  const target = $('pick-target').value;
+  if (!target) { notice('Create another branch before copying a version.'); return; }
+  if (!discard()) return;
+  const result = await rpc('cherry-pick', { repo: state.repo.id, branch: target, commit: state.commit.id, expectedHead: state.repo.branches[target] ?? null });
+  if (result.status === 'conflict') { notice(`Not copied: ${result.conflicts.join(', ')} changed on ${target}. Nothing was written.`); return; }
+  clearEditor();
+  await afterChange(`Copied ${state.commit.id.slice(0, 9)} onto ${target}.${result.textMerged?.length ? ` ${result.textMerged.length} text file${result.textMerged.length === 1 ? ' was' : 's were'} combined line by line.` : ''}`);
   ads?.committed();
 });
 bind('protect-branch', 'submit', async () => {

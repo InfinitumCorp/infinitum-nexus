@@ -170,3 +170,16 @@ test("reverting the selected version sends the branch and head and reports the r
   assert.deepEqual({ ...body }, { action: "revert", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", commit: "c1234567890", expectedHead: "c1234567890" });
   assert.equal(p.el("notice").textContent, "Reverted c12345678 on main.");
 });
+
+test("copying the selected version sends the target branch and its head; conflicts write nothing", async () => {
+  const commit = { id: "c1234567890", parent: null, tree: {}, author: "cid", message: "change", at: "2026-12-03T00:00:00Z" };
+  const p = page({ bridge: null, branches: { main: "c1234567890", feature: "f9876543210" }, replies: { history: [commit], "cherry-pick": { status: "picked", commit: { id: "p1" }, textMerged: [] } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("pick-target").value = "feature";
+  await p.listeners.get("pick-version:submit")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "cherry-pick")!;
+  assert.deepEqual({ ...body }, { action: "cherry-pick", product: "cumulus-mail", repo: "repo-secret-id", branch: "feature", commit: "c1234567890", expectedHead: "f9876543210" });
+  assert.equal(p.el("notice").textContent, "Copied c12345678 onto feature.");
+});

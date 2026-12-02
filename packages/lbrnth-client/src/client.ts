@@ -5,6 +5,9 @@ export type MergeResult =
   | { status: "up-to-date" | "fast-forward"; commit: ArtifactCommit; base: string | null }
   | { status: "merged"; commit: ArtifactCommit; base: string | null; textMerged: string[]; resolved: string[] }
   | { status: "conflict"; conflicts: string[]; base: string | null };
+export type CherryPickResult =
+  | { status: "picked"; commit: ArtifactCommit; textMerged: string[] }
+  | { status: "conflict"; conflicts: string[] };
 export type RevertResult =
   | { status: "reverted"; commit: ArtifactCommit; textMerged: string[] }
   | { status: "conflict"; conflicts: string[] };
@@ -24,6 +27,7 @@ export type LabyrinthCommand =
   | { action: "protect-branch"; repo: string; name: string; protect: boolean }
   | { action: "delete-branch"; repo: string; name: string; expectedHead: string | null }
   | { action: "tag"; repo: string; name: string; commit: string }
+  | { action: "cherry-pick"; repo: string; branch: string; commit: string; expectedHead: string | null; message?: string }
   | { action: "revert"; repo: string; branch: string; commit: string; expectedHead: string | null; message?: string }
   | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string; resolutions?: Record<string, MergeResolution> }
   | { action: "members" }
@@ -99,6 +103,7 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     /** Merge branch `source` into `target`; a "conflict" result lists paths and writes nothing. */
     /** Undo one earlier non-merge commit on a branch with a new commit; conflicts are listed and nothing is written. */
     revert: (repo: string, branch: string, commit: string, expectedHead: string | null, message?: string) => send<RevertResult>({ action: "revert", repo, branch, commit, expectedHead, message }),
+    cherryPick: (repo: string, branch: string, commit: string, expectedHead: string | null, message?: string) => send<CherryPickResult>({ action: "cherry-pick", repo, branch, commit, expectedHead, message }),
     merge: (repo: string, source: string, target: string, expectedHead: string | null, message?: string, resolutions?: Record<string, MergeResolution>) => send<MergeResult>({ action: "merge", repo, source, target, expectedHead, message, resolutions }),
     members: () => send<RepositoryMember[]>({ action: "members" }),
     setMember: (member: string, memberRole: RepositoryRole | null) => send<void>({ action: "set-member", member, memberRole }),

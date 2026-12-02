@@ -320,3 +320,69 @@ test("HTTP revert uses the CID session, guards the head and refuses identity cla
   const r = send({ action: "revert", repo: repo.id, branch: "main", commit: c1.id, expectedHead: c1.id }) as { status: string; commit: { tree: Record<string, string>; message: string } };
   assert.equal(r.status, "reverted"); assert.equal(r.commit.message, 'Revert "edit"');
 });
+
+test("cherry-pick copies one commit from another branch as a new commit", () => {
+  const s = setup();
+  const f1 = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "add d, change a, delete b", changes: { "d.txt": "d1", "a.txt": "a1", "b.txt": null } });
+  const f2 = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: f1.id, message: "second", changes: { "e.txt": "e1" } });
+  const r = s.sdk.cherryPick(s.repo.id, { branch: "main", commit: f1.id, expectedHead: s.base.id });
+  assert.equal(r.status, "picked");
+  if (r.status !== "picked") return;
+  assert.equal(r.commit.parent, s.base.id); assert.equal(r.commit.merged, undefined);
+  assert.equal(r.commit.message, "add d, change a, delete b");
+  assert.equal(r.commit.id, commitHash(r.commit));
+  assert.deepEqual(Object.keys(r.commit.tree).sort(), ["a.txt", "c.bin", "d.txt"]);
+  assert.equal(text(s, r.commit.id, "a.txt"), "a1");
+  assert.equal(head(s, "main"), r.commit.id); assert.equal(head(s, "feature"), f2.id);
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: f1.id, expectedHead: r.commit.id }), "invalid" /* nothing new */);
+});
+
+test("cherry-pick combines non-overlapping text edits and reports overlaps as conflicts", () => {
+  const s = setup();
+  const base = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "lines", changes: { "t.txt": "1\n2\n3\n4\n5\n" } });
+  s.sdk.createBranch(s.repo.id, "topic", base.id);
+  const t1 = s.sdk.commit(s.repo.id, { branch: "topic", expectedHead: base.id, message: "edit line 1", changes: { "t.txt": "one\n2\n3\n4\n5\n" } });
+  const m1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: base.id, message: "edit line 5", changes: { "t.txt": "1\n2\n3\n4\nfive\n" } });
+  const r = s.sdk.cherryPick(s.repo.id, { branch: "main", commit: t1.id, expectedHead: m1.id, message: "Pick line 1" });
+  assert.equal(r.status, "picked");
+  if (r.status !== "picked") return;
+  assert.deepEqual(r.textMerged, ["t.txt"]);
+  assert.equal(text(s, r.commit.id, "t.txt"), "one\n2\n3\n4\nfive\n");
+  s.sdk.createBranch(s.repo.id, "other", base.id);
+  const o1 = s.sdk.commit(s.repo.id, { branch: "other", expectedHead: base.id, message: "line 1 differently", changes: { "t.txt": "uno\n2\n3\n4\n5\n" } });
+  const o = s.sdk.cherryPick(s.repo.id, { branch: "main", commit: o1.id, expectedHead: r.commit.id });
+  assert.deepEqual(o, { status: "conflict", conflicts: ["t.txt"] });
+  assert.equal(head(s, "main"), r.commit.id);
+});
+
+test("cherry-pick refuses merge commits, commits already on the branch, stale heads, protected branches and bad input", () => {
+  const s = setup();
+  const m = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "m", changes: { "a.txt": "am" } });
+  const f = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: s.base.id, message: "f", changes: { "b.txt": "bf" } });
+  const mc = merged(s.sdk.merge(s.repo.id, { source: "feature", target: "main", expectedHead: m.id, message: "merge" }));
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: mc.id, expectedHead: mc.id }), "invalid");
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: f.id, expectedHead: mc.id }), "invalid");
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: f.id, expectedHead: m.id }), "conflict");
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "ghost", commit: f.id, expectedHead: mc.id }), "not_found");
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: "nope", expectedHead: mc.id }), "not_found");
+  const g = s.sdk.commit(s.repo.id, { branch: "feature", expectedHead: f.id, message: "g", changes: { "g.txt": "g" } });
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: g.id, expectedHead: mc.id, message: "  " }), "invalid");
+  s.sdk.setBranchProtection(s.repo.id, "main", true);
+  error(() => s.sdk.cherryPick(s.repo.id, { branch: "main", commit: g.id, expectedHead: mc.id }), "forbidden");
+  const readonly = new Labyrinth({ ...s.opts, can: (_c, _p, scope) => scope === "repo:read" });
+  assert.throws(() => readonly.cherryPick("alice", "client-a", s.repo.id, { branch: "main", commit: g.id, expectedHead: mc.id }), (e: unknown) => e instanceof LabyrinthError);
+});
+
+test("HTTP cherry-pick uses the CID session, guards the head and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "pick-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  send({ action: "branch", repo: repo.id, name: "topic", from: base.id });
+  const c1 = send({ action: "commit", repo: repo.id, branch: "topic", expectedHead: base.id, message: "edit", changes: { "b.txt": "b" } }) as { id: string };
+  assert.throws(() => send({ action: "cherry-pick", repo: repo.id, branch: "main", commit: c1.id, expectedHead: "stale" }));
+  assert.throws(() => send({ action: "cherry-pick", repo: repo.id, branch: "main", commit: c1.id, expectedHead: base.id, cid: "someone" }));
+  assert.throws(() => send({ action: "cherry-pick", repo: repo.id, branch: "main", commit: 5, expectedHead: base.id }));
+  const r = send({ action: "cherry-pick", repo: repo.id, branch: "main", commit: c1.id, expectedHead: base.id }) as { status: string; commit: { message: string } };
+  assert.equal(r.status, "picked"); assert.equal(r.commit.message, "edit");
+});

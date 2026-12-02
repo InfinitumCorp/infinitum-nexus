@@ -1,5 +1,18 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 cherry-pick (feat/labyrinth-8h-claude-build)
+
+Done:
+- Cherry-pick: `Labyrinth.cherryPick` copies one non-merge commit (from any branch) onto another branch as a new
+  commit. Shares a new `#threeWay` helper with `revert` (non-overlapping text edits combine line by line; anything
+  else is a `conflict` listing paths, nothing written). Refuses merge commits, commits already on the target, stale
+  heads, protected branches, empty messages and no-op picks. Session `cherryPick`, HTTP `cherry-pick`, client
+  `cherryPick`, and a "Copy version" form in the existing history panel (no restyle; counts toward the AdMob
+  interstitial cap like a commit; HRVST records only product/ok/status). Tests in `merge.test.ts` and `page-hooks.test.ts`.
+- Verified: lbrnth 112/112 + typecheck, lbrnth-client 7/7 + typecheck, lbrnth-openclaw 9/9, apps/lbrnth-host 10/10.
+- Android gate (apps/veil-android, unchanged): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK
+  installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+
 ## 2026-12-03 later (feat/labyrinth-8h-claude-build)
 
 Done:

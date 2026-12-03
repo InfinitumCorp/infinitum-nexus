@@ -558,3 +558,35 @@ test("HTTP restore is confined to the product folder and refuses identity claims
   assert.throws(() => send({ action: "restore", repo: repo.id, commit: c1.id, path: "a.txt", expectedHead: r.commit.id, cid: "someone" }));
   assert.throws(() => send({ action: "restore", repo: repo.id, commit: c1.id, path: "", expectedHead: r.commit.id }));
 });
+
+test("compare counts the versions each branch has that the other lacks", () => {
+  const s = setup();
+  s.sdk.createBranch(s.repo.id, "topic", s.base.id);
+  const m1 = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "m1", changes: { "m.txt": "m" } });
+  const t1 = s.sdk.commit(s.repo.id, { branch: "topic", expectedHead: s.base.id, message: "t1", changes: { "t.txt": "t" } });
+  const t2 = s.sdk.commit(s.repo.id, { branch: "topic", expectedHead: t1.id, message: "t2", changes: { "t.txt": "t2" } });
+  const r = s.sdk.compare(s.repo.id, "main", "topic");
+  assert.deepEqual(r.ahead.map(c => c.id), [t2.id, t1.id]);
+  assert.equal(r.aheadTotal, 2); assert.equal(r.behind, 1); assert.equal(r.truncated, false);
+  assert.equal(r.mergeBase, s.base.id); assert.equal(r.base, m1.id); assert.equal(r.head, t2.id);
+  const same = s.sdk.compare(s.repo.id, "main", "main");
+  assert.deepEqual([same.aheadTotal, same.behind, same.mergeBase], [0, 0, m1.id]);
+  s.sdk.merge(s.repo.id, { source: "topic", target: "main", expectedHead: m1.id, message: "merge" });
+  const after = s.sdk.compare(s.repo.id, "main", "topic");
+  assert.deepEqual([after.aheadTotal, after.behind], [0, 2]);
+  error(() => s.sdk.compare(s.repo.id, "main", "ghost"), "not_found");
+  error(() => s.sdk.compare(s.repo.id, "bad name!", "topic"), "invalid");
+});
+
+test("HTTP compare uses the CID session and refuses identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "cmp-http" }) as { id: string };
+  const base = send({ action: "commit", repo: repo.id, expectedHead: null, message: "base", changes: { "a.txt": "a" } }) as { id: string };
+  send({ action: "branch", repo: repo.id, name: "topic", from: base.id });
+  send({ action: "commit", repo: repo.id, branch: "topic", expectedHead: base.id, message: "t", changes: { "b.txt": "b" } });
+  const r = send({ action: "compare", repo: repo.id, base: "main", head: "topic" }) as { aheadTotal: number; behind: number };
+  assert.deepEqual([r.aheadTotal, r.behind], [1, 0]);
+  assert.throws(() => send({ action: "compare", repo: repo.id, base: "main", head: "topic", cid: "someone" }));
+  assert.throws(() => send({ action: "compare", repo: repo.id, base: "main" }));
+});

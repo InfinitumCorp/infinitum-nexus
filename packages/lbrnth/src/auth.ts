@@ -137,6 +137,7 @@ export class CidLabyrinth {
       merge: (repo: string, input: MergeInput) => call((cid, org) => this.#lab.merge(cid, org, repo, input)),
       revert: (repo: string, input: RevertInput) => call((cid, org) => this.#lab.revert(cid, org, repo, input)),
       cherryPick: (repo: string, input: CherryPickInput) => call((cid, org) => this.#lab.cherryPick(cid, org, repo, input)),
+      compare: (repo: string, base: string, head: string) => call((cid, org) => this.#lab.compare(cid, org, repo, base, head)),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => call((cid, org) => this.#lab.fileHistory(cid, org, repo, branch, path, limit)),
       rename: (repo: string, input: RenameInput) => call((cid, org) => this.#lab.rename(cid, org, repo, input)),
       restore: (repo: string, input: RestoreInput) => call((cid, org) => this.#lab.restore(cid, org, repo, input)),

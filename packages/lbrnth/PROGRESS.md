@@ -1,5 +1,15 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 branch compare (feat/labyrinth-8h-claude-build)
+
+Done:
+- `compare(repo, base, head)`: versions only `head` has (newest first, max 200 with `aheadTotal`/`truncated`), how many only
+  `base` has (`behind`, merge parents followed) and the nearest common version. Read-only (`repo:read`). Across service, CID
+  session, HTTP `compare`, `lbrnth-client` and a "Compare branches" form in the existing Branches & tags panel (no restyle).
+- Verified: lbrnth 136/136 + typecheck, lbrnth-client 7/7 + typecheck, lbrnth-openclaw 10/10, apps/lbrnth-host 10/10.
+- Android gate (apps/veil-android, unchanged): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK
+  installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+
 ## 2026-12-03 branch rename (feat/labyrinth-8h-claude-build)
 
 Done:

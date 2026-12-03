@@ -262,3 +262,16 @@ test("renaming the open file prompts for the new path and sends the branch and h
   await p.listeners.get("rename:click")!({ preventDefault() {} }); await p.settle();
   assert.equal(p.rpcBodies.some(b => b.action === "rename"), false);
 });
+
+test("comparing branches sends the selected branch as base and prints the counts", async () => {
+  const c = { id: "t1234567890", parent: null, tree: {}, author: "cid", message: "topic edit", at: "2026-12-03T00:00:00Z" };
+  const p = page({ bridge: null, branches: { main: "c1", topic: "t1234567890" }, replies: { compare: { base: "c1", head: "t1234567890", mergeBase: null, ahead: [c], aheadTotal: 1, behind: 0, truncated: false } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.el("compare-source").value = "topic";
+  await p.listeners.get("compare-branch:submit")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "compare")!;
+  assert.deepEqual({ ...body }, { action: "compare", product: "cumulus-mail", repo: "repo-secret-id", base: "main", head: "topic" });
+  assert.match(String(p.el("compare-results").textContent), /^topic is 1 version ahead of and 0 behind main\.\nt123456789 {2}.* {2}topic edit$/);
+});

@@ -52,6 +52,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "tag": return session.createTag(text(p.repo), text(p.name), text(p.commit));
     case "revert": return session.revert(text(p.repo), { branch: text(p.branch), commit: text(p.commit), expectedHead: head(p.expectedHead), message: p.message === undefined ? undefined : text(p.message) });
     case "blame": return session.blame(text(p.repo), text(p.commit), text(p.path));
+    case "compare": return session.compare(text(p.repo), text(p.base), text(p.head));
     case "file-history": return session.fileHistory(text(p.repo), text(p.branch), text(p.path), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "cherry-pick": return session.cherryPick(text(p.repo), { branch: text(p.branch), commit: text(p.commit), expectedHead: head(p.expectedHead), message: p.message === undefined ? undefined : text(p.message) });
     case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message), resolutions: resolutions(p.resolutions) });

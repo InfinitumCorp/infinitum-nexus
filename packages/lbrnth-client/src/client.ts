@@ -1,6 +1,7 @@
 /** Browser/Worker-safe client. Never accepts CID/org claims as authentication. */
 export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string>; protectedBranches?: string[] }
 export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
+export interface CompareResult { base: string | null; head: string | null; mergeBase: string | null; ahead: ArtifactCommit[]; aheadTotal: number; behind: number; truncated: boolean }
 export type MergeResult =
   | { status: "up-to-date" | "fast-forward"; commit: ArtifactCommit; base: string | null }
   | { status: "merged"; commit: ArtifactCommit; base: string | null; textMerged: string[]; resolved: string[] }
@@ -42,6 +43,7 @@ export type LabyrinthCommand =
   | { action: "save"; repo: string; path: string; content: string; encoding?: "utf-8" | "base64"; expectedHead: string | null; message?: string; branch?: string }
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
   | { action: "history"; repo: string; branch?: string; limit?: number; before?: string }
+  | { action: "compare"; repo: string; base: string; head: string }
   | { action: "file-history"; repo: string; branch: string; path: string; limit?: number }
   | { action: "blame"; repo: string; commit: string; path: string }
   | { action: "search"; repo: string; commit: string; query: string; limit?: number }
@@ -126,6 +128,7 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     /** With `patch`, text files carry a unified line patch (null for binary or oversized files). */
     diff: (repo: string, from: string | null, to: string, patch?: boolean) => send<{ path: string; before: string | null; after: string | null; kind: string; patch?: string | null }[]>({ action: "diff", repo, from, to, patch }),
     /** Versions on a branch (newest first) where one path was added, changed or deleted (limit 1-200). */
+    compare: (repo: string, base: string, head: string) => send<CompareResult>({ action: "compare", repo, base, head }),
     fileHistory: (repo: string, branch: string, path: string, limit?: number) => send<{ commits: ArtifactCommit[]; truncated: boolean }>({ action: "file-history", repo, branch, path, limit }),
     /** Which version introduced each line of a text file in one version (first-parent history). `lines[i].commit` indexes `commits`. */
     blame: (repo: string, commit: string, path: string) => send<{ commits: ArtifactCommit[]; lines: { commit: number; text: string }[] }>({ action: "blame", repo, commit, path }),

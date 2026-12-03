@@ -10,9 +10,10 @@ import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
 /** Search ceilings: matches returned, characters kept per matching line, and bytes of one file scanned. */
-const SEARCH_MAX_MATCHES = 200, SEARCH_LINE_CHARS = 240, SEARCH_FILE_BYTES = 1024 * 1024;
+const COMPARE_MAX_COMMITS = 200, SEARCH_MAX_MATCHES = 200, SEARCH_LINE_CHARS = 240, SEARCH_FILE_BYTES = 1024 * 1024;
 export type SearchMatch = { path: string; line: number; text: string };
 export type SearchResult = { matches: SearchMatch[]; truncated: boolean; skipped: number };
+export type CompareResult = { base: string | null; head: string | null; mergeBase: string | null; ahead: Commit[]; aheadTotal: number; behind: number; truncated: boolean };
 export type BlameResult = { commits: Pick<Commit, "id" | "message" | "at">[]; lines: { commit: number; text: string }[] };
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
@@ -587,6 +588,26 @@ export class Labyrinth {
       return { commits, truncated };
     }, repoId);
   }
+  /**
+   * How branch `head` differs from branch `base`: the versions only `head` has (`ahead`, newest first, at most
+   * 200 with `aheadTotal` giving the full count), how many versions only `base` has (`behind`), and their nearest
+   * common version (`mergeBase`, null for unrelated histories). Read only.
+   */
+  compare(cid: string, orgId: string, repoId: string, base: string, head: string): CompareResult {
+    return this.#run(cid, orgId, "repo:read", "branches.compare", (org): CompareResult => {
+      validName(base); validName(head);
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.branches, base) || !own(repo.branches, head)) fail("not_found", "Branch not found");
+      const baseId = repo.branches[base]; const headId = repo.branches[head];
+      const byId = new Map(repo.commits.map(c => [c.id, c]));
+      const inBase = ancestry(byId, baseId); const inHead = ancestry(byId, headId);
+      const onlyHead = repo.commits.filter(c => inHead.has(c.id) && !inBase.has(c.id));
+      const behind = repo.commits.filter(c => inBase.has(c.id) && !inHead.has(c.id)).length;
+      const ahead = onlyHead.slice().reverse().slice(0, COMPARE_MAX_COMMITS);
+      const common = baseId && headId ? mergeBase(byId, headId, baseId) : null;
+      return { base: baseId, head: headId, mergeBase: common, ahead, aheadTotal: onlyHead.length, behind, truncated: onlyHead.length > ahead.length };
+    }, repoId);
+  }
   readFile(cid: string, orgId: string, repoId: string, commitId: string, path: string): Uint8Array {
     return this.#run(cid, orgId, "repo:read", "object.read", org => {
       validPath(path); const repo = this.#repo(org, repoId); const c = this.#commit(repo, commitId);
@@ -705,6 +726,7 @@ export class Labyrinth {
       merge: (repo: string, input: MergeInput) => this.merge(cid, orgId, repo, input),
       revert: (repo: string, input: RevertInput) => this.revert(cid, orgId, repo, input),
       cherryPick: (repo: string, input: CherryPickInput) => this.cherryPick(cid, orgId, repo, input),
+      compare: (repo: string, base: string, head: string) => this.compare(cid, orgId, repo, base, head),
       fileHistory: (repo: string, branch: string, path: string, limit?: number) => this.fileHistory(cid, orgId, repo, branch, path, limit),
       rename: (repo: string, input: RenameInput) => this.rename(cid, orgId, repo, input),
       restore: (repo: string, input: RestoreInput) => this.restore(cid, orgId, repo, input),

@@ -95,6 +95,7 @@ async function openRepo() {
   if (!Object.hasOwn(repo.branches, state.branch)) state.branch = Object.keys(repo.branches)[0];
   $('branch').replaceChildren(...Object.keys(repo.branches).map(name => option(name, name))); $('branch').value = state.branch;
   $('merge-source').replaceChildren(...Object.keys(repo.branches).filter(name => name !== state.branch).map(name => option(name, name)));
+  $('compare-source').replaceChildren(...Object.keys(repo.branches).filter(name => name !== state.branch).map(name => option(name, name)));
   $('pick-target').replaceChildren(...Object.keys(repo.branches).filter(name => name !== state.branch).map(name => option(name, name)));
   state.history = await rpc('history', { repo: repo.id, branch: state.branch, limit: 100 });
   state.commit = state.history[0] ?? null;
@@ -177,6 +178,12 @@ bind('download', 'click', async () => {
   const a = element('a'); a.href = blob; a.download = $('file-path').value.split('/').pop(); a.click(); setTimeout(() => URL.revokeObjectURL(blob), 1000);
 });
 bind('create-branch', 'submit', async () => { if (!discard()) return; const name = $('branch-name').value.trim(); await rpc('branch', { repo: state.repo.id, name, from: state.commit?.id ?? null }); state.branch = name; clearEditor(); $('create-branch').reset(); await afterChange('Branch created from the selected version.'); });
+bind('compare-branch', 'submit', async () => {
+  const other = $('compare-source').value;
+  if (!other) { notice('Create another branch before comparing.'); return; }
+  const r = await rpc('compare', { repo: state.repo.id, base: state.branch, head: other });
+  $('compare-results').textContent = `${other} is ${r.aheadTotal} version${r.aheadTotal === 1 ? '' : 's'} ahead of and ${r.behind} behind ${state.branch}.\n` + r.ahead.map(c => `${c.id.slice(0, 10)}  ${new Date(c.at).toLocaleString()}  ${c.message}`).join('\n') + (r.truncated ? '\n(newest versions only)' : '');
+});
 bind('merge-branch', 'submit', async () => {
   if (!discard()) return; const source = $('merge-source').value;
   if (!source) { notice('Create another branch before merging.'); return; }

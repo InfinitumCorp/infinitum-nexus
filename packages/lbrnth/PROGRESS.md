@@ -562,3 +562,6 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Migration `supabase/migrations/20261203_lbrnth_enc_v2.sql` widens the `org_snapshots` envelope check to accept 24/32-byte v2 rows.
   Not applied to any live database here.
 - Verified: `packages/lbrnth` `pnpm test` 157/157, `pnpm typecheck` clean.
+- Direction (William, 3 Dec 2026): Labyrinth is Infinitum's own GitHub. `packages/lbrnth/README.md` now says so and states what
+  exists today (server core, no anonymous reads, public visibility planned). Git smart-HTTP, web app, PRs, issues and the rest
+  of the GitHub feature set are not implemented yet; they are the next slices.

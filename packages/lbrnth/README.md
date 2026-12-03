@@ -3,10 +3,16 @@
 Private client code and artifact repositories, built into Infinitum products.
 By **Infinitum Corporation®**. Product id: **`LBRNTH`**; display name: **Labyrinth**.
 
-This package is a server-side SDK shared by VEIL, ODIN and other product backends.
-It is not an internal Infinitum source store, a public repository service, a Git
-remote, or a standalone deployed web application. Client organizations own their
-separate repository namespaces; no public visibility or anonymous reads exist.
+Labyrinth is Infinitum's own code-hosting platform: Infinitum's GitHub. It hosts
+Infinitum's repositories and those of client organizations. Each organization has its
+own namespace, storage, encryption key and access rules. Repositories are private by
+default, with per-repository visibility of private, internal or public.
+
+This package is the server-side core shared by VEIL, ODIN and other product backends:
+storage, auth, merge, release and usage. Git smart-HTTP, the standalone web app, pull
+requests, issues and the rest of the GitHub feature set are being built on top of it
+(see `PROGRESS.md`). Today there are no anonymous reads: public visibility is planned,
+not yet implemented.
 
 A shared browser workspace is available at `/labyrinth` in +SPCTR and Cumulus Mail.
 See [workspace build and operator guide](../../docs/LBRNTH-BUILD.md).

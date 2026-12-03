@@ -553,3 +553,16 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   the real https Labyrinth page URL for `-PlabyrinthUrl`; the real HRVST endpoint; the HRVST consent gate for store builds (STORE-LAUNCH-RULES
   section 5); the live ID server redeploy (Google/Apple providers, Apple credentials, `/account/delete`); store signing; and an iOS target,
   which LABYRINTH does not have.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): platform slice, items 7-8 start
+- New `src/secret-scan.ts` (item 8): secret scanning for pushed content. Fixed detectors (GitHub, AWS key IDs, PEM private
+  keys, Slack, Stripe live keys, Google API keys, npm tokens, generic credential assignments). A finding carries the path,
+  line, column, a redaction marker and a SHA-512 fingerprint, never the secret. Binary and oversized files are reported as
+  skipped, not passed. Allowlists are by fingerprint. Not yet wired into push or the web UI.
+- New `src/webhooks.ts` (item 7): webhook delivery signatures, `t=<ms>,v1=<HMAC-SHA-512>` over `"<t>.<raw body>"`, with a
+  5-minute replay window and timing-safe comparison. Secrets under 32 bytes are refused. Each org signs with its own secret.
+  Not yet wired into a delivery queue.
+- Tests: `secret-scan.test.ts` (7) and `webhooks.test.ts` (7), including tenant-secret isolation and tamper/replay cases.
+  Test fixtures build token-shaped strings at runtime so no secret-shaped literal is committed.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `node --test src/*.test.ts` 164/164 pass. The package has no lint script,
+  so no lint step ran. The 512-bit encryption work belongs to the main Labyrinth loop and is not touched here.

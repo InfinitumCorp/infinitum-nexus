@@ -14,6 +14,7 @@ export interface Commit {
   merged?: string;
 }
 import type { StoredSecret } from "./secrets.ts";
+import type { StoredRelease } from "./releases.ts";
 
 export interface Repository {
   id: string; name: string; visibility: "private"; createdAt: string;
@@ -26,6 +27,8 @@ export interface Repository {
   statuses?: StoredCommitStatus[];
   /** Workflow secrets (secrets.ts). Values never leave the service; the list shows names only. Absent means none. */
   secrets?: StoredSecret[];
+  /** Releases on existing tags with their assets (releases.ts). Absent means none. */
+  releases?: StoredRelease[];
   commits: Commit[]; objects: Record<string, string>;
 }
 export interface AuditEntry {

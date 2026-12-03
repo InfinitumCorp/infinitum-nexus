@@ -1,3 +1,5 @@
+import { validReleaseText, validAssetName, decodeAssetContent, releaseSummary, RELEASES_PER_REPOSITORY, RELEASE_ASSETS_PER_RELEASE } from "./releases.ts";
+import type { StoredRelease, StoredAsset } from "./releases.ts";
 import { putSecret, secretSummaries, validSecretName, validSecretValue } from "./secrets.ts";
 import type { SecretSummary } from "./secrets.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
@@ -862,6 +864,81 @@ export class Labyrinth {
   /** Secret names and when they were last written (readers). Values are never listed. */
   secrets(cid: string, orgId: string, repoId: string): SecretSummary[] {
     return this.#run(cid, orgId, "repo:read", "secret.list", org => secretSummaries(this.#repo(org, repoId).secrets), repoId);
+  }
+  /** Creates a release on an existing tag (writers). One release per tag; the tag itself is not changed. */
+  createRelease(cid: string, orgId: string, repoId: string, input: { tag: unknown; name: unknown; body?: unknown; prerelease?: unknown }) {
+    const tag = typeof input.tag === "string" ? input.tag : fail("invalid", "Tag required");
+    const text = validReleaseText(input.name, input.body ?? "");
+    if (typeof input.prerelease !== "undefined" && typeof input.prerelease !== "boolean") fail("invalid", "prerelease must be true or false");
+    return this.#run(cid, orgId, "repo:write", `release.create:${tag}`, org => {
+      const repo = this.#repo(org, repoId);
+      if (!own(repo.tags, tag)) fail("not_found", "Tag not found");
+      const releases = repo.releases ?? [];
+      if (releases.some(r => r.tag === tag)) fail("conflict", "A release already exists for this tag");
+      if (releases.length >= RELEASES_PER_REPOSITORY) fail("capacity", `A repository holds at most ${RELEASES_PER_REPOSITORY} releases`);
+      const at = this.#at();
+      const release: StoredRelease = { id: randomUUID(), tag, name: text.name, body: text.body, prerelease: input.prerelease === true, createdBy: cid, createdAt: at, updatedAt: at, assets: [] };
+      repo.releases = [...releases, release];
+      return releaseSummary(release);
+    }, repoId);
+  }
+  /** Changes a release's name, notes or prerelease flag (writers). The tag cannot change. */
+  updateRelease(cid: string, orgId: string, repoId: string, releaseId: string, input: { name?: unknown; body?: unknown; prerelease?: unknown }) {
+    return this.#run(cid, orgId, "repo:write", `release.update:${releaseId}`, org => {
+      const repo = this.#repo(org, repoId);
+      const release = (repo.releases ?? []).find(r => r.id === releaseId) ?? fail("not_found", "Release not found");
+      const text = validReleaseText(input.name ?? release.name, input.body ?? release.body);
+      if (input.prerelease !== undefined && typeof input.prerelease !== "boolean") fail("invalid", "prerelease must be true or false");
+      Object.assign(release, { name: text.name, body: text.body, prerelease: input.prerelease ?? release.prerelease, updatedAt: this.#at() });
+      return releaseSummary(release);
+    }, repoId);
+  }
+  /** Deletes a release and its assets (writers). Asset bytes stay only while a commit or another release still uses them. */
+  deleteRelease(cid: string, orgId: string, repoId: string, releaseId: string) {
+    return this.#run(cid, orgId, "repo:write", `release.delete:${releaseId}`, org => {
+      const repo = this.#repo(org, repoId);
+      const releases = repo.releases ?? [];
+      const release = releases.find(r => r.id === releaseId) ?? fail("not_found", "Release not found");
+      repo.releases = releases.filter(r => r.id !== releaseId);
+      if (repo.releases.length === 0) delete repo.releases;
+      const used = new Set<string>(repo.releases?.flatMap(r => r.assets.map(a => a.object)) ?? []);
+      for (const c of repo.commits) for (const id of Object.values(c.tree)) used.add(id);
+      for (const a of release.assets) if (!used.has(a.object)) delete repo.objects[a.object];
+      return { id: releaseId };
+    }, repoId);
+  }
+  /** Releases with their assets (readers). Asset bytes are not included. */
+  releases(cid: string, orgId: string, repoId: string) {
+    return this.#run(cid, orgId, "repo:read", "release.list", org => (this.#repo(org, repoId).releases ?? []).map(releaseSummary), repoId);
+  }
+  /** Adds an asset to a release (writers). Duplicate names are refused; the bytes are stored by their SHA-256. */
+  uploadReleaseAsset(cid: string, orgId: string, repoId: string, releaseId: string, name: unknown, content: unknown) {
+    const assetName = validAssetName(name);
+    const bytes = decodeAssetContent(content);
+    return this.#run(cid, orgId, "repo:write", `release.asset:${releaseId}:${assetName}`, org => {
+      const repo = this.#repo(org, repoId);
+      const release = (repo.releases ?? []).find(r => r.id === releaseId) ?? fail("not_found", "Release not found");
+      if (release.assets.some(a => a.name === assetName)) fail("conflict", "An asset with this name already exists");
+      if (release.assets.length >= RELEASE_ASSETS_PER_RELEASE) fail("capacity", `A release holds at most ${RELEASE_ASSETS_PER_RELEASE} assets`);
+      const digest = hashBytes(bytes);
+      repo.objects[digest] = Buffer.from(bytes).toString("base64");
+      const at = this.#at();
+      const asset: StoredAsset = { id: randomUUID(), name: assetName, size: bytes.length, sha256: digest, object: digest, uploadedAt: at };
+      release.assets.push(asset);
+      release.updatedAt = at;
+      return { id: asset.id, name: asset.name, size: asset.size, sha256: asset.sha256, uploadedAt: at };
+    }, repoId);
+  }
+  /** Downloads one release asset as base64 (readers). The digest is checked against the stored bytes first. */
+  releaseAsset(cid: string, orgId: string, repoId: string, releaseId: string, assetId: string) {
+    return this.#run(cid, orgId, "repo:read", "release.download", org => {
+      const repo = this.#repo(org, repoId);
+      const release = (repo.releases ?? []).find(r => r.id === releaseId) ?? fail("not_found", "Release not found");
+      const asset = release.assets.find(a => a.id === assetId) ?? fail("not_found", "Asset not found");
+      const bytes = Buffer.from(repo.objects[asset.object] ?? fail("not_found", "Asset not found"), "base64");
+      if (hashBytes(bytes) !== asset.sha256) fail("integrity", "Stored asset failed its integrity check");
+      return { name: asset.name, size: asset.size, sha256: asset.sha256, content: bytes.toString("base64"), encoding: "base64" };
+    }, repoId);
   }
   /**
    * Item 8: dependency alerts for the `package-lock.json` at one commit, matched against the advisory list the

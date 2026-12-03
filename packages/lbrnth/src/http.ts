@@ -71,6 +71,13 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "secret-set": return session.setSecret(text(p.repo), p.name, p.value);
     case "secret-delete": return session.deleteSecret(text(p.repo), p.name);
     case "secrets": return session.secrets(text(p.repo));
+    case "release-create": return session.createRelease(text(p.repo), { tag: p.tag, name: p.name, body: p.body, prerelease: p.prerelease });
+    case "release-update": return session.updateRelease(text(p.repo), text(p.release), { name: p.name, body: p.body, prerelease: p.prerelease });
+    case "release-delete": return session.deleteRelease(text(p.repo), text(p.release));
+    case "releases": return session.releases(text(p.repo));
+    // Asset content is base64 and up to 1 MiB, so it bypasses text(); the 2 MiB HTTP body limit still applies.
+    case "release-asset-upload": return session.uploadReleaseAsset(text(p.repo), text(p.release), p.name, p.content);
+    case "release-asset": return session.releaseAsset(text(p.repo), text(p.release), text(p.asset));
     case "webhook-create": return session.createWebhook({ url: p.url, events: p.events });
     case "webhooks": return session.webhooks();
     case "webhook-delete": return session.deleteWebhook(p.id);

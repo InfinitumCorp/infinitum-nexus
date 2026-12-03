@@ -825,3 +825,16 @@ Open, not yet done in this round:
 - Tests: `secrets.test.ts` 5/5 (name and value rules, admin-only writes, names-only listings, audit without value, tenant isolation,
   the 100 cap).
 - Verified: `packages/lbrnth` typecheck clean, full suite 269/269; `apps/lbrnth-host` and `apps/spectre` typecheck clean.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): releases with assets (item 6)
+- New `src/releases.ts`: one release per existing tag (the tag itself never changes), name 1 to 200 characters, notes up to
+  20 000 characters, no control characters, 200 releases per repository, 25 assets per release.
+- Assets are base64 bodies of 1 MiB at most (so they fit the 2 MiB request limit), stored by SHA-256 in the repository objects
+  inside the encrypted organization snapshot, so the org byte budget applies. Asset names: letters, digits, `.`, `_`, `-`.
+  Duplicate names are refused. Download re-checks the digest before returning bytes.
+- Service: `createRelease`, `updateRelease`, `deleteRelease`, `releases`, `uploadReleaseAsset`, `releaseAsset`. Writers change releases
+  (`repo:write`), readers list and download. Deleting a release removes its asset bytes only if no commit tree or other release uses them.
+- Routes: `release-create`, `release-update`, `release-delete`, `releases`, `release-asset-upload`, `release-asset`.
+- Not built: draft releases, larger assets (would need streamed storage), release pages in the web UI, and the packages registry.
+- Tests: `releases.test.ts` 5/5 (asset rules, tag rules and text limits, writer-only changes, duplicate names, tenant isolation,
+  shared-object safety on delete). `packages/lbrnth` typecheck clean, full suite 274/274; `apps/lbrnth-host` and `apps/spectre` typecheck clean.

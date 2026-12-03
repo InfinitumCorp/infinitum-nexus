@@ -75,3 +75,7 @@ first answer.
 
 Workers AI is billed per use (it has a free daily allowance). Every answer makes two model
 calls: the answer, and the related questions.
+
+## Google free tier
+
+If `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) is set as a Worker secret, VEIL Answers tries Google's Gemini free tier first (`src/google.js`), then the Workers AI binding. The key never reaches the browser. The Gemini API does not serve Russia: a geo-block parks Google for an hour and Answers fall back to Workers AI.

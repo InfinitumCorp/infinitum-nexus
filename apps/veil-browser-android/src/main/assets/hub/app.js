@@ -17,6 +17,9 @@
 
   // Inside VEIL for Android (bundled hub) or the Android WebView.
   var inApp = location.protocol === "file:" || /; wv\)/.test(navigator.userAgent);
+  // Inside any VEIL app: Android (above), or VEIL for Mac, iPhone and iPad (infinitum-apple tags
+  // its web view "InfinitumShell/veil"). There, searches are Google, opened in VEIL itself.
+  var inVeilApp = inApp || /InfinitumShell\/veil(?![\w-])/.test(navigator.userAgent);
   if (inApp) {
     $("mode-chip").textContent = "Anonymous";
     $("mode-chip").title = "Anonymous session: nothing is kept when you close it";
@@ -60,9 +63,12 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenus(); });
   $("search-form").addEventListener("submit", function (e) { e.preventDefault(); });
 
-  // Search box: an address opens with trackers removed; anything else is a search. In the VEIL app
-  // that is Google (fetched through Tor when Tor is on); on the web it is VEIL's own results (search.html).
+  // Search box: an address opens with trackers removed; anything else is a search. In the VEIL apps
+  // that is Google, loaded in VEIL's own tab (through Tor when Tor is on; Google has no onion
+  // service, so Tor mode reaches www.google.com over Tor). On the plain web it stays in VEIL's own
+  // results page (search.html) instead of sending people off to google.com.
   // Navigates from script because the CSP sets form-action 'none'.
+  var GOOGLE_SEARCH = "https://www.google.com/search?q=";
   function looksLikeAddress(s) {
     return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || (/^[^\s]+\.[a-z]{2,}(?:[:/?#][^\s]*)?$/i.test(s));
   }
@@ -80,7 +86,7 @@
         }
       } catch (err) { /* not a URL: search it */ }
     }
-    location.href = (inApp ? "https://www.google.com/search?q=" : "search.html?q=") + encodeURIComponent(q);
+    location.href = (inVeilApp ? GOOGLE_SEARCH : "search.html?q=") + encodeURIComponent(q);
   });
 
   if (window.VEIL_BUILD) $("build").textContent = window.VEIL_BUILD;

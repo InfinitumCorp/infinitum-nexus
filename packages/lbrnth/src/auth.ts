@@ -131,6 +131,7 @@ export class CidLabyrinth {
       }),
       createRepository: (name: string) => call((cid, org) => this.#lab.createRepository(cid, org, name)),
       renameRepository: (repo: string, name: string) => call((cid, org) => this.#lab.renameRepository(cid, org, repo, name)),
+      setRepositoryVisibility: (repo: string, visibility: string) => call((cid, org) => this.#lab.setRepositoryVisibility(cid, org, repo, visibility)),
       deleteRepository: (repo: string, confirmName: string) => call((cid, org) => this.#lab.deleteRepository(cid, org, repo, confirmName)),
       commit: (repo: string, input: CommitInput) => call((cid, org) => this.#lab.commit(cid, org, repo, input)),
       readFile: (repo: string, commit: string, path: string) => call((cid, org) => this.#lab.readFile(cid, org, repo, commit, path)),

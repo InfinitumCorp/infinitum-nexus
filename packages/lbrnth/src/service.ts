@@ -3,6 +3,7 @@ import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
+import type { Visibility } from "./model.ts";
 import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
@@ -22,6 +23,7 @@ const ARCHIVE_MAX_FILES = 5000, ARCHIVE_MAX_BYTES = 16 * 1024 * 1024;
 export type ArchiveResult = { files: number; bytes: number; zip: Uint8Array };
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
+const visibilities: Visibility[] = ["private", "internal", "public"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
 /** A file cannot also be a directory, even if intervening sorted names exist. */
 const checkTree = (tree: Record<string, string>) => {
@@ -216,6 +218,19 @@ export class Labyrinth {
       org.repositories.push(repo);
       return this.#summary(repo);
     });
+  }
+  /**
+   * Set a repository's visibility (administrators). Only `private`, `internal` or `public` are accepted, and a repository
+   * already at that value is refused so the audit log records real changes only. The change is audited.
+   */
+  setRepositoryVisibility(cid: string, orgId: string, repoId: string, visibility: string) {
+    return this.#run(cid, orgId, "repo:admin", `repository.visibility:${String(visibility)}`, org => {
+      if (!visibilities.includes(visibility as Visibility)) fail("invalid", "Visibility must be private, internal or public");
+      const repo = this.#repo(org, repoId);
+      if (repo.visibility === visibility) fail("invalid", "The repository already has that visibility");
+      repo.visibility = visibility as Visibility;
+      return this.#summary(repo);
+    }, repoId);
   }
   /** Rename a repository (administrators). The new name must be free in the organization; ids, versions and tags are unchanged. */
   renameRepository(cid: string, orgId: string, repoId: string, name: string) {

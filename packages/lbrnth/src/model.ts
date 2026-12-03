@@ -9,8 +9,14 @@ export interface Commit {
   /** Second parent of a merge commit (the merged branch head). Absent on ordinary commits. */
   merged?: string;
 }
+/**
+ * Who can see a repository. New repositories are `private`. `internal` and `public` are stored and audited here;
+ * this build serves reads only to authenticated members of the owning organization, so neither value grants anonymous
+ * or cross-organization access yet.
+ */
+export type Visibility = "private" | "internal" | "public";
 export interface Repository {
-  id: string; name: string; visibility: "private"; createdAt: string;
+  id: string; name: string; visibility: Visibility; createdAt: string;
   branches: Record<string, string | null>; tags: Record<string, string>;
   /** Branches that refuse direct commits and deletion; they change only by merge. Absent means none. */
   protectedBranches?: string[];

@@ -74,6 +74,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "list": return client.repositories();
     case "create": return client.createRepository(text(p.name));
     case "rename-repository": return session.renameRepository(text(p.repo), text(p.name));
+    case "set-repository-visibility": return session.setRepositoryVisibility(text(p.repo), text(p.visibility));
     case "delete-repository": return session.deleteRepository(text(p.repo), text(p.name));
     case "save": {
       return client.save(text(p.repo), text(p.path), content(p.content, p.encoding), head(p.expectedHead), p.message === undefined ? undefined : text(p.message), p.branch === undefined ? undefined : text(p.branch));

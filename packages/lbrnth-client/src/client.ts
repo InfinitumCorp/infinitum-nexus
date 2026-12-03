@@ -1,5 +1,5 @@
 /** Browser/Worker-safe client. Never accepts CID/org claims as authentication. */
-export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string>; protectedBranches?: string[] }
+export interface RepositoryInfo { id: string; name: string; visibility: "private" | "internal" | "public"; branches: Record<string, string | null>; tags: Record<string, string>; protectedBranches?: string[] }
 export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
 export interface CompareResult { base: string | null; head: string | null; mergeBase: string | null; ahead: ArtifactCommit[]; aheadTotal: number; behind: number; truncated: boolean }
 export type MergeResult =
@@ -41,6 +41,7 @@ export type LabyrinthCommand =
   | { action: "list" }
   | { action: "create"; name: string }
   | { action: "rename-repository"; repo: string; name: string }
+  | { action: "set-repository-visibility"; repo: string; visibility: "private" | "internal" | "public" }
   | { action: "delete-repository"; repo: string; name: string }
   | { action: "save"; repo: string; path: string; content: string; encoding?: "utf-8" | "base64"; expectedHead: string | null; message?: string; branch?: string }
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
@@ -127,6 +128,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     createRepository: (name: string) => send<RepositoryInfo>({ action: "create", name }),
     /** Administrators: rename a repository (the new name must be free). */
     renameRepository: (repo: string, name: string) => send<RepositoryInfo>({ action: "rename-repository", repo, name }),
+    /** Administrators: set a repository to private, internal or public. Every change is audited. */
+    setRepositoryVisibility: (repo: string, visibility: "private" | "internal" | "public") => send<RepositoryInfo>({ action: "set-repository-visibility", repo, visibility }),
     /** Administrators: permanently delete a repository; `confirmName` must be its current name. */
     deleteRepository: (repo: string, confirmName: string) => send<void>({ action: "delete-repository", repo, name: confirmName }),
     save: (repo: string, path: string, content: string, expectedHead: string | null, message?: string, branch?: string) => send<ArtifactCommit>({ action: "save", repo, path, content, expectedHead, message, branch }),

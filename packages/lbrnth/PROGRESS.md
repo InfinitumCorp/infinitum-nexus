@@ -1,3 +1,28 @@
+## Ship checklist (updated 2026-12-03, feat/labyrinth-8h-claude-build)
+
+Release notes: `packages/lbrnth/RELEASE-NOTES.md`.
+
+| Item | Status |
+|---|---|
+| Clean build, typecheck, tests (lbrnth 230/230, cid 66/66) | Done, verified this round |
+| Android debug build, unit tests, lint; install and launch on device | Done, verified this round (`app.infinitum.lbrnth`, pid alive, 0 FATAL) |
+| Cognito removed from sign-in paths, providers, settings and dependencies | Done; remaining hits are guards, tests and docs |
+| Cumulus://ID sign-in with Google and Apple inside it (provider hint) | Done in `packages/cid`; live ID server not redeployed |
+| In-app account deletion control | Done in the Labyrinth page and Android host; live `/account/delete` needs the ID redeploy |
+| 512-bit key material (`lbrnth-enc-v2`) with v1 to v2 migration | Done; tests cover tampering, wrong org, nonce uniqueness, migration |
+| AdMob (Android) with Google TEST ids marked `test: true` | Done; production ids needed |
+| HRVST collection hooks | Present, always on; no store consent gate added (see Needs William) |
+| Git smart-HTTP pack transfer (clone, fetch, push) | NOT done: answers 501; blocked on object-format decision |
+| Public anonymous reads | NOT done |
+
+Needs William (also queued in `C:\Users\1\Documents\GitHub\_WILLIAM-6H-QUEUE.md`):
+1. Production AdMob app id and ad unit ids for Labyrinth (TEST ids in use until then).
+2. HRVST decision: consent gate before any store build, or always-on for non-store builds only (STORE-LAUNCH-RULES.md section 5).
+3. Live Cumulus://ID server redeploy (Google, Apple provider hint, `/account/delete`, Apple credentials). Needs his OK.
+4. Git object-format decision (SHA-256 object ids versus git's SHA-1 default) before smart-HTTP pack transfer.
+5. Store signing: Android upload key; Apple team signing for any Labyrinth iOS target.
+6. Merge, deploy and release decisions. Nothing here is merged or deployed.
+
 ## 2026-12-03 (feat/labyrinth-8h-claude-build): baseline re-check, no code change
 
 - Verified: `packages/lbrnth` typecheck clean, `pnpm test` 230/230. `packages/cid` typecheck clean, `pnpm test` 132 pass, 0 fail (1 skipped). `apps/lbrnth-host` typecheck clean, `pnpm test` 10/10.

@@ -20,6 +20,8 @@
  *   CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_AI_TOKEN   Workers AI
  *   OLLAMA_BASE_URL                         local Ollama, e.g. http://localhost:11434/v1
  *
+ *   AI_PROVIDERS_JSON / AI_PROVIDERS_FILE   add any LLM by config (see registry.ts and the README)
+ *
  * Tuning:
  *   AI_MODEL_MAP     JSON {"host": {"canonical-id": "host model name"}} to add or override names
  *   AI_MODELS        "canonical=host-name,..." for AI_BASE_URL (default maps everything to AI_MODEL)
@@ -27,6 +29,7 @@
  */
 import { MODELS, PRESETS } from "./catalog.ts";
 import { googleFromEnv } from "./google.ts";
+import { customProvidersFromEnv } from "./registry.ts";
 import { createRouter, type AiRouter, type Provider, type RouterOptions } from "./router.ts";
 
 type Env = Record<string, string | undefined>;
@@ -95,6 +98,14 @@ export function providersFromEnv(env: Env = process.env, fetchImpl?: typeof fetc
   }
 
   for (const p of list) Object.assign(p.models, overrides[p.name] ?? {});
+
+  // Config-added providers (AI_PROVIDERS_JSON / AI_PROVIDERS_FILE) slot in by priority: Google is 10, the other
+  // built-ins keep their relative order from 100 up, custom entries default to 500.
+  const custom = customProvidersFromEnv(env, { fetchImpl, taken: list.map((p) => p.name) });
+  if (custom.length) {
+    const ranked = [...list.map((p, i) => ({ p, priority: p.name === "google" ? 10 : 100 + i })), ...custom.map((c) => ({ p: c.provider, priority: c.priority }))];
+    list.splice(0, list.length, ...ranked.sort((a, b) => a.priority - b.priority).map((x) => x.p));
+  }
 
   const order = (env.AI_PROVIDER_ORDER ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (order.length) list.sort((a, b) => rank(order, a.name) - rank(order, b.name));

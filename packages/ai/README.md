@@ -34,12 +34,36 @@ Deployed services can't reach an OmniRoute running on a laptop. In production, p
 With `GEMINI_API_KEY` set, Google is the first host (an explicit `AI_PROVIDER_ORDER` still wins). Nobody names a model:
 
 - The model list is fetched on first use and cached about 6 hours. Only `generateContent` chat models are kept; embedding, tts, image, audio, live, robotics and computer-use models are dropped.
-- **smart:** newest Gemini Pro, then newest Flash, then Gemma. **fast:** newest Flash-Lite, then Flash, then Gemma.
+- **smart (best):** `gemini-4-*`, newest Flash (stable first), newest Pro, `gemma-4-31b-it`, newest Flash-Lite, `gemma-4-26b-a4b-it`. **fast (auto):** newest Flash-Lite (stable first), `gemini-flash-lite-latest`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, then newest Flash.
+- Live-tested 3 Dec 2026: the free tier has no Pro quota, so a zero-limit 429 cools that model for 24 h; a 503 "high demand" cools it about 60 s. Gemma replies open with a `<thought>` block, which is stripped.
 - A 429, 403, 404, 5xx or timeout cools down only that model; the router tries the next Google model, then the other hosts. The free quota is per Google project and shared by every product, so failover is immediate.
 - Pins and fallbacks: `GEMINI_SMART_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_MODELS_JSON` (used only if the list call fails; otherwise `gemini-flash-latest`, `gemini-flash-lite-latest`).
 - Clients never hold the key. They call the product's server or Worker.
 - **Russia:** the Gemini API does not serve Russia. A "User location is not supported" 400 parks Google for 1 hour and the request falls to the other hosts. Nothing proxies around the block.
 - **Privacy:** on the free tier Google may use prompts to improve its products. Never send end-to-end-encrypted content or keys to any model.
+
+## Add any LLM by config
+
+No code change: list providers in `AI_PROVIDERS_JSON` (a JSON array) or in a file named by `AI_PROVIDERS_FILE`. Entry fields:
+`name`, `kind` (`openai` | `anthropic` | `gemini`), `baseUrl`, `apiKeyEnv` (the *name* of the env var holding the key), `smart` and `fast`
+(a list tried in order, or `"auto"` to discover via `GET {baseUrl}/models`), `priority` (lower is earlier; default 500), `headers`, `enabled`.
+
+- Google is priority 10; the other built-in hosts keep their order from 100 up; `AI_PROVIDER_ORDER` still overrides everything.
+- Keys are read only from the env var you name. An entry with a literal key (`apiKey`, `token`, an `Authorization`/`x-api-key` header, or an `apiKeyEnv` that is not an env var name) is rejected. Keys are never logged.
+- Same failover and cool-down rules as every host. A bad entry is skipped with one warning, never a crash. The router does not stream, so there is no streaming adapter.
+
+```bash
+# 1. An OpenAI-compatible host (Mistral; the same shape works for OpenRouter, Groq, Together, DeepSeek, xAI, vLLM, OmniRoute)
+MISTRAL_API_KEY=...   # set as a secret
+AI_PROVIDERS_JSON='[{"name":"mistral","kind":"openai","baseUrl":"https://api.mistral.ai/v1","apiKeyEnv":"MISTRAL_API_KEY","smart":["mistral-large-latest"],"fast":["mistral-small-latest"],"priority":20}]'
+
+# 2. Anthropic (Messages API; baseUrl defaults to https://api.anthropic.com/v1, models discovered with "auto")
+ANTHROPIC_API_KEY=...
+AI_PROVIDERS_JSON='[{"name":"claude","kind":"anthropic","apiKeyEnv":"ANTHROPIC_API_KEY","smart":"auto","fast":"auto","priority":30}]'
+
+# 3. A local Ollama (no key needed)
+AI_PROVIDERS_JSON='[{"name":"local-ollama","kind":"openai","baseUrl":"http://localhost:11434/v1","smart":["qwen3:32b"],"fast":["qwen3:8b"],"priority":40}]'
+```
 
 ## Models
 

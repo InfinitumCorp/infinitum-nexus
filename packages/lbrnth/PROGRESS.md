@@ -1,5 +1,17 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 Android gate with release bundle (feat/labyrinth-8h-claude-build)
+
+No product code changed in this step; it re-verifies the head before the push.
+- apps/lbrnth-android: `gradlew bundleRelease testDebugUnitTest lintDebug assembleDebug` BUILD SUCCESSFUL (exit 0, 0 failed
+  tasks). The release bundle is built unsigned (no signing config; release keys stay with the operator). Nothing committed.
+- Device TECNO KM4 (14840705AJ005129): debug APK installed with `adb install -r` ("Success"), launched, process alive
+  (pid 28272), 0 `FATAL EXCEPTION` in logcat.
+- packages/lbrnth `pnpm test` 149/149, `pnpm typecheck` clean. packages/cid `pnpm test` 66/66, `pnpm typecheck` clean.
+- Section 0 (Cognito): unchanged; remaining hits are guards/tests and docs only.
+- Still open (needs William, see _WILLIAM-6H-QUEUE.md): production AdMob IDs, the real Labyrinth page URL, the real HRVST
+  endpoint, the HRVST consent gate for store builds, the live ID server redeploy, and store signing.
+
 ## 2026-12-03 store-rules and Android gate re-check (feat/labyrinth-8h-claude-build)
 
 No product code changed in this step; the head was re-checked against STORE-LAUNCH-RULES.md and the Android gate.

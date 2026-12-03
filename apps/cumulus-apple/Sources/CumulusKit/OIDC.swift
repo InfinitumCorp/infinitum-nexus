@@ -60,7 +60,8 @@ public struct IDTokenClaims: Equatable, Sendable {
 }
 
 public enum OIDC {
-    public static func authorizationRequest(configuration: CumulusConfiguration, pkce: PKCE? = nil) throws -> OIDCAuthorization {
+    /// `createAccount` opens Cumulus://ID on its "Create a Cumulus ID" screen (`prompt=create`) instead of sign-in.
+    public static func authorizationRequest(configuration: CumulusConfiguration, pkce: PKCE? = nil, createAccount: Bool = false) throws -> OIDCAuthorization {
         let pkce = try pkce ?? PKCE.generate()
         let state = Base64URL.encode(SecureRandom.bytes(32))
         let nonce = Base64URL.encode(SecureRandom.bytes(32))
@@ -77,6 +78,9 @@ public enum OIDC {
             URLQueryItem(name: "code_challenge", value: pkce.challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
+        if createAccount {
+            components.queryItems?.append(URLQueryItem(name: "prompt", value: "create"))
+        }
         guard let url = components.url else {
             throw CumulusError.oidc("The authorization URL could not be built.")
         }

@@ -19,6 +19,16 @@ final class OIDCTests: XCTestCase {
         XCTAssertFalse(request.url.absoluteString.contains("client_secret"))
     }
 
+    func testCreateAccountAddsPromptCreateOnly() throws {
+        let verifier = String(repeating: "d", count: 50)
+        let signIn = try OIDC.authorizationRequest(configuration: .production, pkce: try PKCE(verifier: verifier))
+        let create = try OIDC.authorizationRequest(configuration: .production, pkce: try PKCE(verifier: verifier), createAccount: true)
+        let items = URLComponents(url: create.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items.filter { $0.name == "prompt" }.map(\.value), ["create"])
+        XCTAssertNil(URLComponents(url: signIn.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "prompt" })
+        XCTAssertEqual(create.url.path, "/realms/cumulus/protocol/openid-connect/auth")
+    }
+
     func testTokenFormHasNoSecret() throws {
         let form = OIDC.tokenForm(configuration: .production, code: "abc", verifier: String(repeating: "c", count: 43))
         XCTAssertTrue(form.contains("grant_type=authorization_code"))

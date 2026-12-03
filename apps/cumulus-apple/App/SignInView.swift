@@ -11,8 +11,16 @@ struct SignInView: View {
             Text("Sign in with your Cumulus://ID")
                 .font(CumulusFont.text(16))
                 .foregroundStyle(CumulusColor.muted)
-            InkButton(title: "Sign in with your browser", identifier: "sign-in-button") {
+            Text("Use your Cumulus://ID, Google or Apple account.")
+                .font(CumulusFont.text(14))
+                .foregroundStyle(CumulusColor.muted)
+                .multilineTextAlignment(.center)
+            InkButton(title: "Sign in with Cumulus://ID", identifier: "sign-in-button") {
                 Task { await session.signIn() }
+            }
+            .disabled(session.busy)
+            OutlineButton(title: "Create a Cumulus://ID", identifier: "create-id-button") {
+                Task { await session.signIn(createAccount: true) }
             }
             .disabled(session.busy)
             if !session.error.isEmpty {

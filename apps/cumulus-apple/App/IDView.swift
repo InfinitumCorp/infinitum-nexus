@@ -3,6 +3,8 @@ import SwiftUI
 
 struct IDView: View {
     @ObservedObject var session: CumulusSession
+    @Environment(\.openURL) private var openURL
+    @State private var confirmDelete = false
 
     var body: some View {
         if !session.signedIn {
@@ -49,14 +51,33 @@ struct IDView: View {
                     if let subject = session.claims?.subject {
                         Text(subject).font(CumulusFont.text(12)).foregroundStyle(CumulusColor.muted)
                     }
-                    OutlineButton(title: "Sign out") { session.signOut() }
+                    OutlineButton(title: "Sign out", identifier: "sign-out-button") { session.signOut() }
                         .padding(.top, 8)
+                    section("Account")
+                    Text("Deleting your Cumulus://ID deletes your sign-in and the account data tied to it. You can also start the deletion from the web at any time.")
+                        .font(CumulusFont.text(14))
+                        .foregroundStyle(CumulusColor.muted)
+                    OutlineButton(title: "Delete account", identifier: "delete-account-button") { confirmDelete = true }
+                        .padding(.top, 4)
                 }
                 .padding(32)
                 .frame(maxWidth: 860, alignment: .leading)
             }
             .background(CumulusColor.paper)
+            .confirmationDialog("Delete your Cumulus://ID?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Continue to delete account", role: .destructive) {
+                    // Deletion is confirmed on the Cumulus://ID web page, which signs you in again to verify it is you.
+                    openURL(deleteAccountPage)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You will be taken to the Cumulus://ID account deletion page to confirm. This cannot be undone.")
+            }
         }
+    }
+
+    private var deleteAccountPage: URL {
+        session.configuration.idOrigin.appendingPathComponent("account").appendingPathComponent("delete")
     }
 
     private func section(_ title: String) -> some View {

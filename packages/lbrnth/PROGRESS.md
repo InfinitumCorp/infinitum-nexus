@@ -256,3 +256,31 @@ Done:
 - Android gate (apps/veil-android): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK installed on the
   connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
 - Verified: lbrnth 149/149 + typecheck.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): store launch rules, Cumulus ID iOS app
+
+Done (apps/cumulus-apple, the iOS/macOS Cumulus app; LABYRINTH page unchanged):
+- Cognito: no sign-in path, provider, COGNITO_* setting or Amplify dependency remains in packages/cid, apps/spectre or the
+  LABYRINTH page. Guards that reject a Cognito issuer and tests that prove Cognito is not offered are kept. No user records
+  touched; the live ID server was not redeployed.
+- Sign-in screen: "Sign in with Cumulus://ID" and "Create a Cumulus://ID" (`prompt=create` on the authorize request, new
+  `createAccount` option with a test), and the line "Use your Cumulus://ID, Google or Apple account." Google and Apple are
+  chosen inside Cumulus://ID; no app-local SDK.
+- Account deletion: Account section in the ID screen with a confirmation dialog that opens `<id origin>/account/delete`.
+- Privacy: `App/Resources/PrivacyInfo.xcprivacy` (no tracking; email, name, user ID and user content, app functionality only;
+  no required-reason APIs used directly) added to the app target's Resources phase.
+- `ITSAppUsesNonExemptEncryption` = false (only standard HTTPS/PKCE crypto). William should confirm this declaration.
+- `DEVELOPMENT_TEAM = WBD4HHG5RP` on the app and UI-test configurations (Team ID is not secret).
+- Not verified here: Swift build and `CumulusKitTests` (no Swift toolchain on this Windows machine). Run `swift test` and an
+  Xcode build on a Mac before merging.
+
+Store-review notes:
+- HRVST collection (kept as is, no change) would need a consent gate in store builds; not added here.
+- No Labyrinth native host exists yet; AdMob and UMP stay in the bridge (see docs/LBRNTH-STORE.md).
+
+Android gate (apps/veil-android, the only Android target; no Android code changed in this step):
+- `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (exit 0).
+- Debug APK installed on the connected TECNO KM4 (device 14840705AJ005129), launched; process alive; 0 FATAL EXCEPTION in logcat.
+- No APK, AAR or keystore committed.
+
+Verified: lbrnth 149/149 tests + typecheck (run before this step; no lbrnth code changed).

@@ -119,12 +119,13 @@ final class CumulusSession: ObservableObject {
         }
     }
 
-    func signIn() async {
+    /// Signs in with Cumulus://ID. `createAccount` opens its "Create a Cumulus ID" screen instead.
+    func signIn(createAccount: Bool = false) async {
         error = ""
         busy = true
         defer { busy = false }
         do {
-            let request = try OIDC.authorizationRequest(configuration: configuration)
+            let request = try OIDC.authorizationRequest(configuration: configuration, createAccount: createAccount)
             let callback = try await BrowserSignIn.start(url: request.url, scheme: "cumulus")
             let code = try OIDC.parseCallback(callback, expectedState: request.state)
             let signedIn = try await api.exchange(code: code, verifier: request.verifier, nonce: request.nonce)

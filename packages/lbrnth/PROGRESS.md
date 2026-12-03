@@ -695,3 +695,15 @@ Open, not yet done in this round:
   It failed with `org_snapshots_nonce_check` because the host writes v2 rows.
 - Verified: spectre full suite 242 pass, 0 fail, 3 skipped (need `CID_TEST_PG_URL`); typecheck clean for lbrnth, lbrnth-client,
   lbrnth-openclaw, cid, spectre and lbrnth-host.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): code-scanning upload and stored results (item 8)
+- `code-scanning.ts`: `codeScanRecord` builds a stored record (commit, tools, counts over every finding, total, truncated,
+  first 500 findings). At most 20 records per repository, newest kept.
+- `Repository.codeScans` (optional, so older snapshots load unchanged) lives inside the encrypted organization snapshot.
+- Service: `uploadCodeScan` (writers only, validates the commit, SARIF 2.1.0 strict parse) and `codeScans` (readers,
+  optional commit filter). Both run through the audit path. The audit records the action and repository, never the findings.
+- Routes: `code-scan` (`repo`, `commit`, `sarif`) and `code-scans` (`repo`, optional `commit`) in `http.ts`; session wrappers in `auth.ts`.
+  The SARIF body bypasses the 4000-character text limit and is still bound by the 2 MiB HTTP limit and the parser's 8 MiB limit.
+- Tests: `code-scan-store.test.ts` 7/7 (upload and read, filter, writer-only, tenant isolation, invalid input, record cap,
+  counts beyond the stored cap, audit without content) plus the existing parser tests.
+- Not yet wired: the PR status check that reads these records (needs the PR checks path from the item-5 CI work).

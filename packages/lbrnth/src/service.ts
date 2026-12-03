@@ -8,6 +8,7 @@ import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } f
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
 import { assertPushClean, SecretPushBlockedError } from "./secret-scan.ts";
+import { CODE_SCAN_RECORDS, CodeScanError, codeScanRecord, parseSarif } from "./code-scanning.ts";
 import type { ScannedFile } from "./secret-scan.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
@@ -753,6 +754,31 @@ export class Labyrinth {
         commits: chain.map(({ id, message, at }) => ({ id, message, at })),
         lines: text.map((t, i) => ({ commit: owners[i], text: t.replace(/\r?\n$/, "").slice(0, SEARCH_LINE_CHARS) })),
       };
+    }, repoId);
+  }
+  /**
+   * Item 8: store a SARIF 2.1.0 code-scanning upload for one commit of this repository. Writers only. The
+   * findings live in the organization's encrypted snapshot; the audit records the upload, not the content.
+   */
+  uploadCodeScan(cid: string, orgId: string, repoId: string, commitId: string, sarif: string) {
+    return this.#run(cid, orgId, "repo:write", "code-scan.upload", org => {
+      const repo = this.#repo(org, repoId);
+      this.#commit(repo, commitId);
+      let findings;
+      try { findings = parseSarif(sarif); } catch (err) {
+        if (err instanceof CodeScanError) fail("invalid", err.message);
+        throw err;
+      }
+      const record = codeScanRecord(commitId, this.#at(), findings);
+      repo.codeScans = [...(repo.codeScans ?? []), record].slice(-CODE_SCAN_RECORDS);
+      return { commit: record.commit, tools: record.tools, counts: record.counts, total: record.total, truncated: record.truncated };
+    }, repoId);
+  }
+  /** Stored code-scanning uploads for a repository, optionally only those for one commit. Readers. */
+  codeScans(cid: string, orgId: string, repoId: string, commitId?: string) {
+    return this.#run(cid, orgId, "repo:read", "code-scan.read", org => {
+      const repo = this.#repo(org, repoId);
+      return (repo.codeScans ?? []).filter(r => commitId === undefined || r.commit === commitId);
     }, repoId);
   }
   /** Trusted auth adapter records credential issuance without storing any bearer in audit. */

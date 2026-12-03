@@ -57,6 +57,13 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "file-history": return session.fileHistory(text(p.repo), text(p.branch), text(p.path), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "cherry-pick": return session.cherryPick(text(p.repo), { branch: text(p.branch), commit: text(p.commit), expectedHead: head(p.expectedHead), message: p.message === undefined ? undefined : text(p.message) });
     case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message), resolutions: resolutions(p.resolutions) });
+    case "code-scan": {
+      // SARIF is a whole document, so it bypasses the 4000-character text() limit; the HTTP body limit and the
+      // parser's 8 MiB ceiling still apply.
+      if (typeof p.sarif !== "string" || p.sarif.length === 0) return invalid();
+      return session.uploadCodeScan(text(p.repo), text(p.commit), p.sarif);
+    }
+    case "code-scans": return session.codeScans(text(p.repo), p.commit === undefined ? undefined : text(p.commit));
     case "members": return session.members();
     case "set-member": {
       if (p.memberRole !== null && !["reader", "writer", "admin", "owner"].includes(p.memberRole as string)) return invalid();

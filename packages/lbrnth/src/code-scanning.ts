@@ -85,3 +85,33 @@ export function countByLevel(findings: readonly CodeScanFinding[]): Record<CodeS
   for (const f of findings) counts[f.level]++;
   return counts;
 }
+
+/** Stored uploads per repository (newest kept) and findings kept per upload. Counts always cover every finding. */
+export const CODE_SCAN_RECORDS = 20;
+export const CODE_SCAN_STORED_FINDINGS = 500;
+export type CodeScanCounts = Record<CodeScanLevel, number>;
+
+/** One stored upload for a commit. Stored inside the encrypted organization snapshot, never on a public route. */
+export interface CodeScanRecord {
+  readonly commit: string;
+  readonly tools: readonly string[];
+  readonly uploadedAt: string;
+  readonly counts: CodeScanCounts;
+  readonly total: number;
+  readonly truncated: boolean;
+  readonly findings: readonly CodeScanFinding[];
+}
+
+/** Builds the stored record from parsed findings. Pure: the caller supplies the commit and the time. */
+export function codeScanRecord(commit: string, uploadedAt: string, findings: readonly CodeScanFinding[]): CodeScanRecord {
+  const tools = [...new Set(findings.map(f => f.tool))].slice(0, 20);
+  return {
+    commit,
+    tools,
+    uploadedAt,
+    counts: countByLevel(findings),
+    total: findings.length,
+    truncated: findings.length > CODE_SCAN_STORED_FINDINGS,
+    findings: findings.slice(0, CODE_SCAN_STORED_FINDINGS),
+  };
+}

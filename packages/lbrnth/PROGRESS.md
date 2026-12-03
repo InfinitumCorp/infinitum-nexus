@@ -1,5 +1,19 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 verification round (feat/labyrinth-8h-claude-build)
+
+No product code changed in this step; it re-verifies the current head before the push.
+- Section 0 (Cognito): still no sign-in path, provider, COGNITO_* setting or Amplify/Cognito dependency. Remaining hits are
+  guards and tests that prove Cognito is not offered, and docs that say it was removed.
+- packages/lbrnth: `pnpm test` 149/149 pass, `pnpm typecheck` clean.
+- packages/cid: `pnpm test` 66/66 pass, `pnpm typecheck` clean.
+- Android gate (apps/lbrnth-android, the Labyrinth host; targetSdk 35): `gradlew assembleDebug testDebugUnitTest lintDebug`
+  BUILD SUCCESSFUL. Debug APK installed on the connected TECNO KM4 (14840705AJ005129), launched, process alive (pid 26897),
+  0 `FATAL EXCEPTION` in logcat.
+- Still open (needs William, see _WILLIAM-6H-QUEUE.md): production AdMob IDs (TEST ids in use), the real `/labyrinth` URL
+  for `-PlabyrinthUrl`, the real HRVST endpoint, the HRVST consent gate for store builds, and the live ID server redeploy.
+- Nothing built is committed.
+
 ## 2026-12-03 cross-platform cid test runner (feat/labyrinth-8h-claude-build)
 
 Done:

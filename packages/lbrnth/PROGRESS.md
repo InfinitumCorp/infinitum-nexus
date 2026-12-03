@@ -565,3 +565,15 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Direction (William, 3 Dec 2026): Labyrinth is Infinitum's own GitHub. `packages/lbrnth/README.md` now says so and states what
   exists today (server core, no anonymous reads, public visibility planned). Git smart-HTTP, web app, PRs, issues and the rest
   of the GitHub feature set are not implemented yet; they are the next slices.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): round check, baseline re-verified
+- Section 0 (Cognito): re-checked by search. No Cognito sign-in path, provider, COGNITO_* setting or Amplify dependency is offered.
+  Remaining hits are guards and tests that prove Cognito is not offered (`packages/cid/src/social.test.ts`,
+  `apps/spectre/src/server/id-provider.http.test.ts`), the Swift issuer guard in `apps/cumulus-apple`, and docs that say it was removed.
+  Nothing new to remove, and no user record was touched.
+- Verified on this commit: `packages/lbrnth` `pnpm test` 157/157 pass and `pnpm typecheck` clean; `packages/cid` `node scripts/test.mjs` 66/66 pass.
+- Not started in this round: git smart-HTTP (priority 1), the web-app pieces, PRs and issues. Each is a multi-slice feature and needs its own
+  design, tests and isolation proof before code lands. Next slice: a smart-HTTP `info/refs` advertisement behind Cumulus://ID auth with
+  per-organization tenant checks.
+- Still open, waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob IDs, the real Labyrinth https host, the real HRVST endpoint,
+  the HRVST consent decision for store builds, and the live ID server redeploy.

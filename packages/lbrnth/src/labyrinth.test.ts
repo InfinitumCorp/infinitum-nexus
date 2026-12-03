@@ -219,7 +219,7 @@ test("encrypted snapshot round-trip protects full client content and metadata", 
   const dir = mkdtempSync(join(tmpdir(), "lbrnth-"));
   try {
     const path = join(dir, "snapshot.json");
-    const keys = { "client-a": randomBytes(32), "client-b": randomBytes(32) };
+    const keys = { "client-a": randomBytes(64), "client-b": randomBytes(64) };
     const storage = new EncryptedFileStorage(path, id => keys[id as keyof typeof keys]);
     const s = setup(); first(s); storage.save(s.storage.load());
     const raw = readFileSync(path, "utf8");
@@ -228,7 +228,7 @@ test("encrypted snapshot round-trip protects full client content and metadata", 
     if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, 0o600);
     const restored = new Labyrinth({ ...s.opts, storage });
     assert.equal(restored.history("alice", "client-a", s.repo.id).length, 1);
-    assert.throws(() => new EncryptedFileStorage(path, () => randomBytes(32)).load());
+    assert.throws(() => new EncryptedFileStorage(path, () => randomBytes(64)).load());
     const file = JSON.parse(raw); file.organizations[0].id = file.organizations[0].id === "client-a" ? "client-b" : "client-a";
     writeFileSync(path, JSON.stringify(file)); assert.throws(() => storage.load());
     writeFileSync(path, raw); const bad = JSON.parse(raw);
@@ -293,7 +293,7 @@ test("authorization callbacks fail closed for promises and non-boolean truthy va
 test("stale file snapshots and concurrent writers cannot overwrite another instance", () => {
   const dir = mkdtempSync(join(tmpdir(), "lbrnth-race-"));
   try {
-    const key = randomBytes(32); const path = join(dir, "state.json");
+    const key = randomBytes(64); const path = join(dir, "state.json");
     const a = new EncryptedFileStorage(path, () => key);
     const b = new EncryptedFileStorage(path, () => key);
     const s = setup(); a.save(s.storage.load());

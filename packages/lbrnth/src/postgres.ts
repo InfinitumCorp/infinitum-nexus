@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
+import { LEGACY_V1_KEY_BYTES, ORG_KEY_V2_BYTES, V2_NONCE_BYTES, V2_TAG_BYTES, openV1, openV2, sealV2 } from "./cipher512.ts";
 import { MAX_SNAPSHOT_FILE_BYTES } from "./limits.ts";
 import { LabyrinthError } from "./model.ts";
 import type { LabyrinthStorage, Organization } from "./model.ts";
@@ -20,8 +21,9 @@ export class LabyrinthStorageConflict extends LabyrinthError {
 interface Row { org_id: string; revision: string | number; nonce?: Uint8Array; tag?: Uint8Array; ciphertext?: Uint8Array }
 interface Committed { revision: number; digest: string; org: Organization }
 
-const digest = (json: string) => createHash("sha256").update(json).digest("hex");
-const aad = (orgId: string, revision: number) => Buffer.from(`LBRNTH:pg:1:${orgId}:${revision}`);
+const digest = (json: string) => createHash("sha512").update(json).digest("hex");
+const aadV2 = (orgId: string, revision: number) => `LBRNTH:pg:v2:${orgId}:${revision}`;
+const aadV1 = (orgId: string, revision: number) => `LBRNTH:pg:1:${orgId}:${revision}`;
 
 /**
  * Transactional durable Labyrinth storage on Postgres (Supabase), for hosts with several or
@@ -43,33 +45,46 @@ const aad = (orgId: string, revision: number) => Buffer.from(`LBRNTH:pg:1:${orgI
 export class PostgresStorage implements LabyrinthStorage {
   readonly #db: SqlDatabase;
   readonly #key: (orgId: string) => Uint8Array;
+  readonly #legacyKey: ((orgId: string) => Uint8Array) | undefined;
   #committed = new Map<string, Committed>();
   #pending: Organization[] | null = null;
   #ready = false;
 
-  constructor(db: SqlDatabase, keyForOrg: (orgId: string) => Uint8Array) {
+  /** keyForOrg: 64-byte v2 org key. legacyKeyForOrg: 32-byte v1 key, needed only while v1 rows remain. */
+  constructor(db: SqlDatabase, keyForOrg: (orgId: string) => Uint8Array, legacyKeyForOrg?: (orgId: string) => Uint8Array) {
     this.#db = db;
     this.#key = keyForOrg;
+    this.#legacyKey = legacyKeyForOrg;
   }
 
   #getKey(orgId: string) {
     const key = this.#key(orgId);
-    if (key.byteLength !== 32) throw new Error("Labyrinth requires a 32-byte per-organization key");
+    if (key.byteLength !== ORG_KEY_V2_BYTES) throw new Error("Labyrinth requires a 64-byte per-organization key");
     return key;
   }
 
+  /**
+   * Row format is detected by length: v2 (lbrnth-enc-v2) stores 24-byte nonce and 32-byte tag;
+   * legacy v1 stores 12/16. v1 needs the legacy key and is rewritten as v2 on its next commit.
+   */
   #open(row: Row): Committed {
     const revision = Number(row.revision);
     const nonce = Buffer.from(row.nonce!);
     const tag = Buffer.from(row.tag!);
-    if (!Number.isSafeInteger(revision) || revision < 1 || nonce.length !== 12 || tag.length !== 16) throw new LabyrinthError("integrity", "Invalid encryption envelope");
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new LabyrinthError("integrity", "Invalid encryption envelope");
+    const ciphertext = Buffer.from(row.ciphertext!);
     let json: string;
     try {
-      const decipher = createDecipheriv("aes-256-gcm", this.#getKey(row.org_id), nonce);
-      decipher.setAAD(aad(row.org_id, revision));
-      decipher.setAuthTag(tag);
-      json = Buffer.concat([decipher.update(Buffer.from(row.ciphertext!)), decipher.final()]).toString("utf8");
-    } catch {
+      if (nonce.length === V2_NONCE_BYTES && tag.length === V2_TAG_BYTES) {
+        json = openV2(this.#getKey(row.org_id), row.org_id, aadV2(row.org_id, revision), { nonce, tag, ciphertext }).toString("utf8");
+      } else if (nonce.length === 12 && tag.length === 16) {
+        if (!this.#legacyKey) throw new Error("legacy key not configured");
+        json = openV1(this.#legacyKey(row.org_id), aadV1(row.org_id, revision), nonce, tag, ciphertext).toString("utf8");
+      } else {
+        throw new LabyrinthError("integrity", "Invalid encryption envelope");
+      }
+    } catch (error) {
+      if (error instanceof LabyrinthError) throw error;
       throw new LabyrinthError("integrity", "Labyrinth envelope failed authentication (wrong key or tampered row)");
     }
     const org = JSON.parse(json) as Organization;
@@ -78,11 +93,8 @@ export class PostgresStorage implements LabyrinthStorage {
   }
 
   #seal(orgId: string, revision: number, json: string) {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", this.#getKey(orgId), nonce);
-    cipher.setAAD(aad(orgId, revision));
-    const ciphertext = Buffer.concat([cipher.update(json, "utf8"), cipher.final()]);
-    return { nonce, tag: cipher.getAuthTag(), ciphertext };
+    const sealed = sealV2(this.#getKey(orgId), orgId, aadV2(orgId, revision), json);
+    return { nonce: sealed.nonce, tag: sealed.tag, ciphertext: sealed.ciphertext };
   }
 
   /** Pull committed envelopes that changed elsewhere. Returns true when the state changed. */

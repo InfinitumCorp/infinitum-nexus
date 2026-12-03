@@ -10,12 +10,14 @@ import { LabyrinthHost, LabyrinthStorageConflict, LocalCidDirectory, PostgresSto
 import type { Organization, SqlDatabase } from "./index.ts";
 
 const MIGRATION = readFileSync(new URL("../../../supabase/migrations/20261111_lbrnth_store.sql", import.meta.url), "utf8");
+const ENVELOPE_V2 = readFileSync(new URL("../../../supabase/migrations/20261203_lbrnth_enc_v2.sql", import.meta.url), "utf8");
 const clock = () => new Date("2026-11-11T12:00:00Z");
 
 async function database(): Promise<{ pg: PGlite; db: SqlDatabase }> {
   const pg = new PGlite();
   await pg.exec("create role anon; create role authenticated;");
   await pg.exec(MIGRATION);
+  await pg.exec(ENVELOPE_V2);
   const db: SqlDatabase = {
     query: (text, params) => pg.query(text, params) as never,
     transaction: fn => pg.transaction(tx => fn({ query: (text, params) => tx.query(text, params) as never })),
@@ -23,7 +25,7 @@ async function database(): Promise<{ pg: PGlite; db: SqlDatabase }> {
   return { pg, db };
 }
 
-const key = (fill: number) => () => new Uint8Array(32).fill(fill);
+const key = (fill: number) => () => new Uint8Array(64).fill(fill);
 const org = (id: string, name = "Client"): Organization => ({ id, name, members: [{ cid: "cid_a", role: "owner" }], repositories: [], audit: [] });
 
 test("migration enables RLS, gives anon/authenticated nothing and creates the three tables", async () => {

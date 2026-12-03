@@ -8,11 +8,13 @@ import type { Organization } from "./model.ts";
 import { hostKeyForOrg, moveOrganizations } from "./move.ts";
 
 const MIGRATION = readFileSync(new URL("../../../supabase/migrations/20261111_lbrnth_store.sql", import.meta.url), "utf8");
+const ENVELOPE_V2 = readFileSync(new URL("../../../supabase/migrations/20261203_lbrnth_enc_v2.sql", import.meta.url), "utf8");
 
 async function database(): Promise<{ pg: PGlite; db: SqlDatabase }> {
   const pg = new PGlite();
   await pg.exec("create role anon; create role authenticated;");
   await pg.exec(MIGRATION);
+  await pg.exec(ENVELOPE_V2);
   const db: SqlDatabase = {
     query: (text, params) => pg.query(text, params) as never,
     transaction: fn => pg.transaction(tx => fn({ query: (text, params) => tx.query(text, params) as never })),
@@ -81,5 +83,5 @@ test("a wrong source key fails before anything is written", async () => {
 });
 
 test("keys must be 32 bytes", () => {
-  assert.throws(() => hostKeyForOrg(new Uint8Array(16)), /32 bytes/);
+  assert.throws(() => hostKeyForOrg(new Uint8Array(16)), /32 or 64 bytes/);
 });

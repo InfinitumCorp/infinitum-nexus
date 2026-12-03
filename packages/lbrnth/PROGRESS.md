@@ -553,3 +553,12 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   the real https Labyrinth page URL for `-PlabyrinthUrl`; the real HRVST endpoint; the HRVST consent gate for store builds (STORE-LAUNCH-RULES
   section 5); the live ID server redeploy (Google/Apple providers, Apple credentials, `/account/delete`); store signing; and an iOS target,
   which LABYRINTH does not have.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): 512-bit at-rest envelope lbrnth-enc-v2
+- Storage now writes `lbrnth-enc-v2`: 64-byte org keys from HKDF-SHA-512, AES-256-GCM then ChaCha20-Poly1305 cascade (two
+  independent 96-bit nonces, both tags verified on read). Snapshot digests use SHA-512. This is 512-bit key material, not an AES-512 cipher.
+- v1 snapshots (AES-256-GCM, 32-byte keys) still load with the legacy key; any save rewrites every org as v2 (migration by save).
+- Tests in `src/cipher512.test.ts`: v1 to v2 migration, bit-flip tampering fails on both layers, wrong-org key fails, nonce uniqueness.
+- Migration `supabase/migrations/20261203_lbrnth_enc_v2.sql` widens the `org_snapshots` envelope check to accept 24/32-byte v2 rows.
+  Not applied to any live database here.
+- Verified: `packages/lbrnth` `pnpm test` 157/157, `pnpm typecheck` clean.

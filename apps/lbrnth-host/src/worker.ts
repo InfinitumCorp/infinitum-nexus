@@ -4,6 +4,10 @@ import { LabyrinthHost, RemoteCidDirectory } from "@infinitum/lbrnth";
 import type { SqlDatabase, SqlQueryable } from "@infinitum/lbrnth";
 // Not re-exported from the package index; same helpers the Node handler uses.
 import { LABYRINTH_HTTP_LIMIT, labyrinthToken } from "../../../packages/lbrnth/src/http.ts";
+import { LABYRINTH_RATE_LIMIT, createRateLimiter } from "../../../packages/lbrnth/src/rate-limit.ts";
+
+/** Per-isolate command limiter (see rate-limit.ts). The edge rate-limit rule is the global cap. */
+const commandLimiter = createRateLimiter(LABYRINTH_RATE_LIMIT);
 
 /**
  * Labyrinth *LBRNTH hosted service on Cloudflare Workers: the US copy for users outside Russia.
@@ -122,6 +126,15 @@ export async function handle(request: Request, env: Env, ctx: { waitUntil(p: Pro
   if (request.headers.get("x-labyrinth") !== "1" || !request.headers.get("content-type")?.startsWith("application/json")) return json(403, { error: "JSON and Labyrinth request header required" });
   const authorization = request.headers.get("authorization");
   const token = authorization !== null ? labyrinthToken(authorization) : undefined;
+  // Rate limit before reading the body: a flood is refused without parsing it. Signed-in callers are
+  // keyed by their token; everyone else by the connecting address.
+  const decision = commandLimiter.check(token ? `token:${token}` : `ip:${request.headers.get("cf-connecting-ip") ?? "unknown"}`);
+  if (!decision.allowed) {
+    return new Response(JSON.stringify({ error: "Too many Labyrinth requests. Try again shortly." }), {
+      status: 429,
+      headers: { ...SECURITY_HEADERS, "content-type": "application/json", "retry-after": String(decision.retryAfterSeconds) },
+    });
+  }
   if (!token) return json(401, { error: "Cumulus ID sign-in required" });
   const command = await readCommand(request);
   if (command instanceof Response) return command;

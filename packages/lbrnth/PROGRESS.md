@@ -677,3 +677,12 @@ Open, not yet done in this round:
   because section 5 is an open decision for William. Store builds of this product would need that gate.
 - Cumulus ID `provider=google|apple` hint and the live ID server redeploy are in infinitum-nexus, outside this repo.
 - Apple, Google Play and AdMob credentials are William's to supply. None were invented.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): command rate limits (ship checklist, priority 3)
+- New `src/rate-limit.ts`: sliding-window limiter, 120 requests per identity per minute (`LABYRINTH_RATE_LIMIT`), memory
+  bounded to 10 000 identities per isolate (oldest evicted). Identities are SHA-512 hashed; raw tokens are never map keys.
+- Wired into `apps/lbrnth-host/src/worker.ts` (keyed by bearer token, or `cf-connecting-ip` when unauthenticated) and
+  `src/node.ts` (keyed by token, or socket address). Both check before reading the body and return 429 with `Retry-After`.
+- Limits are per isolate or per process. The edge rate-limit rule on the Worker remains the global cap; that is a dashboard
+  step for William (see the queue).
+- Tests: `rate-limit.test.ts` 7/7 (limit, sliding window, Retry-After, identity isolation, bounded memory, hashed keys, config checks).

@@ -1,14 +1,22 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { CidLabyrinth } from "./auth.ts";
 import { LABYRINTH_HTTP_LIMIT, labyrinthCommand, labyrinthErrorStatus, labyrinthToken } from "./http.ts";
+import { LABYRINTH_RATE_LIMIT, createRateLimiter } from "./rate-limit.ts";
+
+/** Per-process command limiter (see rate-limit.ts). */
+const commandLimiter = createRateLimiter(LABYRINTH_RATE_LIMIT);
+
 /** Mount at /api/labyrinth. Cookie tokens are supplied by the host's own existing CID cookie parser. */
 export async function serveNodeLabyrinth(req: IncomingMessage, res: ServerResponse, auth?: CidLabyrinth, cookieToken?: string, onChange?: () => void): Promise<void> {
-  const respond = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" }); res.end(JSON.stringify(body)); };
+  const respond = (status: number, body: unknown, headers: Record<string, string> = {}) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...headers }); res.end(JSON.stringify(body)); };
   if (!auth) return respond(503, { error: "Labyrinth is not configured" });
   if (req.method !== "POST") return respond(405, { error: "POST required" });
   if (req.headers["x-labyrinth"] !== "1" || !req.headers["content-type"]?.startsWith("application/json")) return respond(403, { error: "JSON and Labyrinth request header required" });
   // An explicitly supplied invalid Authorization header must never fall back to cookies.
   const token = req.headers.authorization !== undefined ? labyrinthToken(req.headers.authorization) : cookieToken;
+  // Rate limit before reading the body. Signed-in callers are keyed by token; others by socket address.
+  const decision = commandLimiter.check(token ? `token:${token}` : `ip:${req.socket.remoteAddress ?? "unknown"}`);
+  if (!decision.allowed) return respond(429, { error: "Too many Labyrinth requests. Try again shortly." }, { "retry-after": String(decision.retryAfterSeconds) });
   if (!token) return respond(401, { error: "Cumulus ID sign-in required" });
   try { auth.session(token); } catch { return respond(401, { error: "Invalid Cumulus ID session or client organization" }); }
   try {

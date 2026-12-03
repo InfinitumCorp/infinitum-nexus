@@ -838,3 +838,17 @@ Open, not yet done in this round:
 - Not built: draft releases, larger assets (would need streamed storage), release pages in the web UI, and the packages registry.
 - Tests: `releases.test.ts` 5/5 (asset rules, tag rules and text limits, writer-only changes, duplicate names, tenant isolation,
   shared-object safety on delete). `packages/lbrnth` typecheck clean, full suite 274/274; `apps/lbrnth-host` and `apps/spectre` typecheck clean.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): packages registry wired to the API (item 6)
+- `package-registry.ts`: npm and generic packages, immutable versions (a version is never replaced), npm names scoped to the
+  publishing organization's slug (another tenant's scope or an unscoped name is refused), gzip check for npm tarballs, 1 MiB per
+  file, 500 packages per organization, 1000 versions per package. Integrity is `sha512-` SRI computed at publish time.
+- Bytes are stored in the organization's own `packageObjects` (SHA-256 keyed) inside the encrypted snapshot. Downloads re-check the
+  size, SHA-256 and SRI before returning bytes.
+- Service: `publishPackage` and `deletePackageVersion` (writers publish; administrators delete), `packages` and `packageFile`
+  (readers). Audit entries record coordinates only, never bytes.
+- Routes: `package-publish`, `packages`, `package-file`, `package-delete` in `http.ts`; session wrappers in `auth.ts`.
+- Tests: `package-registry.test.ts` 6/6 (scope rules, gzip and size limits, writer-only publish, immutability, cross-tenant
+  isolation, shared-bytes safety on delete, unknown kind).
+- Verified: `packages/lbrnth` typecheck clean, `pnpm test` 280/280; `apps/spectre` and `apps/lbrnth-host` typecheck clean.
+- Not built: the npm registry wire protocol (`npm install` from Labyrinth needs a packument route), container images, and a UI.

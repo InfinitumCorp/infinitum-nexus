@@ -16,6 +16,9 @@ import { CODE_SCAN_RECORDS, CodeScanError, codeScanRecord, parseSarif } from "./
 import { CODE_SCANNING_CONTEXT, COMMIT_STATUS_MAX, CommitStatusError, cleanStatusDescription, codeScanStatus, commitRollup, latestStatuses, validStatusContext, validStatusState } from "./commit-status.ts";
 import type { StoredCommitStatus } from "./commit-status.ts";
 import type { ScannedFile } from "./secret-scan.ts";
+import { PACKAGES_PER_ORG, assertCanAddVersion, checkPackageBytes, findPackage, packageSummary, packageVersionSummary, policy, validPackageKind, validPackageName, validPackageVersion, verifyStoredPackageBytes } from "./package-registry.ts";
+import type { StoredPackage, StoredPackageVersion } from "./package-registry.ts";
+import { integrityDigest } from "./packages.ts";
 import { DependencyAlertError, assertAdvisory, dependencyAlerts, lockedPackagesFromPackageLock } from "./dependency-alerts.ts";
 import { WEBHOOK_MAX_PER_ORG, WebhookAdminError, appendPendingDeliveries, newWebhookId, newWebhookSecret, publicWebhook, validWebhookEvents, validWebhookUrl } from "./webhook-admin.ts";
 import type { PendingWebhookDelivery, StoredWebhook, WebhookEvent } from "./webhook-admin.ts";
@@ -939,6 +942,74 @@ export class Labyrinth {
       if (hashBytes(bytes) !== asset.sha256) fail("integrity", "Stored asset failed its integrity check");
       return { name: asset.name, size: asset.size, sha256: asset.sha256, content: bytes.toString("base64"), encoding: "base64" };
     }, repoId);
+  }
+  /**
+   * Publishes one immutable package version (writers). npm names must be scoped to this organization's slug. The bytes
+   * are stored in the organization's own object map under their SHA-256; the integrity string is fixed at publish time.
+   */
+  publishPackage(cid: string, orgId: string, input: { kind: unknown; name: unknown; version: unknown; content: unknown }) {
+    const kind = validPackageKind(input.kind);
+    const name = validPackageName(orgId, kind, input.name, true);
+    const version = validPackageVersion(input.version);
+    const bytes = decodeAssetContent(input.content);
+    checkPackageBytes(kind, bytes);
+    return this.#run(cid, orgId, "repo:write", `package.publish:${kind}:${name}@${version}`, org => {
+      const packages = org.packages ?? [];
+      let pkg = findPackage(packages, kind, name);
+      policy(() => assertCanAddVersion(pkg, version));
+      if (!pkg) {
+        if (packages.length >= PACKAGES_PER_ORG) fail("capacity", `An organization holds at most ${PACKAGES_PER_ORG} packages`);
+        pkg = { kind, name, versions: [] };
+        packages.push(pkg);
+      }
+      const digest = hashBytes(bytes);
+      const objects = org.packageObjects ?? {};
+      objects[digest] = Buffer.from(bytes).toString("base64");
+      const at = this.#at();
+      const stored: StoredPackageVersion = { version, integrity: integrityDigest(bytes), size: bytes.length, object: digest, publishedBy: cid, publishedAt: at };
+      pkg.versions.push(stored);
+      org.packages = packages;
+      org.packageObjects = objects;
+      return { kind, name, ...packageVersionSummary(stored) };
+    });
+  }
+  /** Lists packages and their versions for one kind, or all kinds (readers). Bytes are not included. */
+  packages(cid: string, orgId: string, kind?: unknown) {
+    const wanted = kind === undefined ? undefined : validPackageKind(kind);
+    return this.#run(cid, orgId, "repo:read", "package.list", org => (org.packages ?? []).filter(p => wanted === undefined || p.kind === wanted).map(packageSummary));
+  }
+  /** Downloads one package version as base64 (readers). The stored bytes are checked against the digest and integrity first. */
+  packageFile(cid: string, orgId: string, kind: unknown, name: unknown, version: unknown) {
+    const k = validPackageKind(kind);
+    const n = validPackageName(orgId, k, name, false);
+    const v = validPackageVersion(version);
+    return this.#run(cid, orgId, "repo:read", `package.download:${k}:${n}@${v}`, org => {
+      const pkg = findPackage(org.packages ?? [], k, n) ?? fail("not_found", "Package not found");
+      const stored = pkg.versions.find(x => x.version === v) ?? fail("not_found", "Version not found");
+      const encoded = org.packageObjects?.[stored.object] ?? fail("not_found", "Package bytes not found");
+      const bytes = Buffer.from(encoded, "base64");
+      verifyStoredPackageBytes(stored, bytes);
+      return { kind: k, name: n, version: v, size: stored.size, integrity: stored.integrity, sha256: stored.object, content: bytes.toString("base64"), encoding: "base64" };
+    });
+  }
+  /**
+   * Deletes one version (administrators). The version's bytes are removed unless another version of any package still
+   * uses the same digest. A package with no versions left is removed too. The audit entry keeps the coordinates only.
+   */
+  deletePackageVersion(cid: string, orgId: string, kind: unknown, name: unknown, version: unknown) {
+    const k = validPackageKind(kind);
+    const n = validPackageName(orgId, k, name, false);
+    const v = validPackageVersion(version);
+    return this.#run(cid, orgId, "repo:admin", `package.delete:${k}:${n}@${v}`, org => {
+      const packages = org.packages ?? [];
+      const pkg = findPackage(packages, k, n) ?? fail("not_found", "Package not found");
+      const stored = pkg.versions.find(x => x.version === v) ?? fail("not_found", "Version not found");
+      pkg.versions = pkg.versions.filter(x => x.version !== v);
+      org.packages = packages.filter(p => p.versions.length > 0);
+      const used = new Set(org.packages.flatMap(p => p.versions.map(x => x.object)));
+      if (!used.has(stored.object) && org.packageObjects) delete org.packageObjects[stored.object];
+      return { kind: k, name: n, version: v };
+    });
   }
   /**
    * Item 8: dependency alerts for the `package-lock.json` at one commit, matched against the advisory list the

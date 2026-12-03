@@ -78,6 +78,11 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     // Asset content is base64 and up to 1 MiB, so it bypasses text(); the 2 MiB HTTP body limit still applies.
     case "release-asset-upload": return session.uploadReleaseAsset(text(p.repo), text(p.release), p.name, p.content);
     case "release-asset": return session.releaseAsset(text(p.repo), text(p.release), text(p.asset));
+    // Package bytes are base64 and up to 1 MiB, so they bypass text(); the 2 MiB HTTP body limit still applies.
+    case "package-publish": return session.publishPackage({ kind: p.kind, name: p.name, version: p.version, content: p.content });
+    case "packages": return session.packages(p.kind);
+    case "package-file": return session.packageFile(p.kind, p.name, p.version);
+    case "package-delete": return session.deletePackageVersion(p.kind, p.name, p.version);
     case "webhook-create": return session.createWebhook({ url: p.url, events: p.events });
     case "webhooks": return session.webhooks();
     case "webhook-delete": return session.deleteWebhook(p.id);

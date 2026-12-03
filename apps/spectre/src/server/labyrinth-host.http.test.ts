@@ -10,6 +10,8 @@ import type { SqlDatabase } from "@infinitum/lbrnth";
 import { harness } from "./test-harness.ts";
 
 const MIGRATION = readFileSync(new URL("../../../../supabase/migrations/20261111_lbrnth_store.sql", import.meta.url), "utf8");
+// lbrnth-enc-v2 envelopes (24-byte nonce, 32-byte tag) are rejected by the v1 check; the host writes v2.
+const ENVELOPE_V2 = readFileSync(new URL("../../../../supabase/migrations/20261203_lbrnth_enc_v2.sql", import.meta.url), "utf8");
 const DIRECTORY_KEY = "test-directory-key-".padEnd(48, "x");
 
 /**
@@ -21,6 +23,7 @@ test("Cumulus ID relays to the hosted Labyrinth, which checks sessions live thro
   const pg = new PGlite();
   await pg.exec("create role anon; create role authenticated;");
   await pg.exec(MIGRATION);
+  await pg.exec(ENVELOPE_V2);
   const db: SqlDatabase = {
     query: (text, params) => pg.query(text, params) as never,
     transaction: fn => pg.transaction(tx => fn({ query: (text, params) => tx.query(text, params) as never })),

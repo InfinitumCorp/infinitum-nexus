@@ -4,6 +4,7 @@ import { serveNodeLabyrinth, serveNodeLabyrinthProxy } from "@infinitum/lbrnth";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";
+import { wantsIdSignin } from "./id-signin.ts";
 import { CidService, CidError, cumulusCorsHeaders, IdRawResponse, loadOidcSigner, oidcDiscovery, registerProductIdp, safeProductReturn, type Account, type OidcSigner } from "@infinitum/cid";
 import type { CumulusSuite } from "@infinitum/cumulus";
 import { SpectreCRM, SpectreError } from "../core/crm.ts";
@@ -1342,16 +1343,16 @@ export function createApp(deps: AppDeps) {
 
   const MUTATING = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
-  async function serveStatic(pathname: string, res: ServerResponse) {
+  async function serveStatic(pathname: string, res: ServerResponse, idSignin = false) {
     // The public deletion-request URL for Google Play and for every product that signs in here.
-    const rel = pathname === "/account/delete" ? "account-delete.html" : pathname === "/" || !extname(pathname) ? "index.html" : pathname.slice(1);
+    const rel = idSignin ? "signin.html" : pathname === "/account/delete" ? "account-delete.html" : pathname === "/" || !extname(pathname) ? "index.html" : pathname.slice(1);
     const file = normalize(join(deps.publicDir, rel));
     if (!file.startsWith(normalize(deps.publicDir))) throw new HttpError(404, "Not found");
     try {
       const data = await readFile(file);
       res.writeHead(200, {
         "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
-        "Cache-Control": rel === "index.html" ? "no-cache" : "public, max-age=300",
+        "Cache-Control": rel === "index.html" || rel === "signin.html" ? "no-cache" : "public, max-age=300",
       });
       res.end(data);
     } catch {
@@ -1411,7 +1412,7 @@ export function createApp(deps: AppDeps) {
       const oidcRoute = Boolean(oidc) && url.pathname.startsWith("/realms/cumulus/");
       if (!url.pathname.startsWith("/api/") && !oidcRoute) {
         if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Method not allowed");
-        return await serveStatic(url.pathname, res);
+        return await serveStatic(url.pathname, res, wantsIdSignin(url));
       }
       const r = routes.find((x) => x.method === req.method && x.pattern.test(url.pathname));
       if (!r) throw new HttpError(404, "Not found");

@@ -686,3 +686,12 @@ Open, not yet done in this round:
 - Limits are per isolate or per process. The edge rate-limit rule on the Worker remains the global cap; that is a dashboard
   step for William (see the queue).
 - Tests: `rate-limit.test.ts` 7/7 (limit, sliding window, Retry-After, identity isolation, bounded memory, hashed keys, config checks).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): merge origin/main (#365 merged) to unblock CI
+- PR #369 was `DIRTY` (conflicts with main), so GitHub ran no `pull_request` checks. Merged `origin/main` (includes #365) with a plain
+  merge. The one conflict in `apps/spectre/src/server/app.ts` `serveStatic` keeps both changes: the `/account/delete` page mapping
+  from this branch and main's `signin.html` for the ID sign-in route.
+- `apps/spectre/src/server/labyrinth-host.http.test.ts` now applies `20261203_lbrnth_enc_v2.sql` as the other lbrnth tests do.
+  It failed with `org_snapshots_nonce_check` because the host writes v2 rows.
+- Verified: spectre full suite 242 pass, 0 fail, 3 skipped (need `CID_TEST_PG_URL`); typecheck clean for lbrnth, lbrnth-client,
+  lbrnth-openclaw, cid, spectre and lbrnth-host.

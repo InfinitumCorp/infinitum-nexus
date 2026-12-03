@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cumulus://ID</title>
+  <meta name="description" content="Sign in with Cumulus://ID, one account for every Infinitum product.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/brand.css">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div id="root" aria-live="polite">
+    <div class="auth"><div class="auth-card">
+      <div class="logo">Cumulus://ID</div>
+      <p class="muted" id="for">Sign in to continue</p>
+      <button class="btn primary" id="signin" type="button">Sign in with Cumulus ID</button>
+      <div class="social" id="social"></div>
+      <div class="divider">No Cumulus ID yet?</div>
+      <input class="input" id="username" placeholder="Choose a username" autocomplete="username webauthn" autocapitalize="none" spellcheck="false">
+      <button class="btn" id="signup" type="button">Create a Cumulus ID</button>
+      <div class="error" id="err"></div>
+      <p class="faint small">Your Cumulus ID is unlocked by your device, with your fingerprint, face or screen lock. No password to remember.</p>
+    </div></div>
+  </div>
+  <script src="/signin.js" type="module"></script>
+</body>
+</html>

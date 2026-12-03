@@ -602,3 +602,13 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Tests: `webhook-delivery.test.ts` 8/8 (SSRF ranges, tenant secret isolation, tamper, retry classes, backoff, fetch options).
 - Not yet wired: a per-org webhook registry, a delivery queue that persists attempts, and the webhook admin API. Those need
   storage schema changes and are the next item-7 slice.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): dependency alerts (item 8)
+- New `src/dependency-alerts.ts`: matches a repository's locked packages against a supplied advisory list (the module never
+  fetches advisories). Ranges are a strict semver subset (`<`, `<=`, `>`, `>=`, `=` over x.y.z, comma-separated). Pre-release,
+  build metadata, caret, tilde and wildcard syntax are refused so a bad advisory fails closed. Alerts sort critical first.
+- `lockedPackagesFromPackageLock` reads `package-lock.json` (lockfileVersion 2 or 3), keeping registry packages with plain
+  versions and skipping workspace links, git and file sources.
+- Tests: `dependency-alerts.test.ts` 4/4.
+- Not yet wired: a per-repository alert endpoint and advisory feed storage. The feed source is an open decision for William
+  (which advisory database Labyrinth should sync from).

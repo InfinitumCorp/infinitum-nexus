@@ -84,3 +84,14 @@ test("signed out, the page offers Sign in and Create a Cumulus://ID that return 
   assert.equal(create.url.searchParams.get("create"), "1");
   assert.equal(signIn.url.searchParams.has("create"), false);
 });
+
+test("the page links its privacy policy and the in-app Delete account control, and has no app-local login", () => {
+  const page = UI_ASSETS["index.html"];
+  assert.match(page, /<a id="privacy-link" href="https:\/\/infinitumcorporation\.ai\/privacy-policy"/);
+  assert.match(page, /<a id="delete-account" href="\/account\/delete">Delete account<\/a>/);
+  // The only credential entry is Cumulus://ID: no password, PIN or Google/Apple SDK on the page.
+  assert.doesNotMatch(page, /type="password"|accounts\.google\.com|appleid\.apple\.com/);
+  assert.doesNotMatch(UI_ASSETS["app.js"], /accounts\.google\.com|appleid\.apple\.com|gapi\.|AppleID\.auth/);
+  // The ad privacy choices button starts hidden: only the host's UMP report shows it.
+  assert.match(page, /<button id="ad-choices"[^>]*hidden>/);
+});

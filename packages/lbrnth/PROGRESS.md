@@ -1,5 +1,20 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 store launch rules (feat/labyrinth-8h-claude-build)
+
+Done:
+- Cumulus ID (packages/cid, served by apps/spectre): authorize accepts `provider=google|apple`, starts that provider when
+  enabled, then resumes the same authorize request; otherwise the normal sign-in page. Tests in id-provider.http.test.ts.
+- Account deletion: `CidService.requestAccountDeletion` (signs out everywhere, 30-day grace, sign-in cancels),
+  `accountsDueForDeletion` (erasing is an operator step, nothing automatic), `POST /api/account/delete`, public `/account/delete`
+  page, deletion mails in packages/cumulus. Labyrinth page: "Account & privacy" panel with privacy policy link, Delete account
+  link and Ad privacy choices; sign-in screen names Google/Apple only if `/api/auth/providers` lists them.
+- Ads: no ad request until the host reports UMP consent (`window.infinitumAdsConsent`); `nonPersonalized` forwarded; docs/LBRNTH-STORE.md,
+  docs/play-data-safety.md.
+- Store review would need a consent gate for HRVST: Labyrinth's HRVST collector is off unless `HRVST_USAGE_ENDPOINT` is set; any
+  host that sets it in a store build needs disclosure plus consent (and ATT if it tracks). Code unchanged.
+- Not redeployed: the live ID server still runs the older build (needs William's OK), so direct Google/Apple buttons are not added.
+
 ## 2026-12-03 branch compare (feat/labyrinth-8h-claude-build)
 
 Done:
@@ -200,3 +215,7 @@ Done:
 
 - Android gate for the rename push (apps/veil-android): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL;
   debug APK installed on the connected TECNO KM4, launched, process alive, no FATAL EXCEPTION in logcat.
+
+- Android gate for the store-rules push (apps/veil-android): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL;
+  debug APK installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+- Verified: lbrnth 141/141 + typecheck, lbrnth-client typecheck, cid 120 pass, spectre 238 pass + typecheck, cumulus 20/20.

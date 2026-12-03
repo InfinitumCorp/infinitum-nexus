@@ -4,12 +4,12 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 /** Runs public/app.js against a minimal fake DOM, a fake /api/labyrinth and optional host bridges. */
-function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; token?: string | null; branches?: Record<string, string | null>; replies?: Record<string, unknown> }) {
+function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; token?: string | null; branches?: Record<string, string | null>; replies?: Record<string, unknown>; providers?: unknown }) {
   const elements = new Map<string, Record<string, unknown>>();
   const listeners = new Map<string, (event: unknown) => unknown>();
   const el = (id: string) => {
     if (!elements.has(id)) elements.set(id, {
-      id, hidden: false, value: "", textContent: "", disabled: false, readOnly: false, files: [], dataset: {},
+      id, hidden: id === "cid-methods" || id === "ad-choices", value: "", textContent: "", disabled: false, readOnly: false, files: [], dataset: {},
       addEventListener: (type: string, fn: (event: unknown) => unknown) => listeners.set(`${id}:${type}`, fn),
       replaceChildren() {}, append() {}, reset() {}, setAttribute() {}, click() {},
     });
@@ -20,6 +20,7 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
   const tracked: Array<{ name: string; props: Record<string, unknown> }> = [];
   const inits: unknown[] = [];
   const rpcBodies: Record<string, unknown>[] = [];
+  const fetchedProviders: string[] = [];
   const repo = { id: "repo-secret-id", name: "secret-project", branches: options.branches ?? { main: null }, tags: {} };
   const window: Record<string, unknown> = {
     addEventListener() {}, confirm: () => true, prompt: (message: string) => { prompts.push(message); return promptAnswer === undefined ? "docs/a.txt" : promptAnswer; },
@@ -35,7 +36,8 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
     querySelectorAll: () => [],
     createElement: () => el(`tmp-${Math.random()}`),
   };
-  const fetch = async (_url: string, init: { body: string }) => {
+  const fetch = async (url: string, init: { body: string }) => {
+    if (url === "/api/auth/providers") { fetchedProviders.push(url); return { ok: true, status: 200, json: async () => options.providers ?? [] }; }
     const body = JSON.parse(init.body); rpcBodies.push(body);
     const reply = options.replies && Object.hasOwn(options.replies, body.action) ? options.replies[body.action]
       : body.action === "session" ? { cid: "cid-1", scopes: ["repo:read", "repo:write"], organization: { id: "org-1", name: "Client", admin: false } }
@@ -49,13 +51,19 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
   Object.assign(window, { document });
   runInNewContext(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), context);
   const settle = () => new Promise(resolve => setTimeout(resolve, 20));
-  return { sent, tracked, inits, rpcBodies, el, listeners, settle, prompts, answer: (v: string | null) => { promptAnswer = v; } };
+  return { window, sent, tracked, inits, rpcBodies, fetchedProviders, el, listeners, settle, prompts, answer: (v: string | null) => { promptAnswer = v; } };
 }
 
-test("in an Android host the workspace asks the bridge for a TEST banner, and every 5th commit for an interstitial", async () => {
+const CONSENT = { canRequestAds: true, nonPersonalized: true, privacyOptionsRequired: true };
+const consent = (p: { window: Record<string, unknown> }, state: unknown) => (p.window.infinitumAdsConsent as (s: unknown) => void)(state);
+const AD = { app: "lbrnth", appId: "ca-app-pub-3940256099942544~3347511713", test: true };
+
+test("in an Android host the page asks for consent first, then a TEST banner, and every 5th commit an interstitial", async () => {
   const p = page({ bridge: "android" });
   await p.settle();
-  assert.deepEqual(JSON.parse(JSON.stringify(p.sent)), [{ app: "lbrnth", appId: "ca-app-pub-3940256099942544~3347511713", test: true, type: "banner", unit: "ca-app-pub-3940256099942544/6300978111" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.sent)), [{ ...AD, type: "consent-request" }], "no ad before the host reports consent");
+  consent(p, CONSENT);
+  assert.deepEqual(JSON.parse(JSON.stringify(p.sent.slice(1))), [{ ...AD, type: "banner", unit: "ca-app-pub-3940256099942544/6300978111", nonPersonalized: true }]);
   p.el("repo-name").value = "secret-project";
   await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
   const submit = p.listeners.get("editor:submit")!;
@@ -64,17 +72,75 @@ test("in an Android host the workspace asks the bridge for a TEST banner, and ev
     await submit({ preventDefault() {} }); await p.settle();
   }
   const interstitials = p.sent.filter(m => (m as { type: string }).type === "interstitial");
-  assert.deepEqual(JSON.parse(JSON.stringify(interstitials)), [{ app: "lbrnth", appId: "ca-app-pub-3940256099942544~3347511713", test: true, type: "interstitial", unit: "ca-app-pub-3940256099942544/1033173712" }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(interstitials)), [{ ...AD, type: "interstitial", unit: "ca-app-pub-3940256099942544/1033173712", nonPersonalized: true }]);
   assert.equal(p.rpcBodies.filter(b => b.action === "save").length, 5);
 });
 
-test("the iOS bridge gets the same banner request; a plain browser gets no ad request at all", async () => {
+test("consent that arrives before the workspace connects still gets one banner; personalized ads only when the host says so", async () => {
+  const p = page({ bridge: "android" });
+  consent(p, { canRequestAds: true, nonPersonalized: false, privacyOptionsRequired: false });
+  await p.settle();
+  const banners = p.sent.filter(m => (m as { type: string }).type === "banner");
+  assert.equal(banners.length, 1);
+  assert.equal((banners[0] as { nonPersonalized: boolean }).nonPersonalized, false);
+  assert.equal(p.el("ad-choices").hidden, true, "no ad privacy choices button when the host needs none");
+});
+
+test("no consent, declined consent or a malformed report means no banner and no interstitial; withdrawn consent hides the banner", async () => {
+  const none = page({ bridge: "ios" });
+  await none.settle();
+  consent(none, { canRequestAds: false });
+  consent(none, "yes");
+  consent(none, null);
+  assert.deepEqual(none.sent.map(m => (m as { type: string }).type), ["consent-request"]);
+  none.el("repo-name").value = "r";
+  await none.listeners.get("create-repo:submit")!({ preventDefault() {} }); await none.settle();
+  for (let i = 0; i < 5; i++) { none.el("file-path").value = "a.txt"; none.el("message").value = "m"; await none.listeners.get("editor:submit")!({ preventDefault() {} }); await none.settle(); }
+  assert.equal(none.sent.some(m => (m as { type: string }).type === "interstitial"), false);
+  const p = page({ bridge: "android" });
+  await p.settle();
+  consent(p, CONSENT);
+  consent(p, { canRequestAds: false });
+  assert.deepEqual(p.sent.map(m => (m as { type: string }).type), ["consent-request", "banner", "banner-hide"]);
+});
+
+test("the ad privacy choices button appears only when the host asks for it and opens the host's UMP options form", async () => {
+  const p = page({ bridge: "android" });
+  await p.settle();
+  assert.equal(p.el("ad-choices").hidden, true);
+  consent(p, CONSENT);
+  assert.equal(p.el("ad-choices").hidden, false);
+  await p.listeners.get("ad-choices:click")!({ preventDefault() {} });
+  assert.equal((p.sent.at(-1) as { type: string }).type, "privacy-options");
+});
+
+test("the iOS bridge also asks for consent first; a plain browser sends no ad request at all", async () => {
   const ios = page({ bridge: "ios" });
   await ios.settle();
-  assert.equal((ios.sent[0] as { type: string }).type, "banner");
+  assert.equal((ios.sent[0] as { type: string }).type, "consent-request");
+  assert.equal(ios.sent.some(m => (m as { type: string }).type === "banner"), false);
+  consent(ios, CONSENT);
+  assert.equal((ios.sent[1] as { type: string }).type, "banner");
   const web = page({ bridge: null });
   await web.settle();
   assert.equal(web.sent.length, 0);
+  assert.equal(web.window.infinitumAdsConsent, undefined);
+});
+
+test("the sign-in screen names only the Google and Apple sign-in that Cumulus://ID reports, never hard-coded", async () => {
+  const none = page({ bridge: null, providers: [{ id: "github", label: "GitHub" }] });
+  await none.settle();
+  assert.deepEqual(none.fetchedProviders, ["/api/auth/providers"]);
+  assert.equal(none.el("cid-methods").hidden, true);
+  assert.equal(none.el("cid-methods").textContent, "");
+  const google = page({ bridge: null, providers: [{ id: "google", label: "Google" }, { id: "microsoft", label: "Microsoft" }] });
+  await google.settle();
+  assert.match(String(google.el("cid-methods").textContent), /Google sign-in/);
+  assert.doesNotMatch(String(google.el("cid-methods").textContent), /Apple|Microsoft/);
+  assert.equal(google.el("cid-methods").hidden, false);
+  const both = page({ bridge: null, providers: [{ id: "google", label: "Google" }, { id: "apple", label: "Apple" }] });
+  await both.settle();
+  assert.match(String(both.el("cid-methods").textContent), /Google and Apple sign-in/);
 });
 
 test("without an HRVST endpoint the collector is never started", async () => {

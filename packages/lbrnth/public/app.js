@@ -20,11 +20,27 @@ const ads = (() => {
   const ios = window.webkit?.messageHandlers?.infinitumAds ?? null;
   if (!android && !ios) return null;
   const send = message => { try { const m = { app: 'lbrnth', appId: ADMOB.appId, test: ADMOB.test, ...message }; if (android) android.postMessage(JSON.stringify(m)); else ios.postMessage(m); } catch {} };
-  let banner = false, commits = 0, lastInterstitial = 0;
+  // No ad is requested until the host reports Google UMP consent (plus App Tracking Transparency on iOS) through
+  // window.infinitumAdsConsent({ canRequestAds, nonPersonalized, privacyOptionsRequired }). Until then, and when canRequestAds is false, nothing loads.
+  let consent = null, wantBanner = false, bannerShown = false, commits = 0, lastInterstitial = 0;
+  const may = () => consent?.canRequestAds === true;
+  const ad = message => send({ ...message, nonPersonalized: consent?.nonPersonalized !== false });
+  const sync = () => {
+    if (wantBanner && may() && !bannerShown) { bannerShown = true; ad({ type: 'banner', unit: ADMOB.banner }); }
+    else if (!wantBanner && bannerShown) { bannerShown = false; send({ type: 'banner-hide' }); }
+    else if (!may() && bannerShown) { bannerShown = false; send({ type: 'banner-hide' }); }
+  };
+  window.infinitumAdsConsent = state => {
+    consent = state && typeof state === 'object' ? { canRequestAds: state.canRequestAds === true, nonPersonalized: state.nonPersonalized !== false, privacyOptionsRequired: state.privacyOptionsRequired === true } : null;
+    sync();
+    const choices = $('ad-choices'); if (choices) choices.hidden = !(consent?.privacyOptionsRequired);
+  };
+  send({ type: 'consent-request' });
   return {
     platform: android ? 'android' : 'ios',
-    banner(show) { if (show === banner) return; banner = show; send(show ? { type: 'banner', unit: ADMOB.banner } : { type: 'banner-hide' }); },
-    committed() { commits++; const now = Date.now(); if (commits % 5 === 0 && now - lastInterstitial >= 600000) { lastInterstitial = now; send({ type: 'interstitial', unit: ADMOB.interstitial }); } },
+    banner(show) { wantBanner = show; sync(); },
+    committed() { commits++; const now = Date.now(); if (may() && commits % 5 === 0 && now - lastInterstitial >= 600000) { lastInterstitial = now; ad({ type: 'interstitial', unit: ADMOB.interstitial }); } },
+    privacyOptions() { send({ type: 'privacy-options' }); },
   };
 })();
 class RequestError extends Error { constructor(status) { super(({ 400: 'Invalid name, path or request. Check the entered values.', 401: 'Your Cumulus://ID session is missing or expired. Sign in through the host product.', 403: 'Access denied. Check your organization plan, repository role and consent permissions.', 404: 'This file or version was not found. Refresh the repository.', 409: 'The branch changed since you opened it. Your text is preserved. Copy your changes, refresh, then apply them to the latest version.', 413: 'This artifact exceeds the HTTP request limit. Use a smaller text file.', 429: 'The organization request or storage limit was reached. Wait a minute before retrying, or ask your administrator.', 503: 'Labyrinth is not configured on this host. An operator must configure encrypted storage and organization entitlements.' })[status] ?? 'Labyrinth is unavailable. Your unsaved text is preserved.'); this.status = status; } }
@@ -305,6 +321,12 @@ bind('artifact-upload', 'change', async () => {
 });
 $('editor').addEventListener('input', event => { state.dirty = true; if (event.target.id === 'content') state.sourceBytes = null; });
 window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+bind('ad-choices', 'click', () => ads?.privacyOptions());
+// Google and Apple sign-in live inside Cumulus://ID: name only the ones this host's Cumulus://ID has enabled.
+fetch('/api/auth/providers', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []).then(list => {
+  const names = (Array.isArray(list) ? list : []).filter(p => p && (p.id === 'google' || p.id === 'apple') && typeof p.label === 'string').map(p => p.label);
+  if (names.length) { $('cid-methods').textContent = ` Cumulus://ID also offers ${names.join(' and ')} sign-in.`; $('cid-methods').hidden = false; }
+}).catch(() => {});
 $('product').value = state.product;
 track('app.open', { platform: ads?.platform ?? 'web', product: state.product });
 void run(connect);

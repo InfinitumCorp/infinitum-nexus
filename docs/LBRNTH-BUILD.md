@@ -159,7 +159,9 @@ unchanged: the host app places the banner natively.
 | Android (WebView) | `addJavascriptInterface(obj, "InfinitumAds")` with `@JavascriptInterface void postMessage(String json)` | JSON string |
 | iOS (WKWebView) | `userContentController.add(handler, name: "infinitumAds")` | object |
 
-Messages: `{ app: "lbrnth", appId, test, type: "banner", unit }` once the workspace is connected,
+Consent first: the page posts `{ type: "consent-request" }`, the host runs Google UMP (and ATT on iOS) and calls
+`window.infinitumAdsConsent({ canRequestAds, nonPersonalized, privacyOptionsRequired })`; no ad is requested before
+`canRequestAds: true` (see docs/LBRNTH-STORE.md). Messages: `{ app: "lbrnth", appId, test, nonPersonalized, type: "banner", unit }` once the workspace is connected and consent allows,
 `{ ..., type: "banner-hide" }` when the Cumulus://ID session ends, and `{ ..., type: "interstitial", unit }`
 after every 5th saved commit, at most once per 10 minutes (never mid-edit).
 

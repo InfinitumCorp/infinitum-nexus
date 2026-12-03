@@ -612,3 +612,12 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Tests: `dependency-alerts.test.ts` 4/4.
 - Not yet wired: a per-repository alert endpoint and advisory feed storage. The feed source is an open decision for William
   (which advisory database Labyrinth should sync from).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): signed-commit verification (item 8)
+- New `src/commit-signatures.ts`: Ed25519 over `lbrnth-commit-v1:<commit id>` (the commit id already hashes tree, parent,
+  author, message and time). A signature verifies only against keys registered to the commit's author, so one tenant's key
+  cannot vouch for another tenant's commits. Non-Ed25519 keys are refused. Results are labelled: unsigned, malformed,
+  unsupported key, unknown key for author, bad signature, verified (with a key fingerprint, never the key).
+- Tests: `commit-signatures.test.ts` 5/5, with ephemeral keys generated per run.
+- Not yet wired: key registration per member (needs a Cumulus ID key-directory contract, an open item for William) and a
+  verification field on commit reads.

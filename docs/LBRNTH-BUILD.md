@@ -1,9 +1,16 @@
 # Labyrinth workspace build
 
-Labyrinth *LBRNTH™ now has a runnable repository workspace at `/labyrinth` in
-both +SPCTR and Cumulus://Mail. It uses the host's real Cumulus://ID cookie and
-existing private organization storage. It has no separate login or public repository
-mode. Open it from either product's navigation after signing in.
+Labyrinth *LBRNTH™ is Infinitum's own GitHub: a code-hosting platform for Infinitum
+and its client organizations (direction set by William, 3 Dec 2026). Today it has a
+runnable repository workspace at `/labyrinth` in both +SPCTR and Cumulus://Mail. It uses
+the host's real Cumulus://ID cookie and private organization storage, with no app-local
+login. Repositories are private by default. Per-repository visibility (private, internal,
+public) and the remaining GitHub-parity features are planned; PROGRESS.md lists what is
+done and what is not. Open the workspace from either product's navigation after signing in.
+
+Git smart-HTTP is partly in place: `GET /git/<org>/<repo>.git/info/refs` returns the
+ref advertisement behind the organization and scope checks. Pack upload and download
+(`git clone`, `git push`) are not implemented yet and answer 501.
 
 ## Delivered
 

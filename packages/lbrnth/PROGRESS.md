@@ -586,3 +586,11 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Design finding: Labyrinth commit ids are SHA-256 hex (64 chars), not git's default SHA-1. The advertisement declares `object-format=sha256`. Stock git clients need a sha256 repository format to use it, so the wire format needs a decision before pack work starts.
 - Tests: `src/git-protocol.test.ts` (7 tests, pkt-line, advertisement shape, invalid refs refused, Basic token, path) and `src/git-refs.test.ts` (4 tests, tenant isolation across client orgs, receive needs write, denied read refuses).
 - Verified: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 168/168 pass. `apps/lbrnth-host` `pnpm typecheck` clean, `pnpm test` 10/10 pass.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): docs follow the new direction
+- `docs/LBRNTH-BUILD.md` no longer says Labyrinth has "no public repository mode". It states the direction (Infinitum's own GitHub),
+  private-by-default repos, and that git smart-HTTP has only the ref advertisement (`clone` and `push` answer 501).
+- Verified before this docs change: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 157/157 (exit 0). Docs-only, no code changed.
+- Android: veil.aar Gradle `preBuild` hook (`apps/veil-android/android/app/build.gradle.kts`, `scripts/build-aar.sh`) is already in place; no change this round.
+- Still open, waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob IDs, the real Labyrinth https host, the real HRVST endpoint,
+  the HRVST consent gate for store builds, the live ID server redeploy, and store signing.

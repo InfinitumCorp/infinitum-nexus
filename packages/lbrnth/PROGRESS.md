@@ -758,3 +758,14 @@ Open, not yet done in this round:
 - Android on this branch: `./gradlew :app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL.
 - Still open for ship, all William's: the scope decision, the Worker rate-limit rule, the HRVST consent decision, the advisory
   source, store credentials, and the live ID server redeploy (see `_WILLIAM-6H-QUEUE.md`).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): ship checklist re-verified (corrects the open list above)
+- Verified on this commit's tree: `packages/lbrnth` `pnpm typecheck` clean and `pnpm test` 246/246; `packages/cid` `pnpm typecheck`
+  clean and `pnpm test` 66/66 (includes "Amazon Cognito sign-in is removed").
+- Section 0 (Cognito): re-checked by search. Remaining hits are guards and tests, and docs that say it was removed. None of them
+  offers sign-in. No user record was touched.
+- Corrections to the open list above: command rate limits are in code (`rate-limit.ts`, with its test). The Labyrinth page's
+  "Delete account" link points at `https://id.cumuluscloud.app/account/delete`, which the ID server serves (`apps/spectre`
+  `app.ts`, `POST /api/account/delete`). The privacy link and the ad privacy choices control are present in `ui.test.ts`.
+- Store rules still open, all William's: the HRVST consent gate (section 5), the ID server redeploy with Apple and Google
+  credentials, production AdMob IDs, store accounts, and the ship scope decision (see `_WILLIAM-6H-QUEUE.md`).

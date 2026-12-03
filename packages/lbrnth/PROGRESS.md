@@ -541,3 +541,15 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Store-rule open item, unchanged: the Cumulus ID `/account/delete` page is served by the live ID server
   (`id.cumuluscloud.app`), which runs an older build; the deletion flow needs that redeploy (needs William's OK). Until then
   the link goes to the live page, which may not yet have the deletion control.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): round check, no product code change
+- Sync: branch matches origin/feat/labyrinth-8h-claude-build at 8b4f466a before this round.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 149/149 pass.
+- Section 0 (Cognito): the only remaining hits are guards and tests that prove Cognito is not offered (`packages/cid/src/social.test.ts`,
+  `apps/spectre/src/server/id-provider.http.test.ts`), the Swift issuer guard in `apps/cumulus-apple`, and docs saying it was removed.
+- Code scan: no TODO, FIXME or "not implemented" markers in `packages/lbrnth/src`, `packages/lbrnth-client/src` or `apps/lbrnth-android`.
+- Nothing was changed in code this round, so no Android gate was re-run. `apps/lbrnth-android` gate last passed in the 2026-12-03 round above.
+- Still open, all waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob app and unit IDs (Google TEST IDs in use, marked `test: true`);
+  the real https Labyrinth page URL for `-PlabyrinthUrl`; the real HRVST endpoint; the HRVST consent gate for store builds (STORE-LAUNCH-RULES
+  section 5); the live ID server redeploy (Google/Apple providers, Apple credentials, `/account/delete`); store signing; and an iOS target,
+  which LABYRINTH does not have.

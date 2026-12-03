@@ -13,6 +13,8 @@
   reports a clean result. Advisories are validated when the service starts and are never fetched by Labyrinth.
 - Signed-commit verification (Ed25519, per-author key registry).
 - Code-scanning SARIF 2.1.0 intake with strict path safety.
+- Webhook administration per organization: create (returns the 256-bit signing secret once), list (never includes it), delete.
+  Public HTTPS endpoints only, known events only, at most 20 per organization, administrators only (`webhook-admin.ts`).
 
 ### Changed
 - Sign-in is Cumulus ID only. Amazon Cognito sign-in was removed (no provider, no `COGNITO_*` setting, no Amplify dependency).

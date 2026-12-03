@@ -13,6 +13,8 @@ import { CODE_SCANNING_CONTEXT, COMMIT_STATUS_MAX, CommitStatusError, cleanStatu
 import type { StoredCommitStatus } from "./commit-status.ts";
 import type { ScannedFile } from "./secret-scan.ts";
 import { DependencyAlertError, assertAdvisory, dependencyAlerts, lockedPackagesFromPackageLock } from "./dependency-alerts.ts";
+import { WEBHOOK_MAX_PER_ORG, WebhookAdminError, newWebhookId, newWebhookSecret, publicWebhook, validWebhookEvents, validWebhookUrl } from "./webhook-admin.ts";
+import type { StoredWebhook } from "./webhook-admin.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -854,6 +856,42 @@ export class Labyrinth {
   }
   #pushStatus(repo: Repository, status: StoredCommitStatus) {
     repo.statuses = [...(repo.statuses ?? []), status].slice(-COMMIT_STATUS_MAX);
+  }
+  /**
+   * Registers a webhook endpoint for this organization (administrators). The URL must pass the delivery policy
+   * (public HTTPS). The signing secret is generated here and returned once; later listings never include it.
+   */
+  createWebhook(cid: string, orgId: string, input: { url: unknown; events: unknown }) {
+    return this.#run(cid, orgId, "repo:admin", "webhook.create", org => {
+      let url: string, events: ReturnType<typeof validWebhookEvents>;
+      try {
+        url = validWebhookUrl(input?.url);
+        events = validWebhookEvents(input?.events);
+      } catch (err) {
+        if (err instanceof WebhookAdminError) fail("invalid", err.message);
+        throw err;
+      }
+      const hooks = org.webhooks ?? [];
+      if (hooks.length >= WEBHOOK_MAX_PER_ORG) fail("capacity", `An organization may register at most ${WEBHOOK_MAX_PER_ORG} webhooks`);
+      if (hooks.some(h => h.url === url)) fail("conflict", "A webhook for this URL already exists");
+      const hook: StoredWebhook = { id: newWebhookId(), url, events, secret: newWebhookSecret(), createdAt: this.#at() };
+      org.webhooks = [...hooks, hook];
+      return { hook: publicWebhook(hook), secret: hook.secret };
+    });
+  }
+  /** Webhook endpoints of this organization, without secrets (administrators). */
+  webhooks(cid: string, orgId: string) {
+    return this.#run(cid, orgId, "repo:admin", "webhook.read", org => (org.webhooks ?? []).map(publicWebhook));
+  }
+  /** Removes a webhook endpoint (administrators). Its secret is discarded with it. */
+  deleteWebhook(cid: string, orgId: string, hookId: unknown) {
+    return this.#run(cid, orgId, "repo:admin", `webhook.delete:${typeof hookId === "string" ? hookId : "invalid"}`, org => {
+      if (typeof hookId !== "string" || !hookId) fail("invalid", "Webhook id required");
+      const hooks = org.webhooks ?? [];
+      if (!hooks.some(h => h.id === hookId)) fail("not_found", "Webhook not found");
+      org.webhooks = hooks.filter(h => h.id !== hookId);
+      return { deleted: true as const, id: hookId };
+    });
   }
   /** Trusted auth adapter records credential issuance without storing any bearer in audit. */
   recordCredentialIssue(cid: string, orgId: string) {

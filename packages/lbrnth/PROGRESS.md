@@ -769,3 +769,16 @@ Open, not yet done in this round:
   `app.ts`, `POST /api/account/delete`). The privacy link and the ad privacy choices control are present in `ui.test.ts`.
 - Store rules still open, all William's: the HRVST consent gate (section 5), the ID server redeploy with Apple and Google
   credentials, production AdMob IDs, store accounts, and the ship scope decision (see `_WILLIAM-6H-QUEUE.md`).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): webhook administration (item 7)
+- New `src/webhook-admin.ts`: event allowlist (`push`, `pull_request`, `commit_status`, `repository.create`, `repository.delete`),
+  endpoint URL checked with the delivery policy (`assertWebhookUrl`), a 256-bit secret per endpoint from `randomBytes`, a cap of
+  20 endpoints per organization.
+- Service: `createWebhook`, `webhooks`, `deleteWebhook` (organization administrators only, `repo:admin`). The secret is returned
+  once by `createWebhook`; listings and the audit log never carry it. Secrets sit in the organization's encrypted snapshot.
+- Routes: `webhook-create`, `webhooks`, `webhook-delete` in `http.ts`; session wrappers in `auth.ts`.
+- Tests: `webhook-admin.test.ts` 9/9 (secret shown once, per-endpoint secrets, policy refusals, event validation, cap, duplicate
+  URL, writer and reader refusals, cross-organization isolation).
+- Verified: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 255/255; `apps/spectre` `pnpm typecheck` clean.
+- Not done: the event emitter that queues signed deliveries (`buildWebhookDelivery` and `attemptWebhookDelivery` exist but no
+  producer calls them yet), a delivery log, and a test ping. Until the producer exists, registered endpoints receive nothing.

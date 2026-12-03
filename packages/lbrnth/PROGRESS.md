@@ -566,3 +566,8 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   Test fixtures build token-shaped strings at runtime so no secret-shaped literal is committed.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean; `node --test src/*.test.ts` 164/164 pass. The package has no lint script,
   so no lint step ran. The 512-bit encryption work belongs to the main Labyrinth loop and is not touched here.
+- New `src/ci.ts` (item 5): workflow discovery for `.labyrinth/workflows` and `.github/workflows` (`.yml`/`.yaml` only; a
+  `.labyrinth` file shadows a same-named `.github` file; traversal, absolute and backslash paths are rejected), `runs-on`
+  resolution for the one allowed shape `${{ vars.NAME || 'default' }}` (unknown expressions fail closed; this is how
+  CI_RUNNER routes to ubuntu-latest or the self-hosted runner), and a required-check rollup for PR gating (missing = pending,
+  failure or error dominates, the latest status per context wins). YAML parsing is not added; the caller parses.

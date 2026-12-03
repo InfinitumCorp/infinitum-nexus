@@ -5,6 +5,7 @@ import type { LabyrinthOptions, MergeResult } from "./index.ts";
 import { commitHash } from "./integrity.ts";
 import { labyrinthCommand } from "./http.ts";
 import { authenticatedSetup } from "./test-setup.ts";
+import { crc32 } from "node:zlib";
 
 function setup() {
   const storage = new MemoryStorage();
@@ -638,4 +639,56 @@ test("HTTP rename-repository and delete-repository use the CID session, need the
   assert.throws(() => send({ action: "delete-repository", repo: repo.id }));
   send({ action: "delete-repository", repo: repo.id, name: "renamed" });
   assert.equal((send({ action: "list" }) as { id: string }[]).some(r => r.id === repo.id), false);
+});
+
+/** Read a stored ZIP back through its central directory, checking each CRC-32 and size. */
+function unzip(zip: Uint8Array): Record<string, Buffer> {
+  const b = Buffer.from(zip); const out: Record<string, Buffer> = {};
+  const end = b.length - 22; assert.equal(b.readUInt32LE(end), 0x06054b50);
+  const count = b.readUInt16LE(end + 10); let at = b.readUInt32LE(end + 16);
+  for (let i = 0; i < count; i++) {
+    assert.equal(b.readUInt32LE(at), 0x02014b50);
+    const crc = b.readUInt32LE(at + 16), size = b.readUInt32LE(at + 24), nameLen = b.readUInt16LE(at + 28), local = b.readUInt32LE(at + 42);
+    const name = b.subarray(at + 46, at + 46 + nameLen).toString("utf8");
+    assert.equal(b.readUInt32LE(local), 0x04034b50); assert.equal(b.readUInt16LE(local + 8), 0, "stored");
+    const start = local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28);
+    const data = b.subarray(start, start + size); assert.equal(crc32(data), crc); out[name] = data;
+    at += 46 + nameLen;
+  }
+  return out;
+}
+
+test("archive packs the files under one folder of a version into a deterministic stored ZIP", () => {
+  const s = setup();
+  const c = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: s.base.id, message: "files", changes: { "products/veil/a.txt": "alpha", "products/veil/dir/z.bin": Uint8Array.of(0, 255, 7), "products/other/x.txt": "x", "products/veil/empty.txt": "" } });
+  const r = s.sdk.archive(s.repo.id, c.id, "products/veil");
+  assert.equal(r.files, 3); assert.equal(r.bytes, 8);
+  const files = unzip(r.zip);
+  assert.deepEqual(Object.keys(files), ["a.txt", "dir/z.bin", "empty.txt"]);
+  assert.equal(files["a.txt"].toString(), "alpha"); assert.deepEqual([...files["dir/z.bin"]], [0, 255, 7]); assert.equal(files["empty.txt"].length, 0);
+  assert.deepEqual(Buffer.from(s.sdk.archive(s.repo.id, c.id, "products/veil").zip), Buffer.from(r.zip));
+  error(() => s.sdk.archive(s.repo.id, c.id, "products/nothing"), "not_found");
+  error(() => s.sdk.archive(s.repo.id, c.id, "products/ve"), "not_found");
+  error(() => s.sdk.archive(s.repo.id, "deadbeef", "products/veil"), "not_found");
+  error(() => s.sdk.archive(s.repo.id, c.id, "../x"), "invalid");
+});
+
+test("archive refuses a folder over the size limit", () => {
+  const s = setup();
+  const big = Buffer.alloc(1024 * 1024, 1);
+  let parent = s.base.id;
+  for (let i = 0; i < 17; i++) parent = s.sdk.commit(s.repo.id, { branch: "main", expectedHead: parent, message: `b${i}`, changes: { [`p/f${i}.bin`]: Buffer.concat([big, Buffer.from([i])]) } }).id;
+  error(() => s.sdk.archive(s.repo.id, parent, "p"), "capacity");
+});
+
+test("archive over HTTP needs repo:read, stays inside the product, and returns base64 ZIP bytes", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "zip" }) as { id: string };
+  const c = send({ action: "save", repo: repo.id, path: "a.txt", content: "zipped", expectedHead: null }) as { id: string };
+  const r = send({ action: "archive", repo: repo.id, commit: c.id, folder: "products/veil" }) as { files: number; bytes: number; content: string; encoding: string };
+  assert.deepEqual({ files: r.files, bytes: r.bytes, encoding: r.encoding }, { files: 1, bytes: 6, encoding: "base64" });
+  assert.equal(unzip(Buffer.from(r.content, "base64"))["a.txt"].toString(), "zipped");
+  assert.throws(() => send({ action: "archive", repo: repo.id, commit: c.id, folder: "products/veil", cid: "someone" }));
+  assert.throws(() => send({ action: "archive", repo: repo.id, commit: c.id }));
 });

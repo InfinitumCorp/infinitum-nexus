@@ -144,6 +144,7 @@ export class CidLabyrinth {
       rename: (repo: string, input: RenameInput) => call((cid, org) => this.#lab.rename(cid, org, repo, input)),
       restore: (repo: string, input: RestoreInput) => call((cid, org) => this.#lab.restore(cid, org, repo, input)),
       blame: (repo: string, commit: string, path: string) => call((cid, org) => this.#lab.blame(cid, org, repo, commit, path)),
+      archive: (repo: string, commit: string, folder: string) => call((cid, org) => this.#lab.archive(cid, org, repo, commit, folder)),
       members: () => call((cid, org) => this.#lab.members(cid, org)),
       setMember: (member: string, role: Role | null) => adminCall((cid, org) => {
         // Labyrinth role is explicit, but the target must still belong to the same CID directory org.

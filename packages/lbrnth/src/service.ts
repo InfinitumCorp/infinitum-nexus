@@ -6,6 +6,7 @@ import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
+import { zipStore } from "./zip.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -15,6 +16,9 @@ export type SearchMatch = { path: string; line: number; text: string };
 export type SearchResult = { matches: SearchMatch[]; truncated: boolean; skipped: number };
 export type CompareResult = { base: string | null; head: string | null; mergeBase: string | null; ahead: Commit[]; aheadTotal: number; behind: number; truncated: boolean };
 export type BlameResult = { commits: Pick<Commit, "id" | "message" | "at">[]; lines: { commit: number; text: string }[] };
+/** Largest archive one call builds: files and bytes of stored content. */
+const ARCHIVE_MAX_FILES = 5000, ARCHIVE_MAX_BYTES = 16 * 1024 * 1024;
+export type ArchiveResult = { files: number; bytes: number; zip: Uint8Array };
 const fail = (code: LabyrinthError["code"], message: string): never => { throw new LabyrinthError(code, message); };
 const roles: Role[] = ["owner", "admin", "writer", "reader"];
 const own = (record: object, key: string) => Object.hasOwn(record, key);
@@ -691,6 +695,25 @@ export class Labyrinth {
     }, repoId);
   }
   /**
+   * Every file under `folder` in one version as an uncompressed, deterministic ZIP (names are relative to the folder).
+   * Content is verified against its hash first. Refused with `capacity` above 5000 files or 16 MiB, `not_found` when the folder is empty.
+   */
+  archive(cid: string, orgId: string, repoId: string, commitId: string, folder: string): ArchiveResult {
+    return this.#run(cid, orgId, "repo:read", "archive.read", (org): ArchiveResult => {
+      validPath(folder); const repo = this.#repo(org, repoId); const c = this.#commit(repo, commitId);
+      const prefix = folder + "/"; const paths = Object.keys(c.tree).filter(p => p.startsWith(prefix)).sort();
+      if (!paths.length) fail("not_found", "No files under that folder");
+      if (paths.length > ARCHIVE_MAX_FILES) fail("capacity", `More than ${ARCHIVE_MAX_FILES} files`);
+      let total = 0; const entries = paths.map(path => {
+        const data = Buffer.from(repo.objects[c.tree[path]], "base64");
+        if (hashBytes(data) !== c.tree[path]) return fail("integrity", "Object hash mismatch");
+        total += data.length; if (total > ARCHIVE_MAX_BYTES) fail("capacity", "More than 16 MiB of content");
+        return { name: path.slice(prefix.length), data };
+      });
+      return { files: entries.length, bytes: total, zip: zipStore(entries) };
+    }, repoId);
+  }
+  /**
    * Which version introduced each line of a UTF-8 text file, following the first-parent history of the version.
    * `lines[i].commit` indexes `commits` (newest first). Texts are cut at 240 characters.
    */
@@ -755,6 +778,7 @@ export class Labyrinth {
       rename: (repo: string, input: RenameInput) => this.rename(cid, orgId, repo, input),
       restore: (repo: string, input: RestoreInput) => this.restore(cid, orgId, repo, input),
       blame: (repo: string, commit: string, path: string) => this.blame(cid, orgId, repo, commit, path),
+      archive: (repo: string, commit: string, folder: string) => this.archive(cid, orgId, repo, commit, folder),
     };
   }
 }

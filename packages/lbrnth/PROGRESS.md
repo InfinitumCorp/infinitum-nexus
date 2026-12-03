@@ -231,3 +231,16 @@ Done:
 - Tests: service (names, conflicts, scope, audit, storage emptied), HTTP (identity claims refused), page (prompt, exact-name
   confirmation). lbrnth 145/145, typecheck clean.
 - Android gate for the repository rename/delete push (apps/veil-android): `assembleDebug`, `testDebugUnitTest` (NO-SOURCE), `lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): download a version as a ZIP
+
+Done:
+- `archive(repo, commit, folder)` builds an uncompressed, deterministic ZIP (`src/zip.ts`, node:zlib CRC-32, no new dependency)
+  of the files under a folder of one version, content hashes verified first, max 5000 files / 16 MiB, across service, CID
+  session, HTTP `archive`, `lbrnth-client` and a "Download this version as a .zip" button under Version history & changes
+  (existing button style, no layout change).
+- Tests: stored-ZIP round trip through the central directory with CRC checks, determinism, prefix-only matching, errors,
+  16 MiB capacity refusal, HTTP (identity claims refused, folder required), page download. Store-review note unchanged: HRVST
+  collection would need a consent gate in store builds.
+- Android gate for the ZIP download push (apps/veil-android): `assembleDebug`, `testDebugUnitTest` (NO-SOURCE), `lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+- Verified: lbrnth 149/149 + typecheck, lbrnth-client 7/7 + typecheck, lbrnth-openclaw 10/10.

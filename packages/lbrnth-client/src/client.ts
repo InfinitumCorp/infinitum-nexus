@@ -48,6 +48,7 @@ export type LabyrinthCommand =
   | { action: "compare"; repo: string; base: string; head: string }
   | { action: "file-history"; repo: string; branch: string; path: string; limit?: number }
   | { action: "blame"; repo: string; commit: string; path: string }
+  | { action: "archive"; repo: string; commit: string; folder: string }
   | { action: "search"; repo: string; commit: string; query: string; limit?: number }
   | { action: "diff"; repo: string; from: string | null; to: string; patch?: boolean }
   | { action: "provision" }
@@ -138,6 +139,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     fileHistory: (repo: string, branch: string, path: string, limit?: number) => send<{ commits: ArtifactCommit[]; truncated: boolean }>({ action: "file-history", repo, branch, path, limit }),
     /** Which version introduced each line of a text file in one version (first-parent history). `lines[i].commit` indexes `commits`. */
     blame: (repo: string, commit: string, path: string) => send<{ commits: ArtifactCommit[]; lines: { commit: number; text: string }[] }>({ action: "blame", repo, commit, path }),
+    /** Every file under `folder` (for example `products/<product>`) in one version as an uncompressed ZIP, base64-encoded (max 5000 files, 16 MiB). */
+    archive: (repo: string, commit: string, folder: string) => send<{ files: number; bytes: number; content: string; encoding: "base64" }>({ action: "archive", repo, commit, folder }),
     /** Case-insensitive literal text search over the text files of one version (max 200 matches). */
     search: (repo: string, commit: string, query: string, limit?: number) => send<{ matches: { path: string; line: number; text: string }[]; truncated: boolean; skipped: number }>({ action: "search", repo, commit, query, limit }),
     /** User-invoked consent only; requires direct CID login, not a repository token. */

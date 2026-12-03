@@ -15,6 +15,7 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
     });
     return elements.get(id)!;
   };
+  const downloads: unknown[] = [];
   const prompts: string[] = []; let promptAnswer: string | null | undefined;
   const sent: unknown[] = [];
   const tracked: Array<{ name: string; props: Record<string, unknown> }> = [];
@@ -47,11 +48,11 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
       : body.action === "save" ? { id: "c1" } : {};
     return { ok: true, status: 200, json: async () => reply };
   };
-  const context = { window, document, fetch, sessionStorage: { getItem: () => null }, AbortSignal: { timeout: () => undefined }, setTimeout, clearTimeout, console, Date, JSON, Object, Uint8Array, TextDecoder, Blob: class {}, URL, atob, btoa };
+  const context = { window, document, fetch, sessionStorage: { getItem: () => null }, AbortSignal: { timeout: () => undefined }, setTimeout, clearTimeout, console, Date, JSON, Object, Uint8Array, TextDecoder, Blob: class { parts: unknown[]; type: unknown; constructor(parts: unknown[], options: { type?: string }) { this.parts = parts; this.type = options?.type; } }, URL: { createObjectURL: (blob: { parts?: unknown[] }) => { downloads.push(blob); return "blob:test"; }, revokeObjectURL() {} }, atob, btoa };
   Object.assign(window, { document });
   runInNewContext(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), context);
   const settle = () => new Promise(resolve => setTimeout(resolve, 20));
-  return { window, sent, tracked, inits, rpcBodies, fetchedProviders, el, listeners, settle, prompts, answer: (v: string | null) => { promptAnswer = v; } };
+  return { window, downloads, sent, tracked, inits, rpcBodies, fetchedProviders, el, listeners, settle, prompts, answer: (v: string | null) => { promptAnswer = v; } };
 }
 
 const CONSENT = { canRequestAds: true, nonPersonalized: true, privacyOptionsRequired: true };
@@ -297,6 +298,21 @@ test("file history asks for the open file's versions on the selected branch", as
   const body = p.rpcBodies.find(b => b.action === "file-history")!;
   assert.deepEqual({ ...body }, { action: "file-history", product: "cumulus-mail", repo: "repo-secret-id", branch: "main", path: "products/cumulus-mail/a.txt" });
   assert.match(String(p.el("file-history-results").textContent), /^c123456789 {2}.* {2}edit$/);
+});
+
+test("download as zip asks for the product folder of the selected version and saves the decoded bytes", async () => {
+  const history = [{ id: "c1234567890", message: "edit", at: "2026-12-03T00:00:00Z" }];
+  const p = page({ bridge: null, branches: { main: "c1234567890" }, replies: { history, archive: { files: 2, bytes: 3, content: Buffer.from("PK-test").toString("base64"), encoding: "base64" } } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  await p.listeners.get("archive:click")!({ preventDefault() {} }); await p.settle();
+  const body = p.rpcBodies.find(b => b.action === "archive")!;
+  assert.deepEqual({ ...body }, { action: "archive", product: "cumulus-mail", repo: "repo-secret-id", commit: "c1234567890", folder: "products/cumulus-mail" });
+  const blob = p.downloads[0] as { parts: Uint8Array[]; type: string };
+  assert.equal(blob.type, "application/zip");
+  assert.equal(Buffer.from(blob.parts[0]).toString(), "PK-test");
+  assert.equal(p.el("notice").textContent, "Downloaded 2 files from this version.");
 });
 
 test("blame asks for the open file in the selected version and prints one line per source line", async () => {

@@ -294,6 +294,13 @@ bind('file-history', 'click', async () => {
   const r = await rpc('file-history', { repo: state.repo.id, branch: state.branch, path: `products/${state.product}/${path}` });
   $('file-history-results').textContent = (r.commits.map(c => `${c.id.slice(0, 10)}  ${new Date(c.at).toLocaleString()}  ${c.message}`).join('\n') || 'No versions changed this file.') + (r.truncated ? '\n(newest versions only)' : '');
 });
+bind('archive', 'click', async () => {
+  if (!state.commit) { notice('Select a saved version first.'); return; }
+  const r = await rpc('archive', { repo: state.repo.id, commit: state.commit.id, folder: `products/${state.product}` });
+  const blob = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.content), c => c.charCodeAt(0))], { type: 'application/zip' }));
+  const a = element('a'); a.href = blob; a.download = `${state.repo.name}-${state.commit.id.slice(0, 10)}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(blob), 1000);
+  notice(`Downloaded ${r.files} file${r.files === 1 ? '' : 's'} from this version.`);
+});
 bind('blame', 'click', async () => {
   const path = $('file-path').value.trim();
   if (!state.commit || !path) { notice('Open a file in a saved version first.'); return; }

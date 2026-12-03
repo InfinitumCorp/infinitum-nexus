@@ -1,5 +1,41 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 Labyrinth Android CI gate and store-rules pass (feat/labyrinth-8h-claude-build)
+
+Done:
+- CI: `.github/workflows/lbrnth-android.yml` runs `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` for
+  `apps/lbrnth-android` on changes to that app only (runner `vars.CI_RUNNER || 'ubuntu-latest'`, concurrency cancels superseded
+  PR runs, no cron). Before this, the Labyrinth Android host had no CI job; only the local gate ran it.
+- Android gate re-run from clean test state: `apps/lbrnth-android` `assembleDebug`, `cleanTestDebugUnitTest testDebugUnitTest`,
+  `lintDebug` BUILD SUCCESSFUL. Debug APK installed on TECNO KM4 (14840705AJ005129), launched, pid alive, 0 `FATAL EXCEPTION`.
+- Android gate re-run for `apps/veil-android/android`: `assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (veil.aar
+  already present; the `preBuild` hook regenerates it when missing). Debug APK `app.infinitum.veil` installed, launched, pid alive,
+  0 `FATAL EXCEPTION`.
+- Docs: `docs/launch/cumulus-suite.md` said the ID site "still shows Amazon Cognito sign-in". The code removed Cognito on
+  2026-11-18; the wording now says the live server runs an older build that still lists it.
+- Verified before this commit: `packages/lbrnth` `pnpm test` 149/149 and `pnpm typecheck` clean; `packages/cid` `pnpm test` 66/66
+  and `pnpm typecheck` clean.
+
+Store-rule status (STORE-LAUNCH-RULES.md), for LABYRINTH:
+- Section 0 (Cognito): done in code; remaining hits are guards and tests that prove Cognito is not offered.
+- Section 1 (Cumulus ID with Google and Apple inside it): done. The LABYRINTH sign-in offers Cumulus ID and "create one", and shows
+  Google or Apple only when the server reports them. `provider=google|apple` is implemented in `packages/cid/src/product-idp.ts`.
+- Section 2 (in-app account deletion): the LABYRINTH page has the control and links `https://id.cumuluscloud.app/account/delete`.
+  The live ID server must be redeployed before that page exists there (needs William's OK).
+- Section 3 (privacy): `docs/play-data-safety.md` matches the code. UMP runs before any ad request (`LabyrinthActivity`).
+  No LABYRINTH iOS target exists, so there is no `PrivacyInfo.xcprivacy` for it.
+- Section 4 (platform): targetSdk 35, `bundleRelease` builds, only the INTERNET permission is declared; AdMob's AD_ID permission
+  is merged by the AdMob SDK.
+- Section 5 (HRVST): unchanged. No consent gate was added and no new no-consent collection was added. A store build that sets
+  `HRVST_USAGE_ENDPOINT` needs a consent gate first; the endpoint is unset today, so nothing is sent.
+
+Open, needs William (also queued in `_WILLIAM-6H-QUEUE.md`):
+- Apps in this repo with their own store listings, `apps/cumulus-apple`: there is no in-app "Delete account" control (store
+  rule 2). Its Swift sources cannot be compiled on this Windows machine (no Swift toolchain), so no change was made there.
+- Production AdMob app and unit IDs for LABYRINTH (TEST ids stay in `packages/lbrnth/src/ads.ts` and the Android build file).
+- The real https LABYRINTH host and the real HRVST endpoint. Neither exists in a repo, so neither is set.
+- HRVST consent decision for store builds, and the live ID server redeploy (Google/Apple, provider hint, deletion page).
+
 ## 2026-12-03 HRVST collector sync and gate re-run (feat/labyrinth-8h-claude-build)
 
 Done:

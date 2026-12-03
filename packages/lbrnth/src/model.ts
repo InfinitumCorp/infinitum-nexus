@@ -1,6 +1,7 @@
 import type { LabyrinthLimits } from "./limits.ts";
 import type { CodeScanRecord } from "./code-scanning.ts";
 import type { StoredCommitStatus } from "./commit-status.ts";
+import type { Advisory } from "./dependency-alerts.ts";
 /** Labyrinth — Infinitum Corporation®. No client repository is public. */
 export const LBRNTH = Object.freeze({ id: "LBRNTH", name: "Labyrinth", wordmark: "Labyrinth *LBRNTH", publisher: "Infinitum Corporation®" } as const);
 export type Role = "owner" | "admin" | "writer" | "reader";
@@ -56,6 +57,11 @@ export interface LabyrinthOptions {
    * Defaults to the Cumulus://ID, Cloud and Mail origins. "*" is rejected.
    */
   corsOrigins?: readonly string[];
+  /**
+   * Item 8: advisories the operator loaded from a trusted source (a vetted feed or a reviewed file). Labyrinth
+   * never fetches them. Each entry is validated when the service starts. Empty or unset = no advisory source.
+   */
+  advisories?: readonly Advisory[];
 }
 export interface MergeInput {
   /** Branch whose head is merged in. */

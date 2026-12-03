@@ -12,6 +12,7 @@ import { CODE_SCAN_RECORDS, CodeScanError, codeScanRecord, parseSarif } from "./
 import { CODE_SCANNING_CONTEXT, COMMIT_STATUS_MAX, CommitStatusError, cleanStatusDescription, codeScanStatus, commitRollup, latestStatuses, validStatusContext, validStatusState } from "./commit-status.ts";
 import type { StoredCommitStatus } from "./commit-status.ts";
 import type { ScannedFile } from "./secret-scan.ts";
+import { DependencyAlertError, assertAdvisory, dependencyAlerts, lockedPackagesFromPackageLock } from "./dependency-alerts.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -78,6 +79,12 @@ export class Labyrinth {
   constructor(options: LabyrinthOptions) {
     this.#opts = options;
     this.#limits = { ...DEFAULT_LIMITS, ...options.limits };
+    // Fail closed at startup: a malformed advisory list is a configuration error, never a silent empty list.
+    try {
+      for (const advisory of options.advisories ?? []) assertAdvisory(advisory);
+    } catch (err) {
+      fail("invalid", err instanceof DependencyAlertError ? `Advisory list rejected: ${err.message}` : "Advisory list rejected");
+    }
     const configured = options.corsOrigins ?? cumulusDomains().corsOrigins;
     this.#corsOrigins = configured.map((origin) => {
       try {
@@ -816,6 +823,33 @@ export class Labyrinth {
       this.#commit(repo, commitId);
       const statuses = latestStatuses(repo.statuses ?? [], commitId);
       return { commit: commitId, statuses, state: commitRollup(statuses, required) };
+    }, repoId);
+  }
+  /**
+   * Item 8: dependency alerts for the `package-lock.json` at one commit, matched against the advisory list the
+   * operator loaded (`LabyrinthOptions.advisories`). Labyrinth never fetches advisories. With no list configured the
+   * answer says so (`advisorySource: "none"`) instead of reporting a clean repository. Readers.
+   */
+  dependencyAlerts(cid: string, orgId: string, repoId: string, commitId: string) {
+    return this.#run(cid, orgId, "repo:read", "dependency-alerts.read", org => {
+      const repo = this.#repo(org, repoId);
+      const c = this.#commit(repo, commitId);
+      const lockPath = "package-lock.json";
+      if (!own(c.tree, lockPath)) fail("not_found", "No package-lock.json at this commit");
+      const bytes = Buffer.from(repo.objects[c.tree[lockPath]], "base64");
+      if (hashBytes(bytes) !== c.tree[lockPath]) fail("integrity", "Object hash mismatch");
+      let locked;
+      try { locked = lockedPackagesFromPackageLock(bytes.toString("utf8")); } catch (err) {
+        if (err instanceof DependencyAlertError) fail("invalid", err.message);
+        throw err;
+      }
+      const advisories = this.#opts.advisories ?? [];
+      return {
+        commit: commitId,
+        advisorySource: advisories.length > 0 ? "configured" as const : "none" as const,
+        lockedPackages: locked.length,
+        alerts: dependencyAlerts(locked, advisories),
+      };
     }, repoId);
   }
   #pushStatus(repo: Repository, status: StoredCommitStatus) {

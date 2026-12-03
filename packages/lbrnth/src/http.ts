@@ -66,6 +66,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "code-scans": return session.codeScans(text(p.repo), p.commit === undefined ? undefined : text(p.commit));
     case "commit-status": return session.setCommitStatus(text(p.repo), text(p.commit), { context: p.context, state: p.state, description: p.description });
     case "commit-statuses": return session.commitStatuses(text(p.repo), text(p.commit));
+    case "dependency-alerts": return session.dependencyAlerts(text(p.repo), text(p.commit));
     case "members": return session.members();
     case "set-member": {
       if (p.memberRole !== null && !["reader", "writer", "admin", "owner"].includes(p.memberRole as string)) return invalid();

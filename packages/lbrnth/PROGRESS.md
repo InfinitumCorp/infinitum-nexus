@@ -737,3 +737,18 @@ Open, not yet done in this round:
 - Not yet done: the PR status check that reads these results on a pull request (it needs the item-3 pull request model on this
   branch) and a Labyrinth UI panel for statuses.
 - Verified: `pnpm typecheck` clean; `pnpm test` 240/240 for `packages/lbrnth`.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): dependency alerts wired to the API (item 8)
+- `dependency-alerts.ts` already matched a repository's `package-lock.json` against an advisory list, but nothing reached it.
+  It is now reachable: `Labyrinth.dependencyAlerts` (readers, `repo:read`) reads the lockfile at one commit, verifies the
+  object hash, parses it and matches it. Route `dependency-alerts` (`repo`, `commit`) in `http.ts`; wrapper in `auth.ts`.
+- Advisories come only from `LabyrinthOptions.advisories`, a list the operator loads from a trusted source. Labyrinth does not
+  fetch advisories. Each entry is validated when the service starts; a malformed list refuses startup (`invalid`).
+- With no list configured the response says `advisorySource: "none"` and returns no alerts. It never reports a clean repository
+  when no advisory source was checked.
+- Missing lockfile is `not_found`; an unsupported lockfile version is `invalid`; another organization cannot reach the repository.
+- Tests: `dependency-alerts-store.test.ts` 6/6.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 246/246 (was 240); `apps/spectre` `pnpm typecheck` clean.
+- Not done: the advisory feed itself (an operator decision: which source, and who reviews it). Until one is configured, the
+  alert list is empty by design and the response says so.
+- Stale notes corrected: the code-scanning upload and read routes already existed in `http.ts`.

@@ -9,6 +9,8 @@
 - CI workflow discovery for `.labyrinth/workflows` and `.github/workflows`, `runs-on` resolution, required-check rollup.
 - Webhook delivery policy: public HTTPS only, signed with the organization's secret, bounded retries.
 - Secret-scan push gate on every commit; dependency alerts from `package-lock.json` plus a supplied advisory list.
+  The `dependency-alerts` route reports them per commit; with no advisory list it says `advisorySource: "none"` and never
+  reports a clean result. Advisories are validated when the service starts and are never fetched by Labyrinth.
 - Signed-commit verification (Ed25519, per-author key registry).
 - Code-scanning SARIF 2.1.0 intake with strict path safety.
 
@@ -17,7 +19,7 @@
 
 ### Not yet shipped
 - Git smart-HTTP, the web app, pull requests, issues, the Actions runner, the packages HTTP routes, Pages, organizations
-  UI, the webhook admin API, the code-scanning upload route, and the alert endpoint. See PROGRESS.md "Ship checklist".
+  UI, the webhook admin API, and a PR status check that reads code-scanning and commit statuses. See PROGRESS.md "Ship checklist".
 
 ### Security notes
 - Every command route authenticates the Cumulus ID session before reading the body. Cookie tokens never override an explicit

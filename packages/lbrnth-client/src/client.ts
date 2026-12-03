@@ -73,6 +73,8 @@ export type LabyrinthCommand =
   | { action: "ready-pull" | "close-pull"; repo: string; number: number }
   | { action: "merge-pull"; repo: string; number: number; method?: MergeMethod; expectedHead: string | null; message?: string }
   | { action: "pull-codeowners"; repo: string; number: number }
+  | { action: "comment-pull"; repo: string; number: number; path: string; line: number; body: string }
+  | { action: "resolve-pull-comment"; repo: string; number: number; comment: number; resolved: boolean }
   | { action: "open-issue"; repo: string; title: string; body?: string }
   | { action: "issues"; repo: string; state?: IssueState }
   | { action: "issue" | "reopen-issue"; repo: string; number: number }
@@ -195,6 +197,9 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     readyPullRequest: (repo: string, number: number) => send<PullRequest>({ action: "ready-pull", repo, number }),
     closePullRequest: (repo: string, number: number) => send<PullRequest>({ action: "close-pull", repo, number }),
     /** CODEOWNERS report for a pull request: the owners file, changed paths and owned paths still missing an approval. */
+    /** Inline review comment on one line of a file at the pull request head. */
+    commentOnPullRequest: (repo: string, number: number, input: { path: string; line: number; body: string }) => send<PullRequest>({ action: "comment-pull", repo, number, ...input }),
+    resolvePullComment: (repo: string, number: number, comment: number, resolved: boolean) => send<PullRequest>({ action: "resolve-pull-comment", repo, number, comment, resolved }),
     pullRequestCodeOwners: (repo: string, number: number) => send<{ file: string | null; changed: string[]; gaps: CodeOwnerGap[] }>({ action: "pull-codeowners", repo, number }),
     /** `expectedHead` is the target branch head the caller saw; a moved branch refuses the merge. */
     mergePullRequest: (repo: string, number: number, input: { expectedHead: string | null; method?: MergeMethod; message?: string }) => send<PullRequest>({ action: "merge-pull", repo, number, ...input }),

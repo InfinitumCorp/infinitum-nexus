@@ -71,7 +71,11 @@ export interface PullRequest {
   mergedCommit?: string; mergeMethod?: PullMergeMethod;
   /** Every review in order. The latest review per reviewer decides approval. */
   reviews: PullReview[];
+  /** Inline comments on a file at the pull request head. Absent until the first one. */
+  comments?: PullComment[];
 }
+/** A comment anchored to one line of one file at the head of a pull request. Comments are never deleted. */
+export interface PullComment { id: number; cid: string; path: string; line: number; body: string; at: string; resolved: boolean }
 /** merge: merge commit (or fast-forward when possible); squash: one commit on base; rebase: fast-forward only. */
 export type PullMergeMethod = "merge" | "squash" | "rebase";
 export interface AuditEntry {

@@ -668,6 +668,45 @@ export class Labyrinth {
       return structuredClone(pull);
     }, repoId);
   }
+  /**
+   * Add an inline comment on one line of a file at the pull request head (readers, like issue comments). The file
+   * must exist at the head branch tip, so a comment cannot point at nothing. Comments are numbered per pull request.
+   */
+  commentOnPullRequest(cid: string, orgId: string, repoId: string, number: number, input: { path: string; line: number; body: string }): PullRequest {
+    return this.#run(cid, orgId, "repo:read", `pull.comment:#${Number(number)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pull = this.#pull(repo, number);
+      if (pull.state !== "open") fail("conflict", "The pull request is not open");
+      const path = input?.path;
+      if (typeof path !== "string" || path.length === 0) fail("invalid", "Comment path is required");
+      validPath(path);
+      const line = input?.line;
+      if (!Number.isSafeInteger(line) || (line as number) < 1 || (line as number) > 1_000_000) fail("invalid", "Comment line must be between 1 and 1000000");
+      const body = input?.body;
+      if (typeof body !== "string" || body.trim().length === 0 || body.length > 65536) fail("invalid", "Comment body is required, up to 65536 characters");
+      const headTip = repo.branches[pull.head] ?? null;
+      const headCommit = headTip === null ? undefined : repo.commits.find(c => c.id === headTip);
+      if (!headCommit || !Object.hasOwn(headCommit.tree, path)) fail("invalid", "The file is not at the pull request head");
+      const now = this.#at();
+      const comments = pull.comments ??= [];
+      comments.push({ id: comments.length + 1, cid, path, line: line as number, body, at: now, resolved: false });
+      pull.updatedAt = now;
+      return structuredClone(pull);
+    }, repoId);
+  }
+  /** Resolve or reopen an inline comment (writers, or the comment's author). */
+  resolvePullComment(cid: string, orgId: string, repoId: string, number: number, commentId: number, resolved: boolean): PullRequest {
+    return this.#run(cid, orgId, "repo:read", `pull.comment.resolve:#${Number(number)}:${Number(commentId)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pull = this.#pull(repo, number);
+      const comment = (pull.comments ?? []).find(c => c.id === commentId) ?? fail("not_found", "Comment not found");
+      if (typeof resolved !== "boolean") fail("invalid", "resolved must be true or false");
+      if (comment.cid !== cid) this.#authorize(cid, orgId, "repo:write");
+      comment.resolved = resolved;
+      pull.updatedAt = this.#at();
+      return structuredClone(pull);
+    }, repoId);
+  }
   /** Mark a draft pull request ready for review (its author or a writer). */
   readyPullRequest(cid: string, orgId: string, repoId: string, number: number): PullRequest {
     return this.#run(cid, orgId, "repo:write", `pull.ready:#${Number(number)}`, org => {

@@ -696,3 +696,11 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Tests: `packages/lbrnth-client/src/client.test.ts` now also checks the wire body of star, watch and pull-codeowners (8/8 pass).
 - Verified: `packages/lbrnth-client` `pnpm typecheck` clean (exit 0); `pnpm test` 8/8 pass (exit 0). `packages/lbrnth` typecheck clean and tests passed at the start of this round.
 - No Android target changed this round, so the Android gate was not re-run.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): inline review comments on pull requests (priority 3)
+- `src/model.ts`: `PullComment` (id per pull request, client id, file path, line, body, resolved). `PullRequest.comments` is optional, so stored pull requests without comments still load.
+- `src/service.ts`: `commentOnPullRequest` (readers, like issue comments; open pull requests only). The file must exist at the head branch tip, the line is 1 to 1,000,000, the body is 1 to 65,536 characters, and the path passes the platform path rule. `resolvePullComment` lets the comment's author or a writer resolve or reopen it.
+- HTTP: `comment-pull`, `resolve-pull-comment`. Client: `commentOnPullRequest`, `resolvePullComment`. Product HTTP writes live under `products/<product>/`, so a comment path must be the full repository path (for example `products/veil/a.txt`).
+- Tests: `src/pull-comments.test.ts` (5 tests: placement and numbering, head-file rule, validation, closed PR, cross-org isolation, resolve rules) and `src/collaboration-comments-http.test.ts` (1 HTTP flow test).
+- Not yet: comment threads and replies, comments in the web UI, and required resolution before merge.
+- Verified: `packages/lbrnth` typecheck clean; `pnpm test` 230/230 pass. `packages/lbrnth-client` typecheck clean, 8/8 pass. `apps/lbrnth-host` typecheck clean, 10/10 pass. No Android target changed, so the Android gate was not re-run.

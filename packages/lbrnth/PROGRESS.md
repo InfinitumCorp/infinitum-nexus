@@ -707,3 +707,15 @@ Open, not yet done in this round:
 - Tests: `code-scan-store.test.ts` 7/7 (upload and read, filter, writer-only, tenant isolation, invalid input, record cap,
   counts beyond the stored cap, audit without content) plus the existing parser tests.
 - Not yet wired: the PR status check that reads these records (needs the PR checks path from the item-5 CI work).
+
+## 2026-12-03 09:12 MSK (feat/labyrinth-platform-8h): status check for the ship request
+- Committed the item-8 code-scanning storage slice (`e201f486`): upload and read routes, encrypted snapshot storage, tenant isolation and cap tests.
+- Verified on this commit: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 228/228 pass; root `pnpm audit --prod`: no known vulnerabilities.
+- Section 0 (Cognito) re-checked: no sign-in path, provider, `COGNITO_*` setting or Amplify dependency is offered. Remaining hits are guards and tests.
+- Cumulus ID `provider=google|apple` hint is implemented in `packages/cid/src/product-idp.ts` and covered by `apps/spectre/src/server/id-provider.http.test.ts`. Earlier notes that said it was outside this repo are stale.
+- Still open for this product (needs William or a later slice):
+  - Ship scope: limited first release (git hosting, repositories, sign-in) or the full GitHub-parity feature set.
+  - Edge rate-limit rule on the Worker (dashboard step); per-isolate limiter is in code.
+  - PR status check for code-scanning results (needs the item-5 checks path).
+  - Live ID server redeploy (needs his OK) and Apple/Google/AdMob credentials (his to supply).
+  - HRVST consent gate before any store build (section 5 decision).

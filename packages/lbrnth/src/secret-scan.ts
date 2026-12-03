@@ -150,3 +150,30 @@ export function scanFiles(files: readonly ScannedFile[], options: SecretScanOpti
   }
   return { findings, skipped };
 }
+
+export class SecretPushBlockedError extends Error {
+  readonly findings: readonly SecretFinding[];
+  readonly tooLarge: readonly string[];
+  constructor(findings: readonly SecretFinding[], tooLarge: readonly string[]) {
+    const parts: string[] = [];
+    if (findings.length > 0) parts.push(`${findings.length} secret finding(s): ${findings.map(f => `${f.path}:${f.line} (${f.label})`).join(", ")}`);
+    if (tooLarge.length > 0) parts.push(`${tooLarge.length} file(s) too large to scan: ${tooLarge.join(", ")}`);
+    super(`Push blocked. ${parts.join("; ")}. Remove the value or add its fingerprint to the reviewed allowlist.`);
+    this.name = "SecretPushBlockedError";
+    this.findings = findings;
+    this.tooLarge = tooLarge;
+  }
+}
+
+/**
+ * Push gate: any finding blocks the push, and so does a file too large to scan
+ * (it cannot be passed unchecked). Binary files are reported as skipped and do not
+ * block, because they cannot carry the text credential formats scanned here.
+ * Throws `SecretPushBlockedError`; the message carries paths and labels, never values.
+ */
+export function assertPushClean(files: readonly ScannedFile[], options: SecretScanOptions = {}): { skippedBinary: string[] } {
+  const result = scanFiles(files, options);
+  const tooLarge = result.skipped.filter(s => s.reason === "too-large").map(s => s.path);
+  if (result.findings.length > 0 || tooLarge.length > 0) throw new SecretPushBlockedError(result.findings, tooLarge);
+  return { skippedBinary: result.skipped.filter(s => s.reason === "binary").map(s => s.path) };
+}

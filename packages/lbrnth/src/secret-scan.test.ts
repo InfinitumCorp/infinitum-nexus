@@ -82,3 +82,27 @@ test("scanFiles accepts byte content and reports text files", () => {
   assert.equal(result.skipped.length, 0);
   assert.equal(result.findings[0]?.ruleId, "private-key");
 });
+
+test("assertPushClean passes clean text and reports skipped binary files without blocking", async () => {
+  const { assertPushClean } = await import("./secret-scan.ts");
+  const bin = new Uint8Array([0x89, 0x50, 0x00, 0x47]);
+  assert.deepEqual(assertPushClean([{ path: "README.md", content: "hello" }, { path: "logo.png", content: bin }]), { skippedBinary: ["logo.png"] });
+});
+
+test("assertPushClean blocks on a finding and its error names the path and rule, never the value", async () => {
+  const { assertPushClean, SecretPushBlockedError } = await import("./secret-scan.ts");
+  const token = "gh" + "p_" + "a".repeat(36);
+  try {
+    assertPushClean([{ path: "ci/deploy.sh", content: `TOKEN=${token}\n` }]);
+    assert.fail("expected the push to be blocked");
+  } catch (error) {
+    assert.ok(error instanceof SecretPushBlockedError);
+    assert.equal(error.findings[0]?.path, "ci/deploy.sh");
+    assert.equal(error.message.includes(token), false);
+  }
+});
+
+test("assertPushClean blocks a text file too large to scan rather than passing it unchecked", async () => {
+  const { assertPushClean } = await import("./secret-scan.ts");
+  assert.throws(() => assertPushClean([{ path: "big.txt", content: "x".repeat(50) }], { maxFileBytes: 10 }), /too large to scan: big.txt/);
+});

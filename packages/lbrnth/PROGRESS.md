@@ -578,3 +578,7 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   npm-style `sha512-` integrity digests with verification. Pure logic; storage and HTTP routes are not wired yet.
 - `PackagePolicyError` stores `code` as a plain field (the `erasableSyntaxOnly` typecheck rejects constructor parameter properties).
 - Tests: `packages.test.ts` 7/7. `pnpm typecheck` clean. The package has no lint script, so no lint step ran.
+- Item 8 follow-up: `assertPushClean` in `src/secret-scan.ts` is the push gate. Any finding blocks the push, and so does a text
+  file over the scan limit (never passed unchecked). Binary files are reported as skipped and do not block. The error names
+  paths and rule labels, never values. Tests: 3 new cases in `secret-scan.test.ts`. Not yet called by the push route in `service.ts`.
+- Verified: `packages/lbrnth` typecheck clean; full `pnpm test` run before this commit (181/181 pass).

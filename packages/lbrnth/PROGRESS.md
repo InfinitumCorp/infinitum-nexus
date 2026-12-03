@@ -582,3 +582,12 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   file over the scan limit (never passed unchecked). Binary files are reported as skipped and do not block. The error names
   paths and rule labels, never values. Tests: 3 new cases in `secret-scan.test.ts`. Not yet called by the push route in `service.ts`.
 - Verified: `packages/lbrnth` typecheck clean; full `pnpm test` run before this commit (181/181 pass).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): secret-scan push gate wired into commits (item 8)
+- `service.ts` `#preflightCommit` now runs `assertPushClean` over every new or changed file in a commit, before any
+  state is cloned or written. A finding, or a text file over the scan limit, refuses the commit with code `invalid`.
+  The message names the path, line and rule label, never the value. Deletions are not scanned.
+- Test: `labyrinth.test.ts` "push gate" (secret refused, message has no value, head and file unchanged).
+- Verified: `pnpm typecheck` clean; `pnpm test` run before commit (see the commit message round).
+- Still open for item 8: an allowlist for reviewed fingerprints (option exists in `secret-scan.ts`, not yet configurable per
+  org), signed-commit verification, dependency alerts, and code-scanning upload.

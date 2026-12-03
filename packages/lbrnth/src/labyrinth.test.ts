@@ -380,3 +380,18 @@ test("rejected async authorities are denied without unhandled rejections", async
   }
   await new Promise(resolve => setImmediate(resolve));
 });
+
+test("push gate: a commit carrying a secret is refused before any write, and the error names no value", () => {
+  const s = setup(); const first0 = first(s);
+  const leaked = "gh" + "p_" + "b".repeat(36);
+  let thrown: unknown;
+  try {
+    s.sdk.commit(s.repo.id, { branch: "main", expectedHead: first0.id, message: "add config", changes: { "config/.env.example": `TOKEN=${leaked}\n` } });
+  } catch (err) { thrown = err; }
+  assert.ok(thrown instanceof LabyrinthError && thrown.code === "invalid");
+  assert.match((thrown as Error).message, /config\/\.env\.example:1/);
+  assert.doesNotMatch((thrown as Error).message, new RegExp(leaked));
+  // Nothing was written: head unchanged, and the file is absent.
+  assert.equal(s.sdk.repositories()[0].branches.main, first0.id);
+  error(() => s.sdk.readFile(s.repo.id, first0.id, "config/.env.example"), "not_found");
+});

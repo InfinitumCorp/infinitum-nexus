@@ -7,6 +7,8 @@ import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthO
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
+import { assertPushClean, SecretPushBlockedError } from "./secret-scan.ts";
+import type { ScannedFile } from "./secret-scan.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -239,6 +241,19 @@ export class Labyrinth {
       if (typeof value !== "string" && !(value instanceof Uint8Array)) fail("invalid", "Content must be text or bytes");
       bytes += typeof value === "string" ? Buffer.byteLength(value) : value.byteLength;
       if (bytes > 10 * 1024 * 1024) fail("invalid", "Commit exceeds 10 MiB");
+    }
+    // Item 8 push gate: every new or changed text file is scanned before anything is written.
+    const scanned: ScannedFile[] = [];
+    for (const path in input.changes) {
+      if (!own(input.changes, path)) continue;
+      const value = input.changes[path];
+      if (value !== null) scanned.push({ path, content: value });
+    }
+    try {
+      assertPushClean(scanned);
+    } catch (err) {
+      if (err instanceof SecretPushBlockedError) fail("invalid", err.message);
+      throw err;
     }
   }
   commit(cid: string, orgId: string, repoId: string, input: CommitInput): Commit {

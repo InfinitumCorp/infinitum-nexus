@@ -327,3 +327,30 @@ Open:
 - Android gate for apps/lbrnth-android re-run: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL.
 - Verified: lbrnth 149/149 + typecheck; cid social and product-idp tests 27/27.
 - Store-review note: HRVST collection stays as is and still needs a consent gate in store builds (STORE-LAUNCH-RULES section 5).
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): 8-hour round check, origin branches, store rules
+
+Done (review and record; no product code changed in this step):
+- Origin branches reviewed. `origin/feat/labyrinth-complete-build` (Nov 2026) and `origin/feat/lbrnth-postgres-host` are
+  superseded: the durable Postgres store, `/health` liveness, onboarding and the repository workspace they add are already on
+  this branch, and the rest of their diff is older code this branch has replaced. Nothing was cherry-picked. `origin/feat/lbrnth-openclaw`
+  has no commits beyond this branch.
+- Section 0 (Cognito): re-checked again; no sign-in path, provider, dependency or COGNITO_* setting is offered. Remaining
+  mentions are the guards and tests that prove Cognito is not offered, and docs that say it was removed.
+- Section 4 (Android targetSdk 35): every Android target in this repo declares 35 (lbrnth-android, veil-android, metatron-android,
+  veil-browser-android; cumulus-mail's build script passes `--target-sdk-version 35`).
+- Section 3 (privacy link): the LABYRINTH page links its privacy policy and the in-app Delete account control (page test); the
+  Android host is a WebView of that page.
+- veil.aar: `apps/veil-android/android/app/build.gradle.kts` already generates `libs/veil.aar` in a `preBuild` hook when it is
+  missing (`scripts/build-aar.sh`); the .aar is gitignored and not committed.
+- Verified this step: `pnpm test` in packages/lbrnth 149/149 pass; `pnpm typecheck` clean.
+
+Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
+- Production AdMob app and unit IDs for LABYRINTH. Until then the TEST ids in `packages/lbrnth/src/ads.ts` and
+  `apps/lbrnth-android/app/build.gradle.kts` stay; no other product's units are reused.
+- The real https `/labyrinth` URL for the Android host (`-PlabyrinthUrl`) and the real HRVST usage endpoint. Neither exists in a
+  repo, so neither is set.
+- HRVST consent gate for store builds (STORE-LAUNCH-RULES section 5). The code is unchanged until William decides.
+- Cumulus ID `provider=google|apple` hint (packages/cid already implements it, see `product-idp.ts`); the live ID server still
+  needs a redeploy with the Apple credentials, which needs William's OK.
+- iOS: LABYRINTH has no iOS target in this repo, so no `PrivacyInfo.xcprivacy` is added for it here. The Cumulus iOS app has one.

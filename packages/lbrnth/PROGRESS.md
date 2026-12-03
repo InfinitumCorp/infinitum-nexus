@@ -594,3 +594,11 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Android: veil.aar Gradle `preBuild` hook (`apps/veil-android/android/app/build.gradle.kts`, `scripts/build-aar.sh`) is already in place; no change this round.
 - Still open, waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob IDs, the real Labyrinth https host, the real HRVST endpoint,
   the HRVST consent gate for store builds, the live ID server redeploy, and store signing.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): round check, git wire-format decision queued
+- Sync: branch matches origin/feat/labyrinth-8h-claude-build at the start of this round (8602adfa).
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 168/168 pass (exit 0).
+- Section 0 (Cognito): unchanged. Only guards and tests (`packages/cid/src/social.test.ts`, `apps/spectre/src/server/id-provider.http.test.ts`) and docs remain.
+- Blocker for git clone and push (priority 1): Labyrinth commit ids are SHA-256, but stock git expects SHA-1 object ids. Queued to William in `_WILLIAM-6H-QUEUE.md`
+  (option a: sha256 repos only; option b: SHA-1 git object ids alongside SHA-256 content ids). The format was not changed. `POST git-upload-pack` and `git-receive-pack` still answer 501.
+- No product code changed this round, so no Android gate was re-run here. The `apps/lbrnth-android` gate last passed in the earlier 2026-12-03 round above.

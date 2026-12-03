@@ -349,7 +349,9 @@ window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefau
 bind('ad-choices', 'click', () => ads?.privacyOptions());
 // Google and Apple sign-in live inside Cumulus://ID: name only the ones this host's Cumulus://ID has enabled.
 fetch('/api/auth/providers', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : []).then(list => {
-  const names = (Array.isArray(list) ? list : []).filter(p => p && (p.id === 'google' || p.id === 'apple') && typeof p.label === 'string').map(p => p.label);
+  const found = (Array.isArray(list) ? list : []).filter(p => p && (p.id === 'google' || p.id === 'apple') && typeof p.label === 'string');
+  const names = found.map(p => p.label);
+  for (const p of found) { const link = $('cid-' + p.id); if (link) link.hidden = false; }
   if (names.length) { $('cid-methods').textContent = ` Cumulus://ID also offers ${names.join(' and ')} sign-in.`; $('cid-methods').hidden = false; }
 }).catch(() => {});
 $('product').value = state.product;

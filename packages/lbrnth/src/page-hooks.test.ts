@@ -9,7 +9,7 @@ function page(options: { endpoint?: string; bridge?: "android" | "ios" | null; t
   const listeners = new Map<string, (event: unknown) => unknown>();
   const el = (id: string) => {
     if (!elements.has(id)) elements.set(id, {
-      id, hidden: id === "cid-methods" || id === "ad-choices", value: "", textContent: "", disabled: false, readOnly: false, files: [], dataset: {},
+      id, hidden: id === "cid-methods" || id === "ad-choices" || id === "cid-google" || id === "cid-apple", value: "", textContent: "", disabled: false, readOnly: false, files: [], dataset: {},
       addEventListener: (type: string, fn: (event: unknown) => unknown) => listeners.set(`${id}:${type}`, fn),
       replaceChildren() {}, append() {}, reset() {}, setAttribute() {}, click() {},
     });
@@ -142,6 +142,15 @@ test("the sign-in screen names only the Google and Apple sign-in that Cumulus://
   const both = page({ bridge: null, providers: [{ id: "google", label: "Google" }, { id: "apple", label: "Apple" }] });
   await both.settle();
   assert.match(String(both.el("cid-methods").textContent), /Google and Apple sign-in/);
+  assert.equal(both.el("cid-google").hidden, false);
+  assert.equal(both.el("cid-apple").hidden, false);
+  assert.equal(none.el("cid-google").hidden, true);
+  assert.equal(none.el("cid-apple").hidden, true);
+  assert.equal(google.el("cid-google").hidden, false);
+  assert.equal(google.el("cid-apple").hidden, true);
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="cid-google" href="\/api\/auth\/oauth\/google\/start\?next=%2Flabyrinth" hidden/);
+  assert.match(html, /id="cid-apple" href="\/api\/auth\/oauth\/apple\/start\?next=%2Flabyrinth" hidden/);
 });
 
 test("without an HRVST endpoint the collector is never started", async () => {

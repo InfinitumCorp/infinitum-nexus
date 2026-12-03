@@ -244,3 +244,15 @@ Done:
   collection would need a consent gate in store builds.
 - Android gate for the ZIP download push (apps/veil-android): `assembleDebug`, `testDebugUnitTest` (NO-SOURCE), `lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
 - Verified: lbrnth 149/149 + typecheck, lbrnth-client 7/7 + typecheck, lbrnth-openclaw 10/10.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): direct Google and Apple sign-in links
+
+Done:
+- The workspace sign-in section gains "Continue with Google" and "Sign in with Apple" links (hidden by default). They show only
+  for providers that `GET /api/auth/providers` returns, and start `/api/auth/oauth/<provider>/start?next=/labyrinth` on the
+  hosted Cumulus ID (no app-local Google/Apple SDK). Nothing is hard-coded as available.
+- Store-review note: for iOS store builds the Apple link should use Apple's official button artwork (logo); the page shows the
+  text only, no asset was invented. HRVST collection (kept as is) would still need a consent gate in store builds.
+- Android gate (apps/veil-android): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL; debug APK installed on the
+  connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+- Verified: lbrnth 149/149 + typecheck.

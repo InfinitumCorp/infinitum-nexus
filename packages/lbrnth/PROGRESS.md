@@ -571,3 +571,10 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   resolution for the one allowed shape `${{ vars.NAME || 'default' }}` (unknown expressions fail closed; this is how
   CI_RUNNER routes to ubuntu-latest or the self-hosted runner), and a required-check rollup for PR gating (missing = pending,
   failure or error dominates, the latest status per context wins). YAML parsing is not added; the caller parses.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): packages registry policy (item 6), first slice
+- New `src/packages.ts` (item 6): npm and generic package name rules, strict semver, tenant namespacing (an npm publish must use the
+  organization's own `@<org-slug>/` scope), storage keys that always include the organization id, immutable versions, and
+  npm-style `sha512-` integrity digests with verification. Pure logic; storage and HTTP routes are not wired yet.
+- `PackagePolicyError` stores `code` as a plain field (the `erasableSyntaxOnly` typecheck rejects constructor parameter properties).
+- Tests: `packages.test.ts` 7/7. `pnpm typecheck` clean. The package has no lint script, so no lint step ran.

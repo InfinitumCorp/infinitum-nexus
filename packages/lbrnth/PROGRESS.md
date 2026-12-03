@@ -591,3 +591,14 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Verified: `pnpm typecheck` clean; `pnpm test` run before commit (see the commit message round).
 - Still open for item 8: an allowlist for reviewed fingerprints (option exists in `secret-scan.ts`, not yet configurable per
   org), signed-commit verification, dependency alerts, and code-scanning upload.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): webhook delivery policy (item 7)
+- New `src/webhook-delivery.ts`: `assertWebhookUrl` (public HTTPS only; no credentials, fragment, non-default port, IPv6
+  literal, private/reserved IPv4 or local-only host name, so a tenant cannot aim deliveries at the host network),
+  `buildWebhookDelivery` (JSON body capped at 256 KiB, event-name check, signed with the org's own secret, `Labyrinth-Event`
+  and `Labyrinth-Delivery` headers), `attemptWebhookDelivery` (one POST: `redirect: "error"`, 10 s timeout, response body
+  cancelled unread, only the status is reported), and a retry policy: network, 408, 429 and 5xx retry on a fixed backoff
+  (1 min, 5 min, 30 min, 2 h, 12 h; six attempts total); other 4xx and redirects are final.
+- Tests: `webhook-delivery.test.ts` 8/8 (SSRF ranges, tenant secret isolation, tamper, retry classes, backoff, fetch options).
+- Not yet wired: a per-org webhook registry, a delivery queue that persists attempts, and the webhook admin API. Those need
+  storage schema changes and are the next item-7 slice.

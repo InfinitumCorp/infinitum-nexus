@@ -477,3 +477,17 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   and `apps/lbrnth-android/app/build.gradle.kts`); the real https Labyrinth host; the HRVST consent decision for store builds
   (STORE-LAUNCH-RULES section 5); the live ID server redeploy with Apple credentials (needs his OK); LABYRINTH has no iOS target,
   so no `PrivacyInfo.xcprivacy` is added for it.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): delete-account link fixed; Android gate on TECNO KM4
+- Fix: the in-app "Delete account" link on the LABYRINTH page was a relative `/account/delete`. The LABYRINTH host
+  (`apps/lbrnth-host`) does not serve that path, so the link 404'd. It now points to the Cumulus://ID deletion page,
+  `https://id.cumuluscloud.app/account/delete` (the ID server serves it through `PRODUCT_PAGES` and `account-delete.html`).
+  It opens in a new tab like the privacy link. `public/index.html` changed; `src/ui-assets.generated.ts` was regenerated
+  with `scripts/ui-assets.ts`; `src/ui.test.ts` asserts the absolute URL.
+- Android gate, `apps/lbrnth-android`: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Installed the debug
+  APK on TECNO KM4 (14840705AJ005129) with `adb install -r`, launched `app.infinitum.lbrnth/.LabyrinthActivity`, process running,
+  `adb logcat -d` shows 0 `FATAL EXCEPTION`.
+- Verified: `packages/lbrnth` `pnpm test` 149/149, `pnpm typecheck` clean.
+- Store-rule open item, unchanged: the Cumulus ID `/account/delete` page is served by the live ID server
+  (`id.cumuluscloud.app`), which runs an older build; the deletion flow needs that redeploy (needs William's OK). Until then
+  the link goes to the live page, which may not yet have the deletion control.

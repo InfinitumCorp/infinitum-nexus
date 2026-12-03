@@ -11,6 +11,7 @@ import { useCidDatabaseUrl } from "./cid-store.ts";
 import { ConflictError, type DocRow, type NexusGateway } from "./remote.ts";
 import { initSchema, loadState, commitState, type CommitResult } from "./do-store.ts";
 import { STATIC_ASSET_CSP } from "./static-policy.ts";
+import { staticPathFor } from "./id-signin.ts";
 
 /**
  * Cumulus://ID (+SPCTR) on Cloudflare Workers at id.cumuluscloud.app, free plan.
@@ -99,7 +100,7 @@ export interface StaticFile {
 function staticHeaders(path: string, type: string): Headers {
   return new Headers({
     "Content-Type": type,
-    "Cache-Control": path === "/index.html" ? "no-cache" : "public, max-age=300",
+    "Cache-Control": path === "/index.html" || path === "/signin.html" ? "no-cache" : "public, max-age=300",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -113,7 +114,8 @@ export function serveStatic(request: Request, files: Record<string, StaticFile>)
   if (request.method !== "GET" && request.method !== "HEAD") return undefined;
   const url = new URL(request.url);
   if (url.pathname.startsWith("/api/")) return undefined;
-  const path = url.pathname === "/" ? "/index.html" : url.pathname;
+  // A product's sign-in arrives as /?next=<authorize URL>: that is Cumulus://ID's page, not the CRM.
+  const path = staticPathFor(url);
   const file = files[path];
   if (!file) return undefined;
   const body = request.method === "HEAD" ? null : Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0));

@@ -162,6 +162,16 @@
       "path": "/id/bar.js",
       "status": 404,
       "location": null
+    },
+    {
+      "path": "/signin.html",
+      "status": 404,
+      "location": null
+    },
+    {
+      "path": "/signin.js",
+      "status": 404,
+      "location": null
     }
   ],
   "probedNotEmbedded": [
@@ -195,6 +205,22 @@
       "bytes": 15843,
       "contentType": "text/javascript",
       "note": "The Cumulus account bar that Drive, Exchange and ARCHITECT load from this host. The live host answered 404 for it (see excluded); embedded from the repository so the next deploy serves it."
+    },
+    {
+      "path": "/signin.html",
+      "source": "apps/spectre/public/signin.html",
+      "sha256": "37c50dd283610cf200d123873d4fd58f5929e1766ee0c2872edf4be95c0a4e7f",
+      "bytes": 1356,
+      "contentType": "text/html",
+      "note": "Cumulus://ID sign-in page for products (/?next=<authorize URL> serves it). Embedded from the repository; the live host answers 404 until the next deploy."
+    },
+    {
+      "path": "/signin.js",
+      "source": "apps/spectre/public/signin.js",
+      "sha256": "89020cab130d25fb196eddec586196bda2ed47e18f6ead8fee14b9ca7c1bcdd5",
+      "bytes": 5250,
+      "contentType": "text/javascript",
+      "note": "Cumulus://ID sign-in page for products (/?next=<authorize URL> serves it). Embedded from the repository; the live host answers 404 until the next deploy."
     }
   ]
 }

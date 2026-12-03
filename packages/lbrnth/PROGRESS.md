@@ -354,3 +354,6 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Cumulus ID `provider=google|apple` hint (packages/cid already implements it, see `product-idp.ts`); the live ID server still
   needs a redeploy with the Apple credentials, which needs William's OK.
 - iOS: LABYRINTH has no iOS target in this repo, so no `PrivacyInfo.xcprivacy` is added for it here. The Cumulus iOS app has one.
+- Android gate for this round (no Android code changed; run before the push): `apps/lbrnth-android` and `apps/veil-android/android`
+  `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (most tasks up to date). Both debug APKs installed on the
+  connected TECNO KM4 (14840705AJ005129), launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.

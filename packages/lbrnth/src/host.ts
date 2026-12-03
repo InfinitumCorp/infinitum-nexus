@@ -12,6 +12,7 @@ import type { Scope } from "./model.ts";
 import { LabyrinthStorageConflict, PostgresStorage } from "./postgres.ts";
 import type { SqlDatabase, SqlQueryable } from "./postgres.ts";
 import { Labyrinth } from "./service.ts";
+import type { Advisory } from "./dependency-alerts.ts";
 
 export interface LabyrinthHostOptions {
   /** Postgres (Supabase) with supabase/migrations/20261111_lbrnth_store.sql applied. */
@@ -26,6 +27,8 @@ export interface LabyrinthHostOptions {
   entitledOrgs?: () => readonly string[];
   clock?: () => Date;
   limits?: Partial<LabyrinthLimits>;
+  /** Item 8: operator-loaded advisory list for dependency alerts (see LabyrinthOptions.advisories). */
+  advisories?: readonly Advisory[];
 }
 
 export interface HostResponse { status: number; body: unknown }
@@ -104,6 +107,7 @@ export class LabyrinthHost {
       storage: this.#storage,
       clock: this.#opts.clock,
       limits: this.#opts.limits,
+      advisories: this.#opts.advisories,
       can: (cid, _product, scope) => { const v = this.#view; return !!v && cid === v.actor && v.scopes.includes(scope); },
       entitled: orgId => { const v = this.#view; return !!v && v.entitled && v.org?.id === orgId; },
       canProvision: (cid, orgId) => { const v = this.#view; return !!v && cid === v.actor && v.direct && v.org?.id === orgId && v.org.admin; },

@@ -1,5 +1,15 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 cross-platform cid test runner (feat/labyrinth-8h-claude-build)
+
+Done:
+- `packages/cid` `pnpm test` failed on Windows: the script used POSIX shell (`$(find ...)`, `[ -n ... ]`) and pnpm runs it
+  through cmd.exe. It now calls `packages/cid/scripts/test.mjs`, which runs the same steps (all `src/**/*.test.ts`, the
+  copied-repo and remote-repo social/cid passes, and postgres when `CID_TEST_PG_URL` is set).
+- Verified: cid tests exit 0 (125 cases, 124 pass, 1 skipped, 0 fail; the copied-repo and remote-repo passes 66/66 each);
+  cid typecheck clean; lbrnth 149/149 + typecheck clean.
+- No Cognito, HRVST or Android code changed in this step.
+
 ## 2026-12-03 02:11 MSK round check (feat/labyrinth-8h-claude-build)
 
 Checked, no product code changed this round:

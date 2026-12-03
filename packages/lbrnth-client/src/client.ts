@@ -28,6 +28,7 @@ export type CloseReason = "completed" | "not_planned";
 export interface PullRequest { number: number; title: string; state: string; draft?: boolean; base: string; head: string; [key: string]: unknown }
 export interface Issue { number: number; title: string; state: string; labels?: string[]; assignees?: string[]; milestone?: string | null; [key: string]: unknown }
 export interface IssueLabel { name: string; color?: string; description?: string }
+export interface CodeOwnerGap { path: string; owners: string[]; approved: boolean; [key: string]: unknown }
 export interface IssueMilestone { title: string; description?: string; dueOn?: string; [key: string]: unknown }
 export interface RepositorySession { cid: string; organization: { id: string; name: string; admin: boolean } | null; scopes: string[]; delegated: boolean }
 export type LabyrinthCommand =
@@ -71,6 +72,7 @@ export type LabyrinthCommand =
   | { action: "review-pull"; repo: string; number: number; state: ReviewState; body?: string }
   | { action: "ready-pull" | "close-pull"; repo: string; number: number }
   | { action: "merge-pull"; repo: string; number: number; method?: MergeMethod; expectedHead: string | null; message?: string }
+  | { action: "pull-codeowners"; repo: string; number: number }
   | { action: "open-issue"; repo: string; title: string; body?: string }
   | { action: "issues"; repo: string; state?: IssueState }
   | { action: "issue" | "reopen-issue"; repo: string; number: number }
@@ -192,6 +194,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     reviewPullRequest: (repo: string, number: number, input: { state: ReviewState; body?: string }) => send<PullRequest>({ action: "review-pull", repo, number, ...input }),
     readyPullRequest: (repo: string, number: number) => send<PullRequest>({ action: "ready-pull", repo, number }),
     closePullRequest: (repo: string, number: number) => send<PullRequest>({ action: "close-pull", repo, number }),
+    /** CODEOWNERS report for a pull request: the owners file, changed paths and owned paths still missing an approval. */
+    pullRequestCodeOwners: (repo: string, number: number) => send<{ file: string | null; changed: string[]; gaps: CodeOwnerGap[] }>({ action: "pull-codeowners", repo, number }),
     /** `expectedHead` is the target branch head the caller saw; a moved branch refuses the merge. */
     mergePullRequest: (repo: string, number: number, input: { expectedHead: string | null; method?: MergeMethod; message?: string }) => send<PullRequest>({ action: "merge-pull", repo, number, ...input }),
     openIssue: (repo: string, input: { title: string; body?: string }) => send<Issue>({ action: "open-issue", repo, ...input }),

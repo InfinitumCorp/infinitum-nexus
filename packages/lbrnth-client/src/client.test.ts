@@ -102,12 +102,16 @@ test("collaboration clients send the exact command the server validates, with th
   await client.fork("repo", "repo-copy");
   await client.star("repo", true);
   await client.watch("repo", false);
+  await client.pullRequestCodeOwners("repo", 3);
   assert.deepEqual(sent[0], { action: "open-pull", repo: "repo", title: "t", base: "main", head: "feat", draft: true, product: "veil" });
   assert.deepEqual(sent[1], { action: "merge-pull", repo: "repo", number: 3, expectedHead: "abc", method: "squash", product: "veil" });
   assert.deepEqual(sent[2], { action: "close-issue", repo: "repo", number: 4, reason: "not_planned", product: "veil" });
   assert.deepEqual(sent[3], { action: "issue-labels", repo: "repo", number: 4, labels: ["bug"], product: "veil" });
   assert.deepEqual(sent[4], { action: "issue-milestone", repo: "repo", number: 4, milestone: null, product: "veil" });
   assert.deepEqual(sent[5], { action: "fork", repo: "repo", name: "repo-copy", product: "veil" });
+  assert.deepEqual(sent[6], { action: "star", repo: "repo", starred: true, product: "veil" });
+  assert.deepEqual(sent[7], { action: "watch", repo: "repo", watching: false, product: "veil" });
+  assert.deepEqual(sent[8], { action: "pull-codeowners", repo: "repo", number: 3, product: "veil" });
   assert.deepEqual(sent[6], { action: "star", repo: "repo", starred: true, product: "veil" });
   assert.deepEqual(sent[7], { action: "watch", repo: "repo", watching: false, product: "veil" });
 });

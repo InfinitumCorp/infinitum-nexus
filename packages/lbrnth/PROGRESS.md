@@ -690,3 +690,9 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Not yet: client SDK wrapper for `pull-codeowners`, required status checks, inline review comments, and the web UI.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `pnpm test` 223/223 pass (exit 0).
 - No Android target changed this round, so the Android gate was not re-run.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): client SDK wrapper for CODEOWNERS reports (priority 3)
+- `packages/lbrnth-client/src/client.ts`: `pullRequestCodeOwners(repo, number)` sends `pull-codeowners` (the owners file, changed paths and owned paths still missing an approval). `CodeOwnerGap` type added.
+- Tests: `packages/lbrnth-client/src/client.test.ts` now also checks the wire body of star, watch and pull-codeowners (8/8 pass).
+- Verified: `packages/lbrnth-client` `pnpm typecheck` clean (exit 0); `pnpm test` 8/8 pass (exit 0). `packages/lbrnth` typecheck clean and tests passed at the start of this round.
+- No Android target changed this round, so the Android gate was not re-run.

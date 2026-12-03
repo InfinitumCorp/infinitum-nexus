@@ -1,5 +1,30 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 HRVST collector sync and gate re-run (feat/labyrinth-8h-claude-build)
+
+Done:
+- HRVST collector: `packages/lbrnth/public/hrvst-usage.js` was an older 154-line copy, although its header said
+  "copied unchanged". It now matches HRVST's current `src/collector/hrvst-usage.js` (HRVST repo commit 34f83d2). The
+  `HRVSTUsage.init({ app, endpoint, token })`, `track`, `enable`, `clear` contract and `POST <endpoint>/events` are unchanged for
+  this page. `src/ui-assets.generated.ts` was regenerated with `scripts/ui-assets.ts`.
+- Collection is still always on, with no opt-in and no off switch. Store-review consent gate: see the open item below.
+- Verified: packages/lbrnth `pnpm test` 149/149, `pnpm typecheck` clean. packages/cid `pnpm test` 66/66, `pnpm typecheck` clean.
+- Android gate, apps/lbrnth-android: `./gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (no Android file changed).
+- Section 0 (Cognito): no Cognito sign-in path, provider, COGNITO_* setting or Amplify/Cognito dependency in code; pnpm-lock.yaml has
+  no Cognito or Amplify entry. Remaining hits are guards and tests (`social.test.ts`, `id-provider.http.test.ts`,
+  `cumulus-apple` configuration tests) and docs that say it was removed.
+- Section 1 (provider hint): `packages/cid/src/product-idp.ts` reads `provider=google|apple` on the authorize request, runs
+  `/api/auth/oauth/<provider>/start?next=<same authorize request>`, and drops the hint from the resumed request. Tested in
+  `apps/spectre/src/server/id-provider.http.test.ts`. An unenabled or unknown provider falls back to the sign-in page.
+
+Open (needs William; not blocking the build):
+- Production AdMob app and unit IDs. TEST ids are in use and marked `test: true`.
+- HRVST consent gate for store builds. HRVST collects always on with no opt-in, and the store rules (section 5) call that a
+  conflict with App Store 5.1.1/5.1.2 and Play User Data policy. Before any store build that sets `HRVST_USAGE_ENDPOINT`, a
+  consent screen and ATT on iOS must gate collection. Do not add new no-consent collection.
+- Live ID server redeploy (it still shows Cognito from an older build and has no Apple credentials). Needs his OK.
+- Store signing and the iOS target. There is no Labyrinth iOS target yet, so there is no Labyrinth `PrivacyInfo.xcprivacy`.
+
 ## 2026-12-03 Android gate with release bundle (feat/labyrinth-8h-claude-build)
 
 No product code changed in this step; it re-verifies the head before the push.

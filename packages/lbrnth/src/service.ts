@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { Visibility } from "./model.ts";
-import type { PullRequest, PullRequestState, PullMergeMethod, PullReview, ReviewState, CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
+import { checkAssignees, checkIssueBody, checkIssueTitle, checkLabelColor, checkLabelList, checkLabelName, checkMilestoneTitle, closingIssueNumbers, issueMentions, LABEL_PER_REPOSITORY_MAX, MILESTONES_PER_REPOSITORY_MAX } from "./issues.ts";
+import type { Issue, IssueCloseReason, IssueState, Label, Milestone, PullRequest, PullRequestState, PullMergeMethod, PullReview, ReviewState, CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
@@ -605,16 +606,185 @@ export class Labyrinth {
         if (input.expectedHead !== base) fail("conflict", "Base branch head changed; reload before merging");
         if (base === head) fail("invalid", "Nothing to merge");
         const result = this.#mergeIn(repo, cid, { source: pull.head, target: pull.base, expectedHead: base, message: "rebase" }, "merge");
-        return this.#finishPull(pull, result, input.method);
+        return this.#finishPull(repo, pull, result, input.method);
       }
       const mode = input.method === "squash" ? "squash" : "merge";
       const result = this.#mergeIn(repo, cid, { source: pull.head, target: pull.base, expectedHead: input.expectedHead, message: input.message ?? `Merge pull request #${pull.number} from ${pull.head}` }, mode);
-      return this.#finishPull(pull, result, input.method);
+      return this.#finishPull(repo, pull, result, input.method);
     }, repoId);
   }
-  #finishPull(pull: PullRequest, result: MergeResult, method: PullMergeMethod): MergeResult {
+  /** Open an issue (readers may report problems). Labels, assignees and milestones are set by writers afterwards. */
+  openIssue(cid: string, orgId: string, repoId: string, input: { title: string; body?: string }): Issue {
+    return this.#run(cid, orgId, "repo:read", "issue.open", org => {
+      const repo = this.#repo(org, repoId);
+      const now = this.#at();
+      const issues = repo.issues ?? (repo.issues = []);
+      const issue: Issue = { number: (repo.pullNumber = (repo.pullNumber ?? 0) + 1), title: checkIssueTitle(input?.title), body: checkIssueBody(input?.body), author: cid, state: "open", labels: [], assignees: [], createdAt: now, updatedAt: now, comments: [] };
+      issues.push(issue);
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Issues of a repository, optionally filtered by state (readers). */
+  issues(cid: string, orgId: string, repoId: string, state: IssueState | "all" = "open"): Issue[] {
+    return this.#run(cid, orgId, "repo:read", "issue.list", org => (this.#repo(org, repoId).issues ?? []).filter(i => state === "all" || i.state === state), repoId);
+  }
+  /** One issue with the `#N` numbers its body and comments mention (readers). */
+  issue(cid: string, orgId: string, repoId: string, number: number): { issue: Issue; mentions: number[] } {
+    return this.#run(cid, orgId, "repo:read", "issue.read", org => {
+      const issue = this.#issue(this.#repo(org, repoId), number);
+      const text = [issue.body, ...issue.comments.map(c => c.body)].join("\n");
+      return { issue, mentions: issueMentions(text).filter(n => n !== issue.number) };
+    }, repoId);
+  }
+  #issue(repo: Repository, number: number): Issue {
+    return (repo.issues ?? []).find(i => i.number === number) ?? fail("not_found", "Issue not found");
+  }
+  /** Comment on an issue (readers). Comments stay available after the issue is closed. */
+  commentIssue(cid: string, orgId: string, repoId: string, number: number, body: string): Issue {
+    return this.#run(cid, orgId, "repo:read", `issue.comment:#${Number(number)}`, org => {
+      const issue = this.#issue(this.#repo(org, repoId), number);
+      const text = checkIssueBody(body);
+      if (!text.trim()) fail("invalid", "Comment cannot be empty");
+      const now = this.#at();
+      issue.comments.push({ id: issue.comments.length + 1, cid, body: text, at: now });
+      issue.updatedAt = now;
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Edit an issue's title or body: its author or any writer. */
+  editIssue(cid: string, orgId: string, repoId: string, number: number, input: { title?: string; body?: string }): Issue {
+    return this.#run(cid, orgId, "repo:read", `issue.edit:#${Number(number)}`, org => {
+      const issue = this.#issue(this.#repo(org, repoId), number);
+      this.#assertAuthorOrWriter(org, cid, issue.author);
+      if (input?.title !== undefined) issue.title = checkIssueTitle(input.title);
+      if (input?.body !== undefined) issue.body = checkIssueBody(input.body);
+      issue.updatedAt = this.#at();
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Close an issue (its author or a writer). `completed` or `not_planned`. */
+  closeIssue(cid: string, orgId: string, repoId: string, number: number, reason: IssueCloseReason = "completed"): Issue {
+    return this.#run(cid, orgId, "repo:read", `issue.close:#${Number(number)}`, org => {
+      const issue = this.#issue(this.#repo(org, repoId), number);
+      this.#assertAuthorOrWriter(org, cid, issue.author);
+      if (issue.state !== "open") fail("conflict", "The issue is already closed");
+      if (reason !== "completed" && reason !== "not_planned") fail("invalid", "Close reason must be completed or not_planned");
+      issue.state = "closed"; issue.closeReason = reason; issue.closedAt = issue.updatedAt = this.#at();
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Reopen a closed issue (its author or a writer). */
+  reopenIssue(cid: string, orgId: string, repoId: string, number: number): Issue {
+    return this.#run(cid, orgId, "repo:read", `issue.reopen:#${Number(number)}`, org => {
+      const issue = this.#issue(this.#repo(org, repoId), number);
+      this.#assertAuthorOrWriter(org, cid, issue.author);
+      if (issue.state !== "closed") fail("conflict", "The issue is not closed");
+      delete issue.closeReason; delete issue.closedAt; delete issue.closedByPull;
+      issue.state = "open"; issue.updatedAt = this.#at();
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Labels defined on a repository (readers). */
+  labels(cid: string, orgId: string, repoId: string): Label[] {
+    return this.#run(cid, orgId, "repo:read", "label.list", org => structuredClone(this.#repo(org, repoId).labels ?? []), repoId);
+  }
+  /** Define a label (writers). Names are unique without regard to case. */
+  createLabel(cid: string, orgId: string, repoId: string, input: { name: string; color?: string; description?: string }): Label {
+    return this.#run(cid, orgId, "repo:write", "label.create", org => {
+      const repo = this.#repo(org, repoId);
+      const name = checkLabelName(input?.name);
+      const labels = repo.labels ?? (repo.labels = []);
+      if (labels.some(l => l.name.toLowerCase() === name.toLowerCase())) fail("conflict", "A label with that name already exists");
+      if (labels.length >= LABEL_PER_REPOSITORY_MAX) fail("capacity", "Label limit reached for this repository");
+      const description = input?.description ?? "";
+      if (typeof description !== "string" || description.length > 200) fail("invalid", "Label description up to 200 characters");
+      const label: Label = { name, color: checkLabelColor(input?.color), description };
+      labels.push(label);
+      return structuredClone(label);
+    }, repoId);
+  }
+  /** Delete a label and remove it from every issue (writers). */
+  deleteLabel(cid: string, orgId: string, repoId: string, name: string): void {
+    this.#run(cid, orgId, "repo:write", "label.delete", org => {
+      const repo = this.#repo(org, repoId);
+      const labels = repo.labels ?? [];
+      const at = labels.findIndex(l => l.name === name);
+      if (at < 0) fail("not_found", "Label not found");
+      labels.splice(at, 1);
+      for (const issue of repo.issues ?? []) issue.labels = issue.labels.filter(l => l !== name);
+      return undefined;
+    }, repoId);
+  }
+  /** Replace an issue's label set (writers). Every label must already exist on the repository. */
+  setIssueLabels(cid: string, orgId: string, repoId: string, number: number, labels: string[]): Issue {
+    return this.#run(cid, orgId, "repo:write", `issue.labels:#${Number(number)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const issue = this.#issue(repo, number);
+      issue.labels = checkLabelList(labels, repo.labels ?? []);
+      issue.updatedAt = this.#at();
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Replace an issue's assignees (writers). Each must be a member of this organization. */
+  setIssueAssignees(cid: string, orgId: string, repoId: string, number: number, assignees: string[]): Issue {
+    return this.#run(cid, orgId, "repo:write", `issue.assignees:#${Number(number)}`, org => {
+      const issue = this.#issue(this.#repo(org, repoId), number);
+      const names = checkAssignees(assignees);
+      for (const who of names) if (!org.members.some(m => m.cid === who)) fail("invalid", "Assignee is not a member of this organization");
+      issue.assignees = names;
+      issue.updatedAt = this.#at();
+      return structuredClone(issue);
+    }, repoId);
+  }
+  /** Milestones defined on a repository (readers). */
+  milestones(cid: string, orgId: string, repoId: string): Milestone[] {
+    return this.#run(cid, orgId, "repo:read", "milestone.list", org => structuredClone(this.#repo(org, repoId).milestones ?? []), repoId);
+  }
+  /** Define a milestone (writers). */
+  createMilestone(cid: string, orgId: string, repoId: string, input: { title: string; description?: string; dueOn?: string }): Milestone {
+    return this.#run(cid, orgId, "repo:write", "milestone.create", org => {
+      const repo = this.#repo(org, repoId);
+      const title = checkMilestoneTitle(input?.title);
+      const milestones = repo.milestones ?? (repo.milestones = []);
+      if (milestones.some(m => m.title === title)) fail("conflict", "A milestone with that title already exists");
+      if (milestones.length >= MILESTONES_PER_REPOSITORY_MAX) fail("capacity", "Milestone limit reached for this repository");
+      const description = input?.description ?? "";
+      if (typeof description !== "string" || description.length > 2000) fail("invalid", "Milestone description up to 2000 characters");
+      if (input?.dueOn !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(input.dueOn)) fail("invalid", "Due date must be YYYY-MM-DD");
+      const milestone: Milestone = { title, description, state: "open", createdAt: this.#at(), ...(input?.dueOn ? { dueOn: input.dueOn } : {}) };
+      milestones.push(milestone);
+      return structuredClone(milestone);
+    }, repoId);
+  }
+  /** Set an issue's milestone by title (writers); null clears it. */
+  setIssueMilestone(cid: string, orgId: string, repoId: string, number: number, milestone: string | null): Issue {
+    return this.#run(cid, orgId, "repo:write", `issue.milestone:#${Number(number)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const issue = this.#issue(repo, number);
+      if (milestone === null) delete issue.milestone;
+      else {
+        if (!(repo.milestones ?? []).some(m => m.title === milestone)) fail("not_found", "Milestone not found");
+        issue.milestone = milestone;
+      }
+      issue.updatedAt = this.#at();
+      return structuredClone(issue);
+    }, repoId);
+  }
+  #assertAuthorOrWriter(org: Organization, cid: string, author: string) {
+    if (cid === author) return;
+    const role = org.members.find(m => m.cid === cid)?.role;
+    if (!role || role === "reader") fail("forbidden", "Writer required");
+  }
+  #finishPull(repo: Repository, pull: PullRequest, result: MergeResult, method: PullMergeMethod): MergeResult {
     if (result.status === "merged" || result.status === "fast-forward") {
       pull.state = "merged"; pull.mergedCommit = result.commit.id; pull.mergeMethod = method; pull.closedAt = pull.updatedAt = this.#at();
+      // Closing keywords in the pull request title or body close open issues of THIS repository only.
+      const now = pull.closedAt;
+      for (const n of closingIssueNumbers(`${pull.title}\n${pull.body}`)) {
+        const issue = (repo.issues ?? []).find(i => i.number === n);
+        if (!issue || issue.state !== "open") continue;
+        issue.state = "closed"; issue.closeReason = "completed"; issue.closedAt = issue.updatedAt = now; issue.closedByPull = pull.number;
+      }
     }
     return result;
   }

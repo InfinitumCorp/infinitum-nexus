@@ -23,9 +23,32 @@ export interface Repository {
   commits: Commit[]; objects: Record<string, string>;
   /** Pull requests in number order. Absent on repositories that never had one. */
   pulls?: PullRequest[];
-  /** Last pull request number handed out; the next PR gets this + 1. */
+  /** Last number handed out to a pull request or an issue (one shared sequence per repository); the next gets this + 1. */
   pullNumber?: number;
+  /** Issues in number order. Absent on repositories that never had one. Numbers are shared with pull requests. */
+  issues?: Issue[];
+  /** Labels defined on this repository (names are unique, compared case-insensitively). */
+  labels?: Label[];
+  /** Milestones defined on this repository. */
+  milestones?: Milestone[];
 }
+export type IssueState = "open" | "closed";
+export type IssueCloseReason = "completed" | "not_planned";
+export interface IssueComment { id: number; cid: string; body: string; at: string; updatedAt?: string }
+export interface Issue {
+  number: number; title: string; body: string; author: string;
+  state: IssueState; closeReason?: IssueCloseReason;
+  labels: string[];
+  /** Milestone title, or absent. Milestones are referenced by title so renames are an explicit edit. */
+  milestone?: string;
+  assignees: string[];
+  createdAt: string; updatedAt: string; closedAt?: string;
+  /** Pull request that closed this issue, when a merge's closing keyword named it. */
+  closedByPull?: number;
+  comments: IssueComment[];
+}
+export interface Label { name: string; color: string; description: string }
+export interface Milestone { title: string; description: string; state: "open" | "closed"; dueOn?: string; createdAt: string }
 /** open -> closed (closed without merging) or merged. A closed or merged PR is final. */
 export type PullRequestState = "open" | "closed" | "merged";
 export type ReviewState = "approved" | "changes_requested" | "commented";

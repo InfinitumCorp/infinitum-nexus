@@ -628,3 +628,13 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   squash tree, rebase refusal, draft and closed states).
 - Not yet: HTTP command and client wiring, CODEOWNERS, required status checks, inline review comments, and the web UI.
 - Verified: `packages/lbrnth` typecheck clean; `pnpm test` 186/186.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): issues (priority 4, service layer)
+- New `src/issues.ts`: pure helpers for closing keywords (`fixes|closes|resolves #N`), `#N` mentions, and validation of titles, bodies, label names and colors, label sets, assignees and milestones.
+- `src/model.ts`: `Issue`, `IssueComment`, `Label`, `Milestone`. Issues share the repository's pull request number sequence (`pullNumber`).
+- `src/service.ts`: open, list, read (with mentions), comment, edit, close, reopen, labels (list, create, delete), issue label and assignee sets, milestones (list, create, set on an issue).
+  Readers can open and comment. Writers set labels, assignees and milestones. An author or a writer edits, closes and reopens. Assignees must be organization members.
+- Merging a pull request closes the open issues of the same repository that its title or body names with a closing keyword. Other repositories are never affected.
+- Tests: `src/issues.test.ts` (12 tests: parsing, reader and writer rules, cross-organization refusal, label and milestone rules, merge closing scope).
+- Not yet: HTTP command and client wiring, issue templates, projects, discussions, wiki, and the web UI.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 198/198 pass.

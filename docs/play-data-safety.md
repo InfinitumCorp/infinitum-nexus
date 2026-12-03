@@ -1,8 +1,8 @@
 # Labyrinth *LBRNTH: Google Play data safety (draft that matches the code)
 
-Labyrinth has no native Android app of its own. Its `/labyrinth` workspace page runs inside an Infinitum host app
-(WebView with the ads bridge). This table is what the host's Play listing declares for the Labyrinth page. Update it
-in the same change as any code that collects something new.
+Labyrinth's `/labyrinth` workspace page runs inside an Infinitum host app: `apps/lbrnth-android` (WebView with the
+ads bridge; applicationId and store listing are not yet set by William). This table is what the host's Play listing
+declares for the Labyrinth page. Update it in the same change as any code that collects something new.
 
 | Data type | Collected | Shared | Purpose | Required | Encrypted in transit | Deletable |
 |---|---|---|---|---|---|---|

@@ -319,3 +319,11 @@ Open:
   "not configured" screen.
 - Store review: HRVST (kept as is) still needs a consent gate in store builds, as noted above.
 - Production AdMob app and unit IDs replace the TEST ids in `apps/lbrnth-android/app/build.gradle.kts` and `packages/lbrnth/src/ads.ts`.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): store-rule audit and Android gate re-run
+- Section 0 (Cognito): re-checked. No Cognito sign-in path, provider, COGNITO_* setting or Amplify/Cognito dependency remains;
+  remaining mentions are docs and guards/tests that prove Cognito is not offered. Nothing new to remove.
+- docs/play-data-safety.md: corrected. apps/lbrnth-android exists as the host app (it was wrongly described as absent).
+- Android gate for apps/lbrnth-android re-run: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL.
+- Verified: lbrnth 149/149 + typecheck; cid social and product-idp tests 27/27.
+- Store-review note: HRVST collection stays as is and still needs a consent gate in store builds (STORE-LAUNCH-RULES section 5).

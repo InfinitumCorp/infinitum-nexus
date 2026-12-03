@@ -6,10 +6,12 @@
  */
 
 const OIDC_PREFIX = "/realms/cumulus/protocol/openid-connect/";
+/** The product-IdP authorize endpoint the Infinitum native apps use (packages/cid/src/product-idp.ts). */
+const PRODUCT_AUTHORIZE = "/api/id/authorize";
 
 /**
  * The path and query to continue to after sign-in, or null. Only a same-origin URL under the
- * OpenID Connect endpoints is accepted, so `next` cannot be used as an open redirect.
+ * OpenID Connect endpoints, or the product authorize endpoint, is accepted, so `next` cannot be used as an open redirect.
  */
 export function idSigninNext(value: string | null | undefined, origin = "https://id.cumuluscloud.app"): string | null {
   if (!value || value.length > 3500) return null;
@@ -21,7 +23,7 @@ export function idSigninNext(value: string | null | undefined, origin = "https:/
     return null;
   }
   if (url.origin !== new URL(origin).origin || url.username || url.password) return null;
-  if (!url.pathname.startsWith(OIDC_PREFIX) || url.pathname.includes("..")) return null;
+  if (!(url.pathname.startsWith(OIDC_PREFIX) || url.pathname === PRODUCT_AUTHORIZE) || url.pathname.includes("..")) return null;
   return url.pathname + url.search;
 }
 

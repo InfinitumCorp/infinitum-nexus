@@ -23,11 +23,14 @@ describe("idSigninNext", () => {
   it("accepts only same-origin paths under the OpenID Connect endpoints", () => {
     assert.equal(idSigninNext(`${AUTH}?client_id=scalvs&state=a`), `${AUTH}?client_id=scalvs&state=a`);
     assert.equal(idSigninNext(`https://id.cumuluscloud.app${AUTH}?x=1`), `${AUTH}?x=1`);
+    // The native apps (SCALVS, VEIL, Architect, ...) sign in through the product authorize endpoint.
+    assert.equal(idSigninNext("/api/id/authorize?client_id=scalvs&state=a"), "/api/id/authorize?client_id=scalvs&state=a");
     for (const bad of [
       "https://evil.example/realms/cumulus/protocol/openid-connect/auth",
       "//evil.example/realms/cumulus/protocol/openid-connect/auth",
       "/\evil.example",
-      "/api/id/authorize?x=1",
+      "/api/id/authorize/../x",
+      "/api/id/authorizex",
       "/#/today",
       "/realms/cumulus/protocol/openid-connect/../../../x",
       "javascript:alert(1)",

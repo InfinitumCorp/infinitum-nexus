@@ -219,3 +219,15 @@ Done:
 - Android gate for the store-rules push (apps/veil-android): `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL;
   debug APK installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
 - Verified: lbrnth 141/141 + typecheck, lbrnth-client typecheck, cid 120 pass, spectre 238 pass + typecheck, cumulus 20/20.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): repository rename and delete
+
+Done:
+- `renameRepository(repo, name)` and `deleteRepository(repo, confirmName)` (administrators, `repo:admin`) across service, CID
+  session, HTTP `rename-repository` / `delete-repository`, `lbrnth-client` and a "Repository settings" panel on the workspace
+  page (existing styles; delete asks for the repository name to be typed). Delete removes versions, branches, tags and stored
+  objects; the audit chain keeps a `repository.delete` entry. This also gives the account/data deletion path a repository-level
+  step. Store-review note: HRVST collection (kept as is) would need a consent gate in store builds.
+- Tests: service (names, conflicts, scope, audit, storage emptied), HTTP (identity claims refused), page (prompt, exact-name
+  confirmation). lbrnth 145/145, typecheck clean.
+- Android gate for the repository rename/delete push (apps/veil-android): `assembleDebug`, `testDebugUnitTest` (NO-SOURCE), `lintDebug` BUILD SUCCESSFUL; debug APK installed on the connected TECNO KM4, launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.

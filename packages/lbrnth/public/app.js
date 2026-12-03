@@ -261,6 +261,24 @@ bind('rename-branch', 'submit', async () => {
   state.branch = to; clearEditor();
   await afterChange(`Renamed branch ${name} to ${to}. Its versions and tags are kept.`);
 });
+bind('rename-repo', 'submit', async () => {
+  const old = state.repo.name;
+  if (!discard()) return;
+  const name = (window.prompt(`New name for repository ${old}:`, old) ?? '').trim();
+  if (!name || name === old) return;
+  await rpc('rename-repository', { repo: state.repo.id, name });
+  await afterChange(`Renamed repository ${old} to ${name}. Its versions and tags are kept.`);
+});
+bind('delete-repo', 'submit', async () => {
+  const old = state.repo.name;
+  if (!discard()) return;
+  const typed = (window.prompt(`This permanently deletes ${old} with all its versions, branches and tags. Type the repository name to confirm:`, '') ?? '').trim();
+  if (!typed) return;
+  if (typed !== old) { notice('The name did not match. Nothing was deleted.'); return; }
+  await rpc('delete-repository', { repo: state.repo.id, name: typed });
+  state.repo = null; state.branch = 'main'; clearEditor();
+  await afterChange(`Deleted repository ${old}.`);
+});
 bind('create-tag', 'submit', async () => { if (!state.commit) { notice('Commit a file before creating a tag.'); return; } await rpc('tag', { repo: state.repo.id, name: $('tag-name').value.trim(), commit: state.commit.id }); $('create-tag').reset(); const repo = state.repos.find(r => r.id === state.repo.id); if (repo) { const updated = (await rpc('list')).find(r => r.id === repo.id); if (updated) { state.repo.tags = updated.tags; $('tags').textContent = Object.entries(updated.tags).map(([name, id]) => `${name} → ${id.slice(0, 10)}`).join(' · '); } } notice('Immutable tag created.'); });
 bind('more-history', 'click', async () => {
   const before = state.history.at(-1)?.id; if (!before) return;

@@ -341,3 +341,25 @@ test("comparing branches sends the selected branch as base and prints the counts
   assert.deepEqual({ ...body }, { action: "compare", product: "cumulus-mail", repo: "repo-secret-id", base: "main", head: "topic" });
   assert.match(String(p.el("compare-results").textContent), /^topic is 1 version ahead of and 0 behind main\.\nt123456789 {2}.* {2}topic edit$/);
 });
+
+test("renaming a repository prompts for the new name; deleting needs the repository name typed exactly and sends nothing otherwise", async () => {
+  const p = page({ bridge: null, replies: { "rename-repository": null, "delete-repository": null } });
+  await p.settle();
+  p.el("repo-name").value = "secret-project";
+  await p.listeners.get("create-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.answer("renamed-project");
+  await p.listeners.get("rename-repo:submit")!({ preventDefault() {} }); await p.settle();
+  const rename = p.rpcBodies.find(b => b.action === "rename-repository")!;
+  assert.deepEqual({ ...rename }, { action: "rename-repository", product: "cumulus-mail", repo: "repo-secret-id", name: "renamed-project" });
+  p.rpcBodies.length = 0; p.answer(null);
+  await p.listeners.get("rename-repo:submit")!({ preventDefault() {} }); await p.settle();
+  p.answer("wrong-name");
+  await p.listeners.get("delete-repo:submit")!({ preventDefault() {} }); await p.settle();
+  assert.equal(p.rpcBodies.some(b => b.action === "rename-repository" || b.action === "delete-repository"), false);
+  assert.equal(p.el("notice").textContent, "The name did not match. Nothing was deleted.");
+  p.answer("secret-project");
+  await p.listeners.get("delete-repo:submit")!({ preventDefault() {} }); await p.settle();
+  const del = p.rpcBodies.find(b => b.action === "delete-repository")!;
+  assert.deepEqual({ ...del }, { action: "delete-repository", product: "cumulus-mail", repo: "repo-secret-id", name: "secret-project" });
+  assert.match(String(p.el("notice").textContent), /^Deleted repository secret-project\./);
+});

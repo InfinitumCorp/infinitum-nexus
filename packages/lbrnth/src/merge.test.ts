@@ -590,3 +590,52 @@ test("HTTP compare uses the CID session and refuses identity claims", async () =
   assert.throws(() => send({ action: "compare", repo: repo.id, base: "main", head: "topic", cid: "someone" }));
   assert.throws(() => send({ action: "compare", repo: repo.id, base: "main" }));
 });
+
+test("renaming a repository needs the admin scope and a free valid name; versions and tags stay", () => {
+  const s = setup();
+  s.sdk.createTag(s.repo.id, "keep", s.base.id);
+  s.lab.createRepository("alice", "client-a", "other");
+  error(() => s.sdk.renameRepository(s.repo.id, "other"), "conflict");
+  error(() => s.sdk.renameRepository(s.repo.id, "code"), "invalid");
+  error(() => s.sdk.renameRepository(s.repo.id, "__proto__"), "invalid");
+  error(() => s.sdk.renameRepository("missing", "x"), "not_found");
+  const renamed = s.sdk.renameRepository(s.repo.id, "code-v2");
+  assert.equal(renamed.name, "code-v2"); assert.equal(renamed.id, s.repo.id);
+  const found = s.sdk.repositories().find(r => r.id === s.repo.id)!;
+  assert.equal(found.name, "code-v2"); assert.equal(found.tags.keep, s.base.id);
+  assert.equal(s.sdk.history(s.repo.id)[0].id, s.base.id);
+  const readerOnly = new Labyrinth({ ...s.opts, can: (_cid, _p, scope) => scope === "repo:read" });
+  error(() => readerOnly.renameRepository("alice", "client-a", s.repo.id, "nope"), "forbidden");
+});
+
+test("deleting a repository needs the exact name, removes all of it and keeps an audit entry", () => {
+  const s = setup();
+  error(() => s.sdk.deleteRepository(s.repo.id, "Code"), "conflict");
+  error(() => s.sdk.deleteRepository(s.repo.id, ""), "conflict");
+  error(() => s.sdk.deleteRepository("missing", "code"), "not_found");
+  assert.equal(s.sdk.repositories().length, 1);
+  s.sdk.deleteRepository(s.repo.id, "code");
+  assert.deepEqual(s.sdk.repositories(), []);
+  error(() => s.sdk.history(s.repo.id), "not_found");
+  error(() => s.sdk.deleteRepository(s.repo.id, "code"), "not_found");
+  assert.equal(s.lab.audit("alice", "client-a").some(e => e.action === "repository.delete" && e.repoId === s.repo.id), true);
+  assert.deepEqual(s.storage.load()[0].repositories, []);
+  s.sdk.createRepository("code");
+  assert.equal(s.sdk.repositories()[0].branches.main, null);
+  const readerOnly = new Labyrinth({ ...s.opts, can: (_cid, _p, scope) => scope === "repo:read" });
+  error(() => readerOnly.deleteRepository("alice", "client-a", s.sdk.repositories()[0].id, "code"), "forbidden");
+});
+
+test("HTTP rename-repository and delete-repository use the CID session, need the name and refuse identity claims", async () => {
+  const s = await authenticatedSetup();
+  const send = (body: Record<string, unknown>) => labyrinthCommand(s.auth, s.token, { product: "veil", ...body });
+  const repo = send({ action: "create", name: "repo-http" }) as { id: string };
+  assert.throws(() => send({ action: "rename-repository", repo: repo.id, name: "renamed", cid: "someone" }));
+  assert.throws(() => send({ action: "rename-repository", repo: repo.id }));
+  assert.equal((send({ action: "rename-repository", repo: repo.id, name: "renamed" }) as { name: string }).name, "renamed");
+  assert.throws(() => send({ action: "delete-repository", repo: repo.id, name: "repo-http" }));
+  assert.throws(() => send({ action: "delete-repository", repo: repo.id, name: "renamed", org: "x" }));
+  assert.throws(() => send({ action: "delete-repository", repo: repo.id }));
+  send({ action: "delete-repository", repo: repo.id, name: "renamed" });
+  assert.equal((send({ action: "list" }) as { id: string }[]).some(r => r.id === repo.id), false);
+});

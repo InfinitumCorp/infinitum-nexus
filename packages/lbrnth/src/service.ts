@@ -197,6 +197,28 @@ export class Labyrinth {
       return this.#summary(repo);
     });
   }
+  /** Rename a repository (administrators). The new name must be free in the organization; ids, versions and tags are unchanged. */
+  renameRepository(cid: string, orgId: string, repoId: string, name: string) {
+    return this.#run(cid, orgId, "repo:admin", "repository.rename", org => {
+      validName(name); const repo = this.#repo(org, repoId);
+      if (repo.name === name) fail("invalid", "The new name is the same as the old one");
+      if (org.repositories.some(r => r.name === name)) fail("conflict", "Repository name exists");
+      repo.name = name;
+      return this.#summary(repo);
+    }, repoId);
+  }
+  /**
+   * Permanently delete a repository with all its versions, branches, tags and stored objects (administrators).
+   * `confirmName` must equal the repository's current name, so a stale or mistaken call deletes nothing. The audit log
+   * keeps the deletion entry. Deleting is the only way to free the repository's storage.
+   */
+  deleteRepository(cid: string, orgId: string, repoId: string, confirmName: string) {
+    return this.#run(cid, orgId, "repo:admin", "repository.delete", org => {
+      const repo = this.#repo(org, repoId);
+      if (typeof confirmName !== "string" || repo.name !== confirmName) fail("conflict", "Repository name confirmation does not match");
+      org.repositories = org.repositories.filter(r => r.id !== repoId);
+    }, repoId);
+  }
   repositories(cid: string, orgId: string) {
     return this.#run(cid, orgId, "repo:read", "repositories.read", org => org.repositories.map(r => this.#summary(r)));
   }
@@ -713,6 +735,8 @@ export class Labyrinth {
     return {
       repositories: () => this.repositories(cid, orgId),
       createRepository: (name: string) => this.createRepository(cid, orgId, name),
+      renameRepository: (repo: string, name: string) => this.renameRepository(cid, orgId, repo, name),
+      deleteRepository: (repo: string, confirmName: string) => this.deleteRepository(cid, orgId, repo, confirmName),
       commit: (repo: string, input: CommitInput) => this.commit(cid, orgId, repo, input),
       readFile: (repo: string, commit: string, path: string) => this.readFile(cid, orgId, repo, commit, path),
       history: (repo: string, branch?: string, limit?: number, before?: string) => this.history(cid, orgId, repo, branch, limit, before),

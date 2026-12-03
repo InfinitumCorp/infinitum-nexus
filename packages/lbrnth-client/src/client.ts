@@ -40,6 +40,8 @@ export type LabyrinthCommand =
   | { action: "rename"; repo: string; from: string; to: string; expectedHead: string | null; message?: string; branch?: string }
   | { action: "list" }
   | { action: "create"; name: string }
+  | { action: "rename-repository"; repo: string; name: string }
+  | { action: "delete-repository"; repo: string; name: string }
   | { action: "save"; repo: string; path: string; content: string; encoding?: "utf-8" | "base64"; expectedHead: string | null; message?: string; branch?: string }
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
   | { action: "history"; repo: string; branch?: string; limit?: number; before?: string }
@@ -122,6 +124,10 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     rename: (repo: string, from: string, to: string, expectedHead: string | null, message?: string, branch?: string) => send<{ commit: ArtifactCommit; moved: number }>({ action: "rename", repo, from, to, expectedHead, message, branch }),
     repositories: () => send<RepositoryInfo[]>({ action: "list" }),
     createRepository: (name: string) => send<RepositoryInfo>({ action: "create", name }),
+    /** Administrators: rename a repository (the new name must be free). */
+    renameRepository: (repo: string, name: string) => send<RepositoryInfo>({ action: "rename-repository", repo, name }),
+    /** Administrators: permanently delete a repository; `confirmName` must be its current name. */
+    deleteRepository: (repo: string, confirmName: string) => send<void>({ action: "delete-repository", repo, name: confirmName }),
     save: (repo: string, path: string, content: string, expectedHead: string | null, message?: string, branch?: string) => send<ArtifactCommit>({ action: "save", repo, path, content, expectedHead, message, branch }),
     load: async (repo: string, commit: string, path: string) => (await send<{ content: string }>({ action: "load", repo, commit, path })).content,
     history: (repo: string, branch?: string, limit?: number, before?: string) => send<ArtifactCommit[]>({ action: "history", repo, branch, limit, before }),

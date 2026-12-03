@@ -159,6 +159,8 @@ class AttemptError extends Error {
 }
 
 const THINK = /<think>[\s\S]*?<\/think>/g;
+/** Gemma 4 opens its reply with a <thought> block. This router does not stream, so the whole reply is stripped at once. */
+const LEAD_THOUGHT = /^\s*<thought>[\s\S]*?<\/thought>/;
 
 function tierOrder(tier: Tier): string[] {
   const own = MODELS.filter((m) => m.tier === tier).map((m) => m.id);
@@ -266,7 +268,7 @@ export function createRouter(opts: RouterOptions): AiRouter {
       throw new AttemptError(signal.aborted ? "timed out" : `network: ${(err as Error).message}`);
     }
     if (!res.ok) {
-      const detail = (await res.text().catch(() => "")).slice(0, 200);
+      const detail = (await res.text().catch(() => "")).slice(0, 600);
       const retryAfter = Number(res.headers.get("retry-after"));
       const custom = c.provider.classify?.(res.status, detail);
       const scope = custom?.scope ?? (res.status === 401 || res.status === 403 || res.status === 429 ? "provider" : "candidate");
@@ -283,7 +285,7 @@ export function createRouter(opts: RouterOptions): AiRouter {
     } | null;
     const choice = payload?.choices?.[0];
     if (!choice?.message) throw new AttemptError("no reply");
-    const text = (choice.message.content ?? "").replace(THINK, "").trim();
+    const text = (choice.message.content ?? "").replace(THINK, "").replace(LEAD_THOUGHT, "").trim();
     const toolCalls: ToolCall[] = [];
     for (const [i, t] of (choice.message.tool_calls ?? []).entries()) {
       if (!t.function?.name) throw new AttemptError("malformed tool call");

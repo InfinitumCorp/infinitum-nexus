@@ -3,8 +3,8 @@
  * project; not Vertex AI, not paid) as the first router host.
  *
  * Nobody picks a model: the model list is fetched on first use (cached about
- * 6 hours) and ranked, "smart" = newest Pro, then Flash, then Gemma;
- * "fast" = newest Flash-Lite, then Flash, then Gemma. A 429 or other failure
+ * 6 hours) and ranked, "smart" = Gemini 4, Flash, Pro, Gemma 31B, Flash-Lite, Gemma 26B;
+ * "fast" = Flash-Lite, Gemma 26B, Gemma 31B, then Flash. A 429 or other failure
  * cools down only that model, so the router moves to the next Google model and
  * then to the product's other hosts. The free quota is per Google project and
  * shared by every product, so failover has to be quick.
@@ -20,7 +20,10 @@ const MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models?page
 const TTL_MS = 6 * 60 * 60_000;
 const GEO_COOLDOWN_MS = 60 * 60_000;
 const STATIC_FALLBACK = ["gemini-flash-latest", "gemini-flash-lite-latest"];
-const EXCLUDE = /embed|tts|image|audio|live|robotics|computer-use|aqa|imagen|veo|native-audio|learnlm/i;
+const EXCLUDE = /embed|tts|image|nano-banana|lyria|omni|transcribe|robotics|computer-use|antigravity|deep-research|customtools|audio|live|aqa|imagen|veo|learnlm/i;
+const ZERO_QUOTA_COOLDOWN_MS = 24 * 60 * 60_000;
+const BUSY_COOLDOWN_MS = 60_000;
+const ZERO_QUOTA = /limit:\s*0(?!\d)|check your plan and billing/i;
 
 export interface GoogleOptions {
   apiKey: string;
@@ -32,12 +35,13 @@ export interface GoogleOptions {
   modelsJson?: string;
 }
 
-type Family = "pro" | "flash" | "flash-lite" | "gemma";
+type Family = "gemini4" | "pro" | "flash" | "flash-lite" | "gemma";
 
 /** Parse a Google model id into family, version and stability. Null if not a chat model we rank. */
 export function parseModelId(id: string): { family: Family; version: number; stable: boolean; size: number } | null {
   if (EXCLUDE.test(id)) return null;
   const stable = !/preview|exp|-\d{2}-\d{2}$|-\d{3}$/.test(id) || /latest/.test(id);
+  if (/^gemini-4-[a-z]+$/.test(id)) return { family: "gemini4", version: 4, stable: !/preview|exp/.test(id), size: 0 };
   const g = /^gemma-?(\d+(?:\.\d+)?)/.exec(id);
   if (g) {
     const size = Number(/(\d+)b/i.exec(id)?.[1] ?? 0);
@@ -46,7 +50,7 @@ export function parseModelId(id: string): { family: Family; version: number; sta
   const m = /^gemini-(\d+(?:\.\d+)?)?-?(pro|flash-lite|flash)/.exec(id) ?? /^gemini-(pro|flash-lite|flash)-latest/.exec(id);
   if (!m) return null;
   const fam = (m[2] ?? m[1]) as Family;
-  const version = m[2] ? Number(m[1] ?? 0) : 999; // "-latest" aliases always point at the newest
+  const version = /latest/.test(id) ? 999 : Number(m[1] ?? 0); // "-latest" aliases always point at the newest
   return { family: fam, version, stable, size: 0 };
 }
 
@@ -54,14 +58,17 @@ function best(ids: string[], family: Family): string[] {
   return ids
     .map((id) => ({ id, p: parseModelId(id) }))
     .filter((x): x is { id: string; p: NonNullable<ReturnType<typeof parseModelId>> } => x.p?.family === family)
-    .sort((a, b) => b.p.version - a.p.version || Number(b.p.stable) - Number(a.p.stable) || b.p.size - a.p.size || a.id.localeCompare(b.id))
+    .sort((a, b) => Number(b.p.stable) - Number(a.p.stable) || b.p.version - a.p.version || b.p.size - a.p.size || a.id.localeCompare(b.id))
     .map((x) => x.id);
 }
 
-/** Rank model ids into the two tiers. Exported for tests. */
+/** Rank model ids into the two tiers (live-tested order, 3 Dec 2026). Exported for tests. */
 export function rankModels(ids: string[]): Record<Tier, string[]> {
-  const smart = [...best(ids, "pro"), ...best(ids, "flash"), ...best(ids, "gemma")];
-  const fast = [...best(ids, "flash-lite"), ...best(ids, "flash"), ...best(ids, "gemma")];
+  const has = (id: string) => ids.filter((x) => x === id && parseModelId(x));
+  const g31 = has("gemma-4-31b-it");
+  const g26 = has("gemma-4-26b-a4b-it");
+  const smart = [...best(ids, "gemini4"), ...best(ids, "flash"), ...best(ids, "pro"), ...g31, ...best(ids, "flash-lite"), ...g26, ...best(ids, "gemma")];
+  const fast = [...best(ids, "flash-lite"), ...has("gemini-flash-lite-latest"), ...g26, ...g31, ...best(ids, "flash"), ...best(ids, "gemma")];
   const uniq = (l: string[]) => [...new Set(l)];
   return { smart: uniq(smart), fast: uniq(fast) };
 }
@@ -123,7 +130,11 @@ export function googleProvider(opts: GoogleOptions): Provider {
     },
     classify(status, detail) {
       if (status === 400 && /location is not supported/i.test(detail)) return { scope: "provider", cooldownMs: GEO_COOLDOWN_MS };
-      // Free-tier quota, access and availability are per model; move to the next Google model.
+      // The free tier has no Pro quota: a zero-limit 429 will not clear for a day.
+      if (status === 429 && ZERO_QUOTA.test(detail)) return { scope: "candidate", cooldownMs: ZERO_QUOTA_COOLDOWN_MS };
+      // "High demand" 503s are brief; try again in about a minute.
+      if (status === 503) return { scope: "candidate", cooldownMs: BUSY_COOLDOWN_MS };
+      // Other quota, access and availability errors are per model; move to the next Google model.
       if (status === 429 || status === 403 || status === 404 || status >= 500) return { scope: "candidate" };
       return undefined;
     },

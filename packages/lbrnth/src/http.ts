@@ -30,6 +30,27 @@ const resolutions = (value: unknown): Record<string, MergeResolution> | undefine
   }
   return out;
 };
+const flag = (v: unknown): boolean => typeof v === "boolean" ? v : invalid();
+/** Optional text that may be empty (issue and pull bodies). Bounds are enforced by the service. */
+const optionalText = (v: unknown): string | undefined => {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== "string" || v.length > 65536) return invalid();
+  return v;
+};
+const positive = (v: unknown): number => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : invalid();
+const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback?: T): T => {
+  if (v === undefined && fallback !== undefined) return fallback;
+  return typeof v === "string" && (allowed as readonly string[]).includes(v) ? v as T : invalid();
+};
+const pullState = (v: unknown) => v === undefined ? undefined : pick(v, ["open", "closed", "merged", "all"] as const);
+const issueState = (v: unknown) => v === undefined ? undefined : pick(v, ["open", "closed", "all"] as const);
+const reviewState = (v: unknown) => pick(v, ["approved", "changes_requested", "commented"] as const);
+const pullMethod = (v: unknown) => pick(v, ["merge", "squash", "rebase"] as const, "merge");
+const closeReason = (v: unknown) => pick(v, ["completed", "not_planned"] as const);
+const stringList = (v: unknown): string[] => {
+  if (!Array.isArray(v) || v.length > 100 || !v.every(item => typeof item === "string" && item.length > 0 && item.length <= 200)) return invalid();
+  return v as string[];
+};
 export function labyrinthToken(header: string | null): string | undefined {
   return header?.match(/^Bearer ([^\s]{1,512})$/)?.[1];
 }
@@ -59,6 +80,31 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "file-history": return session.fileHistory(text(p.repo), text(p.branch), text(p.path), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "cherry-pick": return session.cherryPick(text(p.repo), { branch: text(p.branch), commit: text(p.commit), expectedHead: head(p.expectedHead), message: p.message === undefined ? undefined : text(p.message) });
     case "merge": return session.merge(text(p.repo), { source: text(p.source), target: text(p.target), expectedHead: head(p.expectedHead), message: p.message === undefined ? `Merge ${text(p.source)} into ${text(p.target)}` : text(p.message), resolutions: resolutions(p.resolutions) });
+    case "fork": return session.fork(text(p.repo), text(p.name));
+    case "star": return session.setStar(text(p.repo), flag(p.starred));
+    case "watch": return session.setWatch(text(p.repo), flag(p.watching));
+    case "open-pull": return session.openPullRequest(text(p.repo), { title: text(p.title), body: optionalText(p.body), base: text(p.base), head: text(p.head), draft: p.draft === undefined ? undefined : flag(p.draft) });
+    case "pulls": return session.pullRequests(text(p.repo), pullState(p.state));
+    case "pull": return session.pullRequest(text(p.repo), positive(p.number));
+    case "review-pull": return session.reviewPullRequest(text(p.repo), positive(p.number), { state: reviewState(p.state), body: optionalText(p.body) });
+    case "ready-pull": return session.readyPullRequest(text(p.repo), positive(p.number));
+    case "close-pull": return session.closePullRequest(text(p.repo), positive(p.number));
+    case "merge-pull": return session.mergePullRequest(text(p.repo), positive(p.number), { method: pullMethod(p.method), expectedHead: head(p.expectedHead), message: optionalText(p.message) });
+    case "open-issue": return session.openIssue(text(p.repo), { title: text(p.title), body: optionalText(p.body) });
+    case "issues": return session.issues(text(p.repo), issueState(p.state));
+    case "issue": return session.issue(text(p.repo), positive(p.number));
+    case "comment-issue": return session.commentIssue(text(p.repo), positive(p.number), text(p.body));
+    case "edit-issue": return session.editIssue(text(p.repo), positive(p.number), { title: p.title === undefined ? undefined : text(p.title), body: optionalText(p.body) });
+    case "close-issue": return session.closeIssue(text(p.repo), positive(p.number), p.reason === undefined ? undefined : closeReason(p.reason));
+    case "reopen-issue": return session.reopenIssue(text(p.repo), positive(p.number));
+    case "labels": return session.labels(text(p.repo));
+    case "create-label": return session.createLabel(text(p.repo), { name: text(p.name), color: optionalText(p.color), description: optionalText(p.description) });
+    case "delete-label": return session.deleteLabel(text(p.repo), text(p.name));
+    case "issue-labels": return session.setIssueLabels(text(p.repo), positive(p.number), stringList(p.labels));
+    case "issue-assignees": return session.setIssueAssignees(text(p.repo), positive(p.number), stringList(p.assignees));
+    case "milestones": return session.milestones(text(p.repo));
+    case "create-milestone": return session.createMilestone(text(p.repo), { title: text(p.title), description: optionalText(p.description), dueOn: optionalText(p.dueOn) });
+    case "issue-milestone": return session.setIssueMilestone(text(p.repo), positive(p.number), p.milestone === null ? null : text(p.milestone));
     case "members": return session.members();
     case "set-member": {
       if (p.memberRole !== null && !["reader", "writer", "admin", "owner"].includes(p.memberRole as string)) return invalid();

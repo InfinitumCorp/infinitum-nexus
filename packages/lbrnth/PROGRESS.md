@@ -651,3 +651,16 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   outsider refusals, name and source checks, star and watch idempotence, tenant isolation, reload from storage).
 - Not yet: HTTP command and client wiring for fork, star and watch; the web UI controls.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 205/205 pass (exit 0).
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): HTTP command wiring for pulls, issues, forks, stars and watches (priorities 2-4)
+- `src/auth.ts`: `forSession` now exposes fork, star, watch, every pull request action (open, list, read, review, ready, close, merge),
+  every issue action (open, list, read, comment, edit, close, reopen), labels and milestones. Each call still runs under the live CID session.
+- `src/http.ts`: new `labyrinthCommand` actions: `fork`, `star`, `watch`, `open-pull`, `pulls`, `pull`, `review-pull`, `ready-pull`,
+  `close-pull`, `merge-pull`, `open-issue`, `issues`, `issue`, `comment-issue`, `edit-issue`, `close-issue`, `reopen-issue`, `labels`,
+  `create-label`, `delete-label`, `issue-labels`, `issue-assignees`, `milestones`, `create-milestone`, `issue-milestone`.
+  Numbers, states, review states, merge methods, close reasons and string lists are validated before they reach the service.
+- Tests: `src/collaboration-http.test.ts` (5 tests): PR flow through HTTP, issue flow with labels and milestones, fork/star/watch
+  idempotence, identity-claim and malformed-input refusals, and cross-organization refusal for every new action.
+- Not yet: the REST paths and the client SDK wrappers (`packages/lbrnth-client`), CODEOWNERS, required checks, inline review comments, and the web UI.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `pnpm test` 210/210 pass (exit 0).
+- No Android target changed this round, so the Android gate was not re-run.

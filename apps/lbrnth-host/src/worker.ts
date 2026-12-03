@@ -139,21 +139,50 @@ export async function handle(request: Request, env: Env, ctx: { waitUntil(p: Pro
   const command = await readCommand(request);
   if (command instanceof Response) return command;
 
+  const session = connectionFor(env);
+  try {
+    const out = await requestClient.run(session.open, () => host!.run(token, command));
+    return json(out.status, out.body);
+  } catch (err) {
+    console.error("Labyrinth host: request failed", err instanceof Error ? err.message : err);
+    return json(500, { error: "Labyrinth unavailable" });
+  } finally {
+    ctx.waitUntil(session.close());
+  }
+}
+
+/** One Postgres client per run, opened lazily and closed by the caller once the work is done. */
+function connectionFor(env: Env): { open: () => Promise<pg.Client>; close: () => Promise<void> } {
   let client: Promise<pg.Client> | undefined;
   const open = () => client ??= (async () => {
     const c = new pg.Client({ connectionString: env.HYPERDRIVE.connectionString, statement_timeout: 15_000, application_name: "lbrnth-host-us" });
     await c.connect();
     return c;
   })();
+  const close = async () => { if (client) await client.then(c => c.end()).catch(() => undefined); };
+  return { open, close };
+}
+
+/**
+ * Cron trigger (wrangler.jsonc `triggers.crons`): sends the webhook deliveries that are due. The same host and
+ * the same serialized queue as the request path; a run that finds nothing due only reads the committed state.
+ */
+export async function deliverScheduledWebhooks(env: Env, fetchImpl?: typeof fetch): Promise<void> {
+  let host: LabyrinthHost | undefined;
+  try { host = hostFor(env); } catch (err) { console.error("Labyrinth host: bad configuration", err instanceof Error ? err.message : err); return; }
+  if (!host) return;
+  const session = connectionFor(env);
   try {
-    const out = await requestClient.run(open, () => host!.run(token, command));
-    return json(out.status, out.body);
+    const summary = await requestClient.run(session.open, () => host!.deliverWebhooks({ fetchImpl }));
+    if (summary.attempted > 0) console.log(`Labyrinth webhooks: attempted ${summary.attempted}, delivered ${summary.delivered}, rescheduled ${summary.rescheduled}, dropped ${summary.dropped}`);
   } catch (err) {
-    console.error("Labyrinth host: request failed", err instanceof Error ? err.message : err);
-    return json(500, { error: "Labyrinth unavailable" });
+    console.error("Labyrinth host: webhook run failed", err instanceof Error ? err.message : err);
   } finally {
-    if (client) ctx.waitUntil(client.then(c => c.end()).catch(() => undefined));
+    await session.close();
   }
 }
 
-export default { fetch: handle };
+export default {
+  fetch: handle,
+  scheduled: (_controller: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) => ctx.waitUntil(deliverScheduledWebhooks(env)),
+};

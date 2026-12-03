@@ -800,3 +800,16 @@ Open, not yet done in this round:
 - Not done: the host timer that calls `deliverDueWebhooks` (in `apps/lbrnth-host` the Node host and the Worker need a scheduled trigger;
   that is an infrastructure choice, so it is not wired yet). Deliveries queue until that runs. The audit log does not record each attempt.
 
+
+## 2026-12-03 (feat/labyrinth-platform-8h): webhook delivery timer wired in both hosts (item 7)
+- Closes the "host timer" gap from the previous entry. `LabyrinthHost.deliverWebhooks()` reloads committed state, sends the due
+  deliveries with `deliverDueWebhooks`, and commits the recorded attempts in one transaction. It is queued behind commands, so
+  it never overlaps a request. A lost commit race sends nothing new to record, so those deliveries go out again on a later run
+  (at-least-once; the delivery id is stable).
+- Node host (`apps/lbrnth-host/src/main.ts`): `scheduleWebhookDeliveries(host)` runs every 60 seconds, unref'd, stopped on SIGTERM.
+- Worker (`apps/lbrnth-host/src/worker.ts`): `scheduled` handler, and `triggers.crons: ["* * * * *"]` in `wrangler.jsonc`.
+  A run that finds nothing due only reads committed state.
+- Tests: `postgres.test.ts` "the webhook timer sends due deliveries once, and the record survives a restart" (a second instance
+  finds nothing due; the body carries no file content). `packages/lbrnth` 264 typecheck clean; `apps/lbrnth-host` 10/10.
+- Still not done: a delivery log and a test ping in the UI; `pull_request` events (no producer yet).
+- Cost note for William: the every-minute cron runs one Postgres connection per minute on the US Worker (Workers Paid plan).

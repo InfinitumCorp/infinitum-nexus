@@ -13,6 +13,8 @@ import { LabyrinthStorageConflict, PostgresStorage } from "./postgres.ts";
 import type { SqlDatabase, SqlQueryable } from "./postgres.ts";
 import { Labyrinth } from "./service.ts";
 import type { Advisory } from "./dependency-alerts.ts";
+import { deliverDueWebhooks } from "./webhook-runner.ts";
+import type { DeliveryRunSummary } from "./webhook-runner.ts";
 
 export interface LabyrinthHostOptions {
   /** Postgres (Supabase) with supabase/migrations/20261111_lbrnth_store.sql applied. */
@@ -169,6 +171,43 @@ export class LabyrinthHost {
     return next;
   }
 
+  /**
+   * Sends the webhook deliveries that are due (item 7). Hosts call it on a timer (see `scheduleWebhookDeliveries`).
+   * It queues behind commands, reloads committed state first, and commits the recorded attempts in one transaction.
+   * If that commit loses a race, the attempts are not recorded, so those deliveries are sent again on a later run
+   * (at-least-once; every delivery carries a stable id so receivers can de-duplicate).
+   */
+  deliverWebhooks(options: { fetchImpl?: typeof fetch } = {}): Promise<DeliveryRunSummary> {
+    const next = this.#queue.then(() => this.#deliver(options));
+    this.#queue = next.catch(() => undefined);
+    return next;
+  }
+
+  async #deliver(options: { fetchImpl?: typeof fetch }): Promise<DeliveryRunSummary> {
+    const none: DeliveryRunSummary = { attempted: 0, delivered: 0, rescheduled: 0, dropped: 0 };
+    try {
+      if ((await this.#storage.refresh()) || !this.#lab) this.#lab = this.#build();
+    } catch (err) {
+      this.#lab = undefined;
+      console.error("Labyrinth host: webhook load failed", err instanceof Error ? err.message : err);
+      return none;
+    }
+    // System work: no caller, so no view. Only the system entry points on the service are used here.
+    this.#view = undefined;
+    const lab = this.#lab;
+    const summary = await deliverDueWebhooks(lab, { nowMs: () => this.#clock().getTime(), fetchImpl: options.fetchImpl });
+    if (!this.#storage.dirty) return summary;
+    try {
+      await this.#storage.flush();
+      return summary;
+    } catch (err) {
+      this.#storage.discard();
+      this.#lab = undefined;
+      if (!(err instanceof LabyrinthStorageConflict)) console.error("Labyrinth host: webhook commit failed", err instanceof Error ? err.message : err);
+      return none;
+    }
+  }
+
   async #attempt(token: string, command: unknown, retries: number): Promise<HostResponse> {
     const now = this.#clock();
     let view: View | null;
@@ -245,4 +284,17 @@ export async function serveLabyrinthHost(req: IncomingMessage, res: ServerRespon
   try { command = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return respond(400, { error: "Labyrinth request denied" }); }
   const out = await host.run(token, command);
   respond(out.status, out.body);
+}
+
+/**
+ * Calls `host.deliverWebhooks()` every `intervalMs` and returns a stop function. A tick that fails is logged, never thrown.
+ * Runs are queued inside the host, so a slow run never overlaps the next one. The timer is unref'd so it does not keep
+ * a process alive on its own.
+ */
+export function scheduleWebhookDeliveries(host: LabyrinthHost, intervalMs = 60_000, fetchImpl?: typeof fetch): () => void {
+  const timer = setInterval(() => {
+    host.deliverWebhooks({ fetchImpl }).catch(err => console.error("Labyrinth host: webhook run failed", err instanceof Error ? err.message : err));
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }

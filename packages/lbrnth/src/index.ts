@@ -24,7 +24,7 @@ export { LABYRINTH_HRVST_APP, hrvstUsageEndpoint, labyrinthPageCsp } from "./usa
 export { maintainLabyrinth } from "./operator.ts";
 export { PostgresStorage, LabyrinthStorageConflict } from "./postgres.ts";
 export type { SqlDatabase, SqlQueryable } from "./postgres.ts";
-export { LabyrinthHost, serveLabyrinthHost } from "./host.ts";
+export { LabyrinthHost, serveLabyrinthHost, scheduleWebhookDeliveries } from "./host.ts";
 export type { LabyrinthHostOptions, HostResponse } from "./host.ts";
 export { RemoteCidDirectory, LocalCidDirectory, CidDirectoryError } from "./directory.ts";
 export type { CidDirectory, DirectoryIdentity, DirectoryOrg, DirectorySession } from "./directory.ts";

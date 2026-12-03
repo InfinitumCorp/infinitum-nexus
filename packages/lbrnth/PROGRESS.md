@@ -1,3 +1,9 @@
+## 2026-12-03 (feat/labyrinth-8h-claude-build): baseline re-check, no code change
+
+- Verified: `packages/lbrnth` typecheck clean, `pnpm test` 230/230. `packages/cid` typecheck clean, `pnpm test` 132 pass, 0 fail (1 skipped). `apps/lbrnth-host` typecheck clean, `pnpm test` 10/10.
+- Section 0 (Cognito): re-searched. Only guards and tests that prove Cognito is not offered, plus docs. Nothing new to remove.
+- Git smart-HTTP: still only the `info/refs` advertisement. `git clone` and `push` stay 501. Pack transfer is blocked on the wire-format decision queued for William (SHA-256 object ids versus git's SHA-1 default). Not started.
+- Remaining open items, all waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob IDs, the real Labyrinth https host, the real HRVST endpoint and consent gate, the live ID server redeploy, the git object-format decision, store signing.
 # Labyrinth *LBRNTH — build progress
 
 ## 2026-12-03 round check: gates green, stale iOS note corrected (feat/labyrinth-8h-claude-build)

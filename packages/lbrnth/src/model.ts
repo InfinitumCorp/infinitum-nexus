@@ -2,7 +2,7 @@ import type { LabyrinthLimits } from "./limits.ts";
 import type { CodeScanRecord } from "./code-scanning.ts";
 import type { StoredCommitStatus } from "./commit-status.ts";
 import type { Advisory } from "./dependency-alerts.ts";
-import type { StoredWebhook } from "./webhook-admin.ts";
+import type { PendingWebhookDelivery, StoredWebhook } from "./webhook-admin.ts";
 /** Labyrinth — Infinitum Corporation®. No client repository is public. */
 export const LBRNTH = Object.freeze({ id: "LBRNTH", name: "Labyrinth", wordmark: "Labyrinth *LBRNTH", publisher: "Infinitum Corporation®" } as const);
 export type Role = "owner" | "admin" | "writer" | "reader";
@@ -32,6 +32,8 @@ export interface Organization {
   id: string; name: string; members: Member[]; repositories: Repository[]; audit: AuditEntry[];
   /** Webhook endpoints for this organization (webhook-admin.ts). Stored inside the encrypted snapshot. */
   webhooks?: StoredWebhook[];
+  /** Deliveries waiting for an attempt (see webhook-admin.ts). Stored inside the encrypted snapshot. */
+  webhookQueue?: PendingWebhookDelivery[];
 }
 /** Synchronous, atomic whole-snapshot storage. A rejected save MUST leave the old snapshot intact. */
 export interface LabyrinthStorage { load(): Organization[]; save(orgs: Organization[]): void }

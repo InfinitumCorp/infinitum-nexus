@@ -23,9 +23,9 @@ const expectCode = (code: LabyrinthError["code"]) => (err: unknown) => err insta
 
 test("an administrator registers a webhook and gets its secret once", () => {
   const lab = setup();
-  const created = lab.createWebhook("alice", "client-a", { url: "https://hooks.example.com/labyrinth", events: ["push", "pull_request"] });
+  const created = lab.createWebhook("alice", "client-a", { url: "https://hooks.example.com/labyrinth", events: ["push", "commit_status"] });
   assert.equal(created.hook.url, "https://hooks.example.com/labyrinth");
-  assert.deepEqual(created.hook.events, ["push", "pull_request"]);
+  assert.deepEqual(created.hook.events, ["push", "commit_status"]);
   assert.equal(Buffer.from(created.secret, "base64").length, 32);
   assert.equal("secret" in created.hook, false);
   const listed = lab.webhooks("alice", "client-a");

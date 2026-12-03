@@ -13,8 +13,10 @@ import { CODE_SCANNING_CONTEXT, COMMIT_STATUS_MAX, CommitStatusError, cleanStatu
 import type { StoredCommitStatus } from "./commit-status.ts";
 import type { ScannedFile } from "./secret-scan.ts";
 import { DependencyAlertError, assertAdvisory, dependencyAlerts, lockedPackagesFromPackageLock } from "./dependency-alerts.ts";
-import { WEBHOOK_MAX_PER_ORG, WebhookAdminError, newWebhookId, newWebhookSecret, publicWebhook, validWebhookEvents, validWebhookUrl } from "./webhook-admin.ts";
-import type { StoredWebhook } from "./webhook-admin.ts";
+import { WEBHOOK_MAX_PER_ORG, WebhookAdminError, appendPendingDeliveries, newWebhookId, newWebhookSecret, publicWebhook, validWebhookEvents, validWebhookUrl } from "./webhook-admin.ts";
+import type { PendingWebhookDelivery, StoredWebhook, WebhookEvent } from "./webhook-admin.ts";
+import { nextRetryDelayMs } from "./webhook-delivery.ts";
+import type { AttemptOutcome } from "./webhook-delivery.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -212,6 +214,7 @@ export class Labyrinth {
       if (org.repositories.some(r => r.name === name)) fail("conflict", "Repository name exists");
       const repo: Repository = { id: randomUUID(), name, visibility: "private", createdAt: this.#at(), branches: { main: null }, tags: {}, commits: [], objects: {} };
       org.repositories.push(repo);
+      this.#emit(org, "repository.create", { repository: repo.id, name }, this.#at());
       return this.#summary(repo);
     });
   }
@@ -235,6 +238,7 @@ export class Labyrinth {
       const repo = this.#repo(org, repoId);
       if (typeof confirmName !== "string" || repo.name !== confirmName) fail("conflict", "Repository name confirmation does not match");
       org.repositories = org.repositories.filter(r => r.id !== repoId);
+      this.#emit(org, "repository.delete", { repository: repoId }, this.#at());
     }, repoId);
   }
   repositories(cid: string, orgId: string) {
@@ -293,6 +297,7 @@ export class Labyrinth {
       const commit = { ...data, id: commitHash(data) };
       if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
       repo.branches[input.branch] = commit.id;
+      this.#emit(org, "push", { repository: repo.id, branch: input.branch, commit: commit.id }, this.#at());
       return commit;
     }, repoId, () => this.#preflightCommit(input));
   }
@@ -812,6 +817,7 @@ export class Labyrinth {
         throw err;
       }
       this.#pushStatus(repo, status);
+      this.#emit(org, "commit_status", { repository: repo.id, commit: commitId, context: status.context, state: status.state }, this.#at());
       return status;
     }, repoId);
   }
@@ -854,8 +860,59 @@ export class Labyrinth {
       };
     }, repoId);
   }
+  /** Queues one delivery per endpoint subscribed to `event`. Only event metadata is queued, never file content. */
+  #emit(org: Organization, event: WebhookEvent, data: Record<string, string>, now: string) {
+    const hooks = (org.webhooks ?? []).filter(h => h.events.includes(event));
+    if (hooks.length === 0) return;
+    const added: PendingWebhookDelivery[] = hooks.map(h => ({
+      id: randomUUID(), hookId: h.id, event, data, attempts: 0, nextAt: now, createdAt: now,
+    }));
+    org.webhookQueue = appendPendingDeliveries(org.webhookQueue ?? [], added);
+  }
   #pushStatus(repo: Repository, status: StoredCommitStatus) {
     repo.statuses = [...(repo.statuses ?? []), status].slice(-COMMIT_STATUS_MAX);
+  }
+  /**
+   * SYSTEM ENTRY POINT, not exposed over HTTP. Deliveries due at `nowMs` across all organizations, each with the
+   * endpoint and signing secret the sender needs. The caller must treat secrets as server-side only.
+   */
+  dueWebhookDeliveries(nowMs: number, limit = 50) {
+    const out: { orgId: string; delivery: PendingWebhookDelivery; url: string; secret: string }[] = [];
+    for (const org of this.#orgs) {
+      for (const d of org.webhookQueue ?? []) {
+        if (out.length >= limit) return out;
+        if (Date.parse(d.nextAt) > nowMs) continue;
+        const hook = (org.webhooks ?? []).find(h => h.id === d.hookId);
+        if (!hook) continue;
+        out.push({ orgId: org.id, delivery: structuredClone(d), url: hook.url, secret: hook.secret });
+      }
+    }
+    return out;
+  }
+  /**
+   * SYSTEM ENTRY POINT, not exposed over HTTP. Records one attempt. Success or a non-retryable answer removes the item;
+   * a retryable failure reschedules it with the policy delay, or removes it when no attempts remain.
+   */
+  recordWebhookAttempt(orgId: string, deliveryId: string, outcome: AttemptOutcome, nowMs: number): "delivered" | "rescheduled" | "dropped" | "missing" {
+    const current = this.#orgs.find(o => o.id === orgId);
+    if (!current || !(current.webhookQueue ?? []).some(d => d.id === deliveryId)) return "missing";
+    const org = structuredClone(current);
+    const queue = org.webhookQueue ?? [];
+    const item = queue.find(d => d.id === deliveryId)!;
+    let result: "delivered" | "rescheduled" | "dropped";
+    if (outcome.ok) {
+      org.webhookQueue = queue.filter(d => d.id !== deliveryId); result = "delivered";
+    } else {
+      const attempts = item.attempts + 1;
+      const delay = outcome.retryable ? nextRetryDelayMs(attempts) : null;
+      if (delay === null) {
+        org.webhookQueue = queue.filter(d => d.id !== deliveryId); result = "dropped";
+      } else {
+        item.attempts = attempts; item.nextAt = new Date(nowMs + delay).toISOString(); result = "rescheduled";
+      }
+    }
+    this.#save(org);
+    return result;
   }
   /**
    * Registers a webhook endpoint for this organization (administrators). The URL must pass the delivery policy
@@ -890,6 +947,7 @@ export class Labyrinth {
       const hooks = org.webhooks ?? [];
       if (!hooks.some(h => h.id === hookId)) fail("not_found", "Webhook not found");
       org.webhooks = hooks.filter(h => h.id !== hookId);
+      org.webhookQueue = (org.webhookQueue ?? []).filter(d => d.hookId !== hookId);
       return { deleted: true as const, id: hookId };
     });
   }

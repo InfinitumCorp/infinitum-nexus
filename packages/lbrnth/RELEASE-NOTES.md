@@ -15,6 +15,7 @@
 - Code-scanning SARIF 2.1.0 intake with strict path safety.
 - Webhook administration per organization: create (returns the 256-bit signing secret once), list (never includes it), delete.
   Public HTTPS endpoints only, known events only, at most 20 per organization, administrators only (`webhook-admin.ts`).
+  Push, commit status and repository create/delete events queue signed deliveries with retries (`webhook-runner.ts`).
 
 ### Changed
 - Sign-in is Cumulus ID only. Amazon Cognito sign-in was removed (no provider, no `COGNITO_*` setting, no Amplify dependency).

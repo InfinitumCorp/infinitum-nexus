@@ -782,3 +782,21 @@ Open, not yet done in this round:
 - Verified: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 255/255; `apps/spectre` `pnpm typecheck` clean.
 - Not done: the event emitter that queues signed deliveries (`buildWebhookDelivery` and `attemptWebhookDelivery` exist but no
   producer calls them yet), a delivery log, and a test ping. Until the producer exists, registered endpoints receive nothing.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): webhook event emitter and delivery runner (item 7, follows the admin slice above)
+- The earlier "not done" note is now done in code. `push`, `commit_status`, `repository.create` and `repository.delete` queue one
+  pending delivery per subscribed endpoint (`Labyrinth` `#emit`). The queued record holds event metadata only (ids, branch,
+  context, state, repository name); file content is never queued. `pull_request` was removed from the event list because nothing emits it yet.
+- Queue lives in the encrypted organization snapshot (`webhookQueue`), capped at 1000 items (oldest dropped). Deleting an endpoint
+  discards its pending items.
+- `webhook-runner.ts` `deliverDueWebhooks`: signs each attempt with the endpoint's own secret and a fresh timestamp, sends it with
+  the existing policy (no redirects, 10 s limit), and records the result. Retryable failures follow the policy delays
+  (1 min, 5 min, 30 min, 2 h, 12 h), other 4xx answers drop at once. The delivery id is stable across retries.
+- `dueWebhookDeliveries` and `recordWebhookAttempt` are system entry points on the service and are NOT in `http.ts`. Secrets appear
+  only there.
+- Tests: `webhook-runner.test.ts` (signed delivery verifies, metadata only, tenant isolation, retry timing, drop on 404, final attempt,
+  endpoint deletion, queue cap) and `webhook-admin.test.ts`: 17/17 across both files.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 263/263; `apps/spectre` `pnpm typecheck` clean.
+- Not done: the host timer that calls `deliverDueWebhooks` (in `apps/lbrnth-host` the Node host and the Worker need a scheduled trigger;
+  that is an infrastructure choice, so it is not wired yet). Deliveries queue until that runs. The audit log does not record each attempt.
+

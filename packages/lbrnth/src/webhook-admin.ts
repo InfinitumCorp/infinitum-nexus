@@ -9,10 +9,12 @@ import { assertWebhookUrl, WebhookPolicyError } from "./webhook-delivery.ts";
  */
 
 /** Events an endpoint may subscribe to. Only events Labyrinth actually emits are listed. */
-export const WEBHOOK_EVENTS = ["push", "pull_request", "commit_status", "repository.create", "repository.delete"] as const;
+export const WEBHOOK_EVENTS = ["push", "commit_status", "repository.create", "repository.delete"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export const WEBHOOK_MAX_PER_ORG = 20;
+/** Undelivered items kept per organization. When full, the oldest pending delivery is dropped to make room. */
+export const WEBHOOK_QUEUE_MAX = 1000;
 export const WEBHOOK_SECRET_BYTES = 32;
 const MAX_EVENTS_PER_HOOK = WEBHOOK_EVENTS.length;
 
@@ -22,6 +24,20 @@ export interface StoredWebhook {
   url: string;
   events: WebhookEvent[];
   secret: string;
+  createdAt: string;
+}
+
+/**
+ * One delivery waiting for an attempt. The body is built at attempt time from `data` (signed with a fresh timestamp),
+ * so the stored record holds only event metadata and no secret. `id` is stable across retries for receiver de-duplication.
+ */
+export interface PendingWebhookDelivery {
+  id: string;
+  hookId: string;
+  event: WebhookEvent;
+  data: Record<string, string>;
+  attempts: number;
+  nextAt: string;
   createdAt: string;
 }
 
@@ -68,6 +84,11 @@ export function validWebhookUrl(url: unknown): string {
     if (err instanceof WebhookPolicyError) throw new WebhookAdminError(err.message);
     throw err;
   }
+}
+
+/** Appends pending deliveries, keeping only the newest `WEBHOOK_QUEUE_MAX`. */
+export function appendPendingDeliveries(queue: readonly PendingWebhookDelivery[], added: readonly PendingWebhookDelivery[]): PendingWebhookDelivery[] {
+  return [...queue, ...added].slice(-WEBHOOK_QUEUE_MAX);
 }
 
 export function publicWebhook(hook: StoredWebhook): PublicWebhook {

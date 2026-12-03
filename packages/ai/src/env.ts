@@ -3,6 +3,8 @@
  * the same way and no app hard-codes a model.
  *
  * Hosts (any subset; tried in this order unless AI_PROVIDER_ORDER is set):
+ *   GEMINI_API_KEY (or GOOGLE_API_KEY)     Google Gemini API free tier, tried first; auto/best model discovery
+ *                                            (GEMINI_SMART_MODEL, GEMINI_FAST_MODEL, GEMINI_MODELS_JSON override)
  *   AI_BASE_URL (+ AI_API_KEY, AI_MODELS)   self-hosted OpenAI-compatible server (vLLM, SGLang, llama.cpp)
  *   OMNIROUTE_BASE_URL and/or OMNIROUTE_API_KEY (+ OMNIROUTE_SMART_MODEL, OMNIROUTE_FAST_MODEL)
  *                                            a local gateway needs no key; either variable enables it
@@ -24,6 +26,7 @@
  *   AI_TIMEOUT_MS, AI_HEDGE_MS, AI_COOLDOWN_MS
  */
 import { MODELS, PRESETS } from "./catalog.ts";
+import { googleFromEnv } from "./google.ts";
 import { createRouter, type AiRouter, type Provider, type RouterOptions } from "./router.ts";
 
 type Env = Record<string, string | undefined>;
@@ -37,7 +40,7 @@ function parsePairs(s: string | undefined): Record<string, string> {
   return out;
 }
 
-export function providersFromEnv(env: Env = process.env): Provider[] {
+export function providersFromEnv(env: Env = process.env, fetchImpl?: typeof fetch): Provider[] {
   let overrides: Record<string, Record<string, string>> = {};
   if (env.AI_MODEL_MAP) {
     try {
@@ -47,6 +50,10 @@ export function providersFromEnv(env: Env = process.env): Provider[] {
     }
   }
   const list: Provider[] = [];
+
+  // Gemini free tier (AI Studio key on theinfinitumcorp@gmail.com) goes first; AI_PROVIDER_ORDER can still move it.
+  const google = googleFromEnv(env, fetchImpl);
+  if (google) list.push(google);
 
   if (env.AI_BASE_URL) {
     const models = parsePairs(env.AI_MODELS);
@@ -82,6 +89,7 @@ export function providersFromEnv(env: Env = process.env): Provider[] {
         "gpt-oss-120b": "@cf/openai/gpt-oss-120b",
         "gpt-oss-20b": "@cf/openai/gpt-oss-20b",
         "qwen3-32b": "@cf/qwen/qwen3-30b-a3b-fp8",
+        "gemma-4-26b-a4b": "@cf/google/gemma-4-26b-a4b-it",
       },
     });
   }
@@ -91,7 +99,7 @@ export function providersFromEnv(env: Env = process.env): Provider[] {
   const order = (env.AI_PROVIDER_ORDER ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   if (order.length) list.sort((a, b) => rank(order, a.name) - rank(order, b.name));
   // A gateway with no tier model and no per-model names can't serve anything.
-  return list.filter((p) => Object.keys(p.models).length > 0 || p.tierModels?.smart || p.tierModels?.fast);
+  return list.filter((p) => Object.keys(p.models).length > 0 || p.tierModels?.smart || p.tierModels?.fast || p.dynamicModels);
 }
 
 function rank(order: string[], name: string) {
@@ -103,7 +111,7 @@ const num = (v: string | undefined) => (v && Number.isFinite(Number(v)) ? Number
 
 export function routerFromEnv(env: Env = process.env, extra: Partial<RouterOptions> = {}): AiRouter {
   return createRouter({
-    providers: providersFromEnv(env),
+    providers: providersFromEnv(env, extra.fetchImpl),
     timeoutMs: num(env.AI_TIMEOUT_MS),
     hedgeMs: num(env.AI_HEDGE_MS),
     cooldownMs: num(env.AI_COOLDOWN_MS),

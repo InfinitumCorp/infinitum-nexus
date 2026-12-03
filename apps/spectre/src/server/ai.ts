@@ -57,7 +57,10 @@ export function spectreAiRouter(
   binding: WorkersAiBinding | undefined = workersAi,
   extra: Partial<RouterOptions> = {},
 ): AiRouter {
-  const providers = [...(binding ? [workersFirst(binding)] : []), ...providersFromEnv(env)];
+  // Google's free Gemini tier (when GEMINI_API_KEY is set) stays ahead of the Workers AI binding.
+  const fromEnv = providersFromEnv(env, extra.fetchImpl);
+  const google = fromEnv.filter((p) => p.name === "google");
+  const providers = [...google, ...(binding ? [workersFirst(binding)] : []), ...fromEnv.filter((p) => p.name !== "google")];
   return routerFromEnv(env, { ...extra, providers });
 }
 

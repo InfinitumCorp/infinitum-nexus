@@ -1,6 +1,6 @@
 # @infinitum/ai
 
-Every Infinitum backend reaches AI through this package, and only open-weight models are used. A product calls `chat()` or `complete()`, and the router picks the model and host. Products never choose a model, and neither do their users.
+Every Infinitum backend reaches AI through this package. Google's Gemini API free-tier models are tried first (Gemma and other open-weight models are the fallback). A product calls `chat()` or `complete()`, and the router picks the model and host. Products never choose a model, and neither do their users.
 
 ## How switching works
 
@@ -20,6 +20,7 @@ Hosts are tried in this order. Set any subset of them; `AI_PROVIDER_ORDER=omniro
 
 | Variable | Host |
 |---|---|
+| `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | **Google Gemini API free tier, tried first.** Uses an AI Studio key on the theinfinitumcorp@gmail.com project (not Vertex AI, nothing paid). See [Google free tier](#google-free-tier). |
 | `AI_BASE_URL` (+ `AI_API_KEY`, `AI_MODELS` or `AI_MODEL`) | Self-hosted vLLM / SGLang / llama.cpp |
 | `OMNIROUTE_BASE_URL` and/or `OMNIROUTE_API_KEY` (+ `OMNIROUTE_SMART_MODEL`, `OMNIROUTE_FAST_MODEL`) | [OmniRoute](http://localhost:20128). Either variable turns it on; a local gateway needs no key. The default URL is `http://localhost:20128/v1` and the default model is `auto`. Name a combo to pin one. |
 | `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY`, `DEEPINFRA_API_KEY`, `OPENROUTER_API_KEY` | Hosted open models |
@@ -28,6 +29,18 @@ Hosts are tried in this order. Set any subset of them; `AI_PROVIDER_ORDER=omniro
 
 Deployed services can't reach an OmniRoute running on a laptop. In production, point `OMNIROUTE_BASE_URL` at a hosted OmniRoute and keep at least one backup host configured. Workers AI is the natural backup because every product's domain is already on Cloudflare.
 
+## Google free tier
+
+With `GEMINI_API_KEY` set, Google is the first host (an explicit `AI_PROVIDER_ORDER` still wins). Nobody names a model:
+
+- The model list is fetched on first use and cached about 6 hours. Only `generateContent` chat models are kept; embedding, tts, image, audio, live, robotics and computer-use models are dropped.
+- **smart:** newest Gemini Pro, then newest Flash, then Gemma. **fast:** newest Flash-Lite, then Flash, then Gemma.
+- A 429, 403, 404, 5xx or timeout cools down only that model; the router tries the next Google model, then the other hosts. The free quota is per Google project and shared by every product, so failover is immediate.
+- Pins and fallbacks: `GEMINI_SMART_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_MODELS_JSON` (used only if the list call fails; otherwise `gemini-flash-latest`, `gemini-flash-lite-latest`).
+- Clients never hold the key. They call the product's server or Worker.
+- **Russia:** the Gemini API does not serve Russia. A "User location is not supported" 400 parks Google for 1 hour and the request falls to the other hosts. Nothing proxies around the block.
+- **Privacy:** on the free tier Google may use prompts to improve its products. Never send end-to-end-encrypted content or keys to any model.
+
 ## Models
 
 These are the canonical ids, in tier order:
@@ -35,7 +48,7 @@ These are the canonical ids, in tier order:
 - **smart:** `gpt-oss-120b` (Apache-2.0), `qwen3-235b` (Apache-2.0), `deepseek-v3` (MIT), `gemma-4-31b` (Apache-2.0, Google)
 - **fast:** `gpt-oss-20b` (Apache-2.0), `qwen3-32b` (Apache-2.0), `gemma-4-26b-a4b` (Apache-2.0, Google; keyless on Workers AI and Ollama)
 
-Only OSI-licensed models are included. Llama is excluded because its custom license isn't open source.
+The fallback catalog only includes OSI-licensed models (Gemini models are used through Google's free tier and are not part of it). Llama is excluded because its custom license isn't open source.
 
 Each host's model names are listed in `src/catalog.ts`. Override or add names with `AI_MODEL_MAP='{"groq":{"gpt-oss-120b":"..."}}'`, without touching code.
 

@@ -638,3 +638,16 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Tests: `src/issues.test.ts` (12 tests: parsing, reader and writer rules, cross-organization refusal, label and milestone rules, merge closing scope).
 - Not yet: HTTP command and client wiring, issue templates, projects, discussions, wiki, and the web UI.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 198/198 pass.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): repository stars, watchers and same-organization forks (priority 2, service layer)
+- `src/model.ts`: `Repository` gains `stars`, `watchers` (client ids) and `forkOf` (source repository id, same organization).
+- `src/service.ts`:
+  - `forkRepository` (writers, same organization only): copies commits, objects, branches and tags. It does not copy pull
+    requests, issues, labels, milestones, stars, watchers or branch protection. The fork starts private. Cross-organization
+    forks are refused by design, so one client's data is never copied into another client's namespace.
+  - `setStar` and `setWatch` (any member who can read): idempotent, audited, with counts shown in repository summaries.
+  - Repository summaries now include `forkOf`, `starCount` and `watcherCount`.
+- Tests: `src/forks.test.ts` (6 tests: fork contents and source, fork isolation from stars and protection, writer and
+  outsider refusals, name and source checks, star and watch idempotence, tenant isolation, reload from storage).
+- Not yet: HTTP command and client wiring for fork, star and watch; the web UI controls.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 205/205 pass (exit 0).

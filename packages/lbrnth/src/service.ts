@@ -185,7 +185,11 @@ export class Labyrinth {
   #repo(org: Organization, repoId: string) { return org.repositories.find(r => r.id === repoId) ?? fail("not_found", "Repository not found"); }
   #commit(repo: Repository, id: string) { return repo.commits.find(c => c.id === id) ?? fail("not_found", "Commit not found"); }
   #summary(repo: Repository) {
-    return { id: repo.id, name: repo.name, visibility: repo.visibility, createdAt: repo.createdAt, branches: repo.branches, tags: repo.tags, protectedBranches: [...(repo.protectedBranches ?? [])] };
+    return {
+      id: repo.id, name: repo.name, visibility: repo.visibility, createdAt: repo.createdAt, branches: repo.branches, tags: repo.tags,
+      protectedBranches: [...(repo.protectedBranches ?? [])], forkOf: repo.forkOf ?? null,
+      starCount: repo.stars?.length ?? 0, watcherCount: repo.watchers?.length ?? 0,
+    };
   }
   createOrganization(cid: string, orgId: string, name: string) {
     this.#gate(cid, orgId, "repo:admin");
@@ -253,6 +257,45 @@ export class Labyrinth {
       const repo = this.#repo(org, repoId);
       if (typeof confirmName !== "string" || repo.name !== confirmName) fail("conflict", "Repository name confirmation does not match");
       org.repositories = org.repositories.filter(r => r.id !== repoId);
+    }, repoId);
+  }
+  /**
+   * Fork a repository inside the same organization (writers). The fork copies the commits, objects, branches and tags,
+   * but not pull requests, issues, labels, milestones, stars, watchers or protection, and it starts private. Forks never
+   * cross organizations: copying one client's data into another namespace is refused by design.
+   */
+  forkRepository(cid: string, orgId: string, repoId: string, name: string) {
+    return this.#run(cid, orgId, "repo:write", "repository.fork", org => {
+      validName(name);
+      const source = this.#repo(org, repoId);
+      if (org.repositories.some(r => r.name === name)) fail("conflict", "Repository name exists");
+      const fork: Repository = {
+        id: randomUUID(), name, visibility: "private", createdAt: this.#at(), forkOf: source.id,
+        branches: structuredClone(source.branches), tags: structuredClone(source.tags),
+        commits: structuredClone(source.commits), objects: structuredClone(source.objects),
+      };
+      org.repositories.push(fork);
+      return this.#summary(fork);
+    }, repoId);
+  }
+  /** Star or unstar a repository (any member who can read it). Idempotent: the state is returned unchanged when already set. */
+  setStar(cid: string, orgId: string, repoId: string, starred: boolean) {
+    return this.#run(cid, orgId, "repo:read", `repository.${starred ? "star" : "unstar"}`, org => {
+      const repo = this.#repo(org, repoId);
+      const list = new Set(repo.stars ?? []);
+      if (starred) list.add(cid); else list.delete(cid);
+      repo.stars = [...list].sort();
+      return { starred, starCount: repo.stars.length };
+    }, repoId);
+  }
+  /** Watch or stop watching a repository (any member who can read it). Idempotent. */
+  setWatch(cid: string, orgId: string, repoId: string, watching: boolean) {
+    return this.#run(cid, orgId, "repo:read", `repository.${watching ? "watch" : "unwatch"}`, org => {
+      const repo = this.#repo(org, repoId);
+      const list = new Set(repo.watchers ?? []);
+      if (watching) list.add(cid); else list.delete(cid);
+      repo.watchers = [...list].sort();
+      return { watching, watcherCount: repo.watchers.length };
     }, repoId);
   }
   repositories(cid: string, orgId: string) {

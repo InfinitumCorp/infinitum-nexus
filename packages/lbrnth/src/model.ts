@@ -31,6 +31,12 @@ export interface Repository {
   labels?: Label[];
   /** Milestones defined on this repository. */
   milestones?: Milestone[];
+  /** Members who starred the repository (client ids). Absent means none. */
+  stars?: string[];
+  /** Members who watch the repository for activity (client ids). Absent means none. */
+  watchers?: string[];
+  /** Id of the repository this one was forked from, in the same organization. Absent on repositories created directly. */
+  forkOf?: string;
 }
 export type IssueState = "open" | "closed";
 export type IssueCloseReason = "completed" | "not_planned";

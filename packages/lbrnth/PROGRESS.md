@@ -664,3 +664,13 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Not yet: the REST paths and the client SDK wrappers (`packages/lbrnth-client`), CODEOWNERS, required checks, inline review comments, and the web UI.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `pnpm test` 210/210 pass (exit 0).
 - No Android target changed this round, so the Android gate was not re-run.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): typed client wrappers for collaboration commands (priorities 2-4)
+- `packages/lbrnth-client/src/client.ts`: typed commands and methods for forks, stars, watches, every pull request action
+  (open, list, read, review, ready, close, merge with `expectedHead`), every issue action (open, list, read, comment, edit,
+  close, reopen), labels, milestones, and issue label, assignee and milestone sets. Each sends the exact action the HTTP
+  layer validates, with the product and the CID bearer.
+- Tests: `packages/lbrnth-client/src/client.test.ts` checks the wire body of each new method (8/8 pass).
+- Not yet: REST paths, CODEOWNERS, required status checks, inline review comments, Projects, Discussions, Wiki, and the web UI.
+- Verified: `packages/lbrnth-client` typecheck clean (exit 0); `pnpm test` 8/8 pass (exit 0).
+- No Android target changed this round, so the Android gate was not re-run.

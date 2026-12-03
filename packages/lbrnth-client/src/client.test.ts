@@ -88,3 +88,26 @@ test("relay calls to a host with a service binding stay inside Cloudflare; other
   const removed = await proxyLabyrinthRequest(req(), "https://lbrnth-us.cumuluscloud.app/api/labyrinth", "architect", (async () => Response.json({ via: "fetch" })) as unknown as typeof fetch);
   assert.deepEqual(await removed.json(), { via: "fetch" });
 });
+
+test("collaboration clients send the exact command the server validates, with the product and CID bearer", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const client = createLabyrinthClient("veil", { endpoint: "https://cid.example/api/labyrinth", token: () => "cid-session", fetch: async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body))); return Response.json({ number: 3, title: "t", state: "open", base: "main", head: "feat" });
+  } });
+  await client.openPullRequest("repo", { title: "t", base: "main", head: "feat", draft: true });
+  await client.mergePullRequest("repo", 3, { expectedHead: "abc", method: "squash" });
+  await client.closeIssue("repo", 4, "not_planned");
+  await client.setIssueLabels("repo", 4, ["bug"]);
+  await client.setIssueMilestone("repo", 4, null);
+  await client.fork("repo", "repo-copy");
+  await client.star("repo", true);
+  await client.watch("repo", false);
+  assert.deepEqual(sent[0], { action: "open-pull", repo: "repo", title: "t", base: "main", head: "feat", draft: true, product: "veil" });
+  assert.deepEqual(sent[1], { action: "merge-pull", repo: "repo", number: 3, expectedHead: "abc", method: "squash", product: "veil" });
+  assert.deepEqual(sent[2], { action: "close-issue", repo: "repo", number: 4, reason: "not_planned", product: "veil" });
+  assert.deepEqual(sent[3], { action: "issue-labels", repo: "repo", number: 4, labels: ["bug"], product: "veil" });
+  assert.deepEqual(sent[4], { action: "issue-milestone", repo: "repo", number: 4, milestone: null, product: "veil" });
+  assert.deepEqual(sent[5], { action: "fork", repo: "repo", name: "repo-copy", product: "veil" });
+  assert.deepEqual(sent[6], { action: "star", repo: "repo", starred: true, product: "veil" });
+  assert.deepEqual(sent[7], { action: "watch", repo: "repo", watching: false, product: "veil" });
+});

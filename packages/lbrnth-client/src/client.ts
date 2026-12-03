@@ -19,6 +19,16 @@ export type ArtifactChanges = Record<string, string | EncodedArtifact | null>;
 export type RepositoryRole = "owner" | "admin" | "writer" | "reader";
 export interface RepositoryMember { cid: string; role: RepositoryRole }
 export interface RepositoryAuditEntry { sequence: number; actor: string; action: string; repoId?: string; at: string; previous: string | null; hash: string }
+export type PullRequestState = "open" | "closed" | "merged" | "all";
+export type IssueState = "open" | "closed" | "all";
+export type ReviewState = "approved" | "changes_requested" | "commented";
+export type MergeMethod = "merge" | "squash" | "rebase";
+export type CloseReason = "completed" | "not_planned";
+/** Pull request and issue records as the server returns them (fields the client reads are typed; the rest pass through). */
+export interface PullRequest { number: number; title: string; state: string; draft?: boolean; base: string; head: string; [key: string]: unknown }
+export interface Issue { number: number; title: string; state: string; labels?: string[]; assignees?: string[]; milestone?: string | null; [key: string]: unknown }
+export interface IssueLabel { name: string; color?: string; description?: string }
+export interface IssueMilestone { title: string; description?: string; dueOn?: string; [key: string]: unknown }
 export interface RepositorySession { cid: string; organization: { id: string; name: string; admin: boolean } | null; scopes: string[]; delegated: boolean }
 export type LabyrinthCommand =
   | { action: "commit"; repo: string; changes: ArtifactChanges; expectedHead: string | null; message: string; branch?: string }
@@ -52,6 +62,27 @@ export type LabyrinthCommand =
   | { action: "archive"; repo: string; commit: string; folder: string }
   | { action: "search"; repo: string; commit: string; query: string; limit?: number }
   | { action: "diff"; repo: string; from: string | null; to: string; patch?: boolean }
+  | { action: "fork"; repo: string; name: string }
+  | { action: "star"; repo: string; starred: boolean }
+  | { action: "watch"; repo: string; watching: boolean }
+  | { action: "open-pull"; repo: string; title: string; body?: string; base: string; head: string; draft?: boolean }
+  | { action: "pulls"; repo: string; state?: PullRequestState }
+  | { action: "pull"; repo: string; number: number }
+  | { action: "review-pull"; repo: string; number: number; state: ReviewState; body?: string }
+  | { action: "ready-pull" | "close-pull"; repo: string; number: number }
+  | { action: "merge-pull"; repo: string; number: number; method?: MergeMethod; expectedHead: string | null; message?: string }
+  | { action: "open-issue"; repo: string; title: string; body?: string }
+  | { action: "issues"; repo: string; state?: IssueState }
+  | { action: "issue" | "reopen-issue"; repo: string; number: number }
+  | { action: "comment-issue"; repo: string; number: number; body: string }
+  | { action: "edit-issue"; repo: string; number: number; title?: string; body?: string }
+  | { action: "close-issue"; repo: string; number: number; reason?: CloseReason }
+  | { action: "labels" | "milestones"; repo: string }
+  | { action: "create-label"; repo: string; name: string; color?: string; description?: string }
+  | { action: "delete-label"; repo: string; name: string }
+  | { action: "issue-labels" | "issue-assignees"; repo: string; number: number; labels?: string[]; assignees?: string[] }
+  | { action: "create-milestone"; repo: string; title: string; description?: string; dueOn?: string }
+  | { action: "issue-milestone"; repo: string; number: number; milestone: string | null }
   | { action: "provision" }
   | { action: "token" }
   | { action: "consent"; scopes: ("repo:read" | "repo:write" | "repo:admin")[] };
@@ -151,5 +182,33 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     /** Same-origin CID cookie only; keep the returned repository-only bearer in memory. */
     sessionToken: () => send<{ token: string; expiresAt: string }>({ action: "token" }),
     provision: () => send<{ id: string; name: string }>({ action: "provision" }),
+    /** Copy a repository into the same organization (never across organizations). Stars, watches, PRs and issues are not copied. */
+    fork: (repo: string, name: string) => send<RepositoryInfo>({ action: "fork", repo, name }),
+    star: (repo: string, starred: boolean) => send<RepositoryInfo>({ action: "star", repo, starred }),
+    watch: (repo: string, watching: boolean) => send<RepositoryInfo>({ action: "watch", repo, watching }),
+    openPullRequest: (repo: string, input: { title: string; body?: string; base: string; head: string; draft?: boolean }) => send<PullRequest>({ action: "open-pull", repo, ...input }),
+    pullRequests: (repo: string, state?: PullRequestState) => send<PullRequest[]>({ action: "pulls", repo, state }),
+    pullRequest: (repo: string, number: number) => send<PullRequest>({ action: "pull", repo, number }),
+    reviewPullRequest: (repo: string, number: number, input: { state: ReviewState; body?: string }) => send<PullRequest>({ action: "review-pull", repo, number, ...input }),
+    readyPullRequest: (repo: string, number: number) => send<PullRequest>({ action: "ready-pull", repo, number }),
+    closePullRequest: (repo: string, number: number) => send<PullRequest>({ action: "close-pull", repo, number }),
+    /** `expectedHead` is the target branch head the caller saw; a moved branch refuses the merge. */
+    mergePullRequest: (repo: string, number: number, input: { expectedHead: string | null; method?: MergeMethod; message?: string }) => send<PullRequest>({ action: "merge-pull", repo, number, ...input }),
+    openIssue: (repo: string, input: { title: string; body?: string }) => send<Issue>({ action: "open-issue", repo, ...input }),
+    issues: (repo: string, state?: IssueState) => send<Issue[]>({ action: "issues", repo, state }),
+    issue: (repo: string, number: number) => send<Issue>({ action: "issue", repo, number }),
+    commentIssue: (repo: string, number: number, body: string) => send<Issue>({ action: "comment-issue", repo, number, body }),
+    editIssue: (repo: string, number: number, input: { title?: string; body?: string }) => send<Issue>({ action: "edit-issue", repo, number, ...input }),
+    closeIssue: (repo: string, number: number, reason?: CloseReason) => send<Issue>({ action: "close-issue", repo, number, reason }),
+    reopenIssue: (repo: string, number: number) => send<Issue>({ action: "reopen-issue", repo, number }),
+    labels: (repo: string) => send<IssueLabel[]>({ action: "labels", repo }),
+    createLabel: (repo: string, input: { name: string; color?: string; description?: string }) => send<IssueLabel>({ action: "create-label", repo, ...input }),
+    deleteLabel: (repo: string, name: string) => send<void>({ action: "delete-label", repo, name }),
+    /** Replaces the whole label set of an issue; every name must already exist in the repository. */
+    setIssueLabels: (repo: string, number: number, labels: string[]) => send<Issue>({ action: "issue-labels", repo, number, labels }),
+    setIssueAssignees: (repo: string, number: number, assignees: string[]) => send<Issue>({ action: "issue-assignees", repo, number, assignees }),
+    milestones: (repo: string) => send<IssueMilestone[]>({ action: "milestones", repo }),
+    createMilestone: (repo: string, input: { title: string; description?: string; dueOn?: string }) => send<IssueMilestone>({ action: "create-milestone", repo, ...input }),
+    setIssueMilestone: (repo: string, number: number, milestone: string | null) => send<Issue>({ action: "issue-milestone", repo, number, milestone }),
   };
 }

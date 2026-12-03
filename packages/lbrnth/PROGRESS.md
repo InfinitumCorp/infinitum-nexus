@@ -813,3 +813,15 @@ Open, not yet done in this round:
   finds nothing due; the body carries no file content). `packages/lbrnth` 264 typecheck clean; `apps/lbrnth-host` 10/10.
 - Still not done: a delivery log and a test ping in the UI; `pull_request` events (no producer yet).
 - Cost note for William: the every-minute cron runs one Postgres connection per minute on the US Worker (Workers Paid plan).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): repository secrets for workflows (item 5)
+- New `src/secrets.ts`: names match `^[A-Z_][A-Z0-9_]{0,99}$`, `GITHUB_`, `LABYRINTH_`, `LBRNTH_` prefixes and the name `CI` are reserved,
+  values are 1 byte to 16 KiB of UTF-8 with no NUL, at most 100 secrets per repository. Existing names can always be replaced.
+- Service: `setSecret` and `deleteSecret` (repository administrators, `repo:admin`), `secrets` (readers, names and timestamps only).
+  Values are stored in the repository record inside the encrypted organization snapshot, the same protection as file content.
+- The audit entry records `secret.set:<NAME>` and never the value. No API returns a value. A runner entry point is NOT built yet
+  (no workflow runner exists), so nothing can read a value today. Org-level secrets are not built.
+- Routes: `secret-set` (`repo`, `name`, `value`; bypasses the text limit like code-scan), `secret-delete`, `secrets`.
+- Tests: `secrets.test.ts` 5/5 (name and value rules, admin-only writes, names-only listings, audit without value, tenant isolation,
+  the 100 cap).
+- Verified: `packages/lbrnth` typecheck clean, full suite 269/269; `apps/lbrnth-host` and `apps/spectre` typecheck clean.

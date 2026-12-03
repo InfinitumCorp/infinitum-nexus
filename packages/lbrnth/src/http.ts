@@ -67,6 +67,10 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "commit-status": return session.setCommitStatus(text(p.repo), text(p.commit), { context: p.context, state: p.state, description: p.description });
     case "commit-statuses": return session.commitStatuses(text(p.repo), text(p.commit));
     case "dependency-alerts": return session.dependencyAlerts(text(p.repo), text(p.commit));
+    // A secret value is one string of up to 16 KiB, so it bypasses the 4000-character text() limit; the HTTP body limit applies.
+    case "secret-set": return session.setSecret(text(p.repo), p.name, p.value);
+    case "secret-delete": return session.deleteSecret(text(p.repo), p.name);
+    case "secrets": return session.secrets(text(p.repo));
     case "webhook-create": return session.createWebhook({ url: p.url, events: p.events });
     case "webhooks": return session.webhooks();
     case "webhook-delete": return session.deleteWebhook(p.id);

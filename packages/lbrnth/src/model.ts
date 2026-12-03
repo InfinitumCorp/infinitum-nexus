@@ -13,6 +13,8 @@ export interface Commit {
   /** Second parent of a merge commit (the merged branch head). Absent on ordinary commits. */
   merged?: string;
 }
+import type { StoredSecret } from "./secrets.ts";
+
 export interface Repository {
   id: string; name: string; visibility: "private"; createdAt: string;
   branches: Record<string, string | null>; tags: Record<string, string>;
@@ -22,6 +24,8 @@ export interface Repository {
   codeScans?: CodeScanRecord[];
   /** Commit statuses (CI results and the code-scanning gate), newest last, capped at COMMIT_STATUS_MAX. */
   statuses?: StoredCommitStatus[];
+  /** Workflow secrets (secrets.ts). Values never leave the service; the list shows names only. Absent means none. */
+  secrets?: StoredSecret[];
   commits: Commit[]; objects: Record<string, string>;
 }
 export interface AuditEntry {

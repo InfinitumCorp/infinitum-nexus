@@ -1,3 +1,5 @@
+import { putSecret, secretSummaries, validSecretName, validSecretValue } from "./secrets.ts";
+import type { SecretSummary } from "./secrets.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
@@ -832,6 +834,34 @@ export class Labyrinth {
       const statuses = latestStatuses(repo.statuses ?? [], commitId);
       return { commit: commitId, statuses, state: commitRollup(statuses, required) };
     }, repoId);
+  }
+  /**
+   * Writes a workflow secret (repository administrators). The value is stored in the encrypted snapshot and is
+   * never returned. The audit entry names the secret, never the value.
+   */
+  setSecret(cid: string, orgId: string, repoId: string, name: unknown, value: unknown): SecretSummary {
+    const secretName = validSecretName(name);
+    return this.#run(cid, orgId, "repo:admin", `secret.set:${secretName}`, org => {
+      const repo = this.#repo(org, repoId);
+      const at = this.#at();
+      repo.secrets = putSecret(repo.secrets, { name: secretName, value: validSecretValue(value), updatedAt: at });
+      return { name: secretName, updatedAt: at };
+    }, repoId);
+  }
+  /** Deletes a workflow secret (repository administrators). */
+  deleteSecret(cid: string, orgId: string, repoId: string, name: unknown): { name: string } {
+    const secretName = validSecretName(name);
+    return this.#run(cid, orgId, "repo:admin", `secret.delete:${secretName}`, org => {
+      const repo = this.#repo(org, repoId);
+      if (!(repo.secrets ?? []).some(s => s.name === secretName)) fail("not_found", "Secret not found");
+      repo.secrets = repo.secrets!.filter(s => s.name !== secretName);
+      if (repo.secrets.length === 0) delete repo.secrets;
+      return { name: secretName };
+    }, repoId);
+  }
+  /** Secret names and when they were last written (readers). Values are never listed. */
+  secrets(cid: string, orgId: string, repoId: string): SecretSummary[] {
+    return this.#run(cid, orgId, "repo:read", "secret.list", org => secretSummaries(this.#repo(org, repoId).secrets), repoId);
   }
   /**
    * Item 8: dependency alerts for the `package-lock.json` at one commit, matched against the advisory list the

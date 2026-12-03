@@ -1,5 +1,28 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 store-rules and Android gate re-check (feat/labyrinth-8h-claude-build)
+
+No product code changed in this step; the head was re-checked against STORE-LAUNCH-RULES.md and the Android gate.
+- Section 0 (Cognito): re-checked by search across packages/cid, apps/spectre, apps/cumulus-apple, packages/lbrnth, the
+  Labyrinth page, package.json files and pnpm-lock.yaml. No Cognito sign-in path, provider, COGNITO_* setting or
+  Amplify/Cognito dependency is offered. Remaining hits are guards and tests that prove Cognito is not offered, and docs
+  that say it was removed. No user records touched.
+- Section 1 (Cumulus ID): `GET /api/auth/providers` gates Google/Apple on the sign-in screen; the direct
+  `provider=google|apple` authorize hint is in packages/cid and tested. The live ID server is not redeployed (needs William).
+- Section 3 (privacy): docs/play-data-safety.md and docs/LBRNTH-STORE.md exist. The Labyrinth Android app has no
+  PrivacyInfo.xcprivacy because there is no Labyrinth iOS target yet; the only iOS manifest in the repo is apps/cumulus-apple.
+- Section 4 (Android): AndroidManifest declares only INTERNET; allowBackup=false; usesCleartextTraffic=false;
+  compileSdk and targetSdk 35; minSdk 26.
+- Tests: packages/lbrnth `pnpm test` 149/149 and `pnpm typecheck` clean. packages/cid `pnpm typecheck` clean and
+  `pnpm test` 66/66.
+- Android gate, apps/lbrnth-android: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. The debug APK was
+  installed on the connected TECNO KM4 (14840705AJ005129) with `adb install -r`, launched, process alive (pid 27589), and
+  0 `FATAL EXCEPTION` in logcat.
+- Still open, needs William (see _WILLIAM-6H-QUEUE.md): production AdMob app and unit IDs (TEST IDs in use), the HRVST
+  consent gate before any store build that sets `HRVST_USAGE_ENDPOINT`, the real HRVST host, the live ID server redeploy
+  with Apple credentials, and the store signing items.
+- Nothing built is committed.
+
 ## 2026-12-03 verification round (feat/labyrinth-8h-claude-build)
 
 No product code changed in this step; it re-verifies the current head before the push.

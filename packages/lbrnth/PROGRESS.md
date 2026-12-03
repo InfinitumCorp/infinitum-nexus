@@ -461,3 +461,19 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Android gate for this round (no Android code changed; run before the push): `apps/lbrnth-android` and `apps/veil-android/android`
   `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL (most tasks up to date). Both debug APKs installed on the
   connected TECNO KM4 (14840705AJ005129), launched, process alive, 0 FATAL EXCEPTION in logcat. Nothing built is committed.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): store-launch rules check, section 0 first
+- Section 0 (Cognito): searched the whole repo (`cognito`, `amplify`, `COGNITO_*`). No Cognito or Amplify sign-in path,
+  provider, dependency, lockfile entry or env example remains. The remaining hits are the guards and tests that prove
+  Cognito is not offered (`packages/cid/src/social.test.ts`, `apps/spectre/src/server/id-provider.http.test.ts`), the
+  Swift guard in `apps/cumulus-apple` that rejects a Cognito issuer, and docs saying it was removed. No user record was touched.
+- Section 1 (Cumulus ID): `provider=google|apple` on the authorize request is implemented in `packages/cid/src/product-idp.ts`
+  (starts `/api/auth/oauth/<provider>/start`, then resumes the same request). The LABYRINTH sign-in offers only
+  "Sign in with Cumulus://ID" and "create one" and shows Google/Apple links only when the server reports them.
+- Section 2 (account deletion): the LABYRINTH page links `/account/delete` from the in-app "Delete account" control (page test).
+- Verified on this commit: `packages/cid` `pnpm test` 66/66 and `pnpm typecheck` clean; `packages/lbrnth` `pnpm test` 149/149
+  and `pnpm typecheck` clean. No product code changed in this round.
+- Still open, needs William (not invented here): production AdMob app and unit IDs (TEST ids stay in `packages/lbrnth/src/ads.ts`
+  and `apps/lbrnth-android/app/build.gradle.kts`); the real https Labyrinth host; the HRVST consent decision for store builds
+  (STORE-LAUNCH-RULES section 5); the live ID server redeploy with Apple credentials (needs his OK); LABYRINTH has no iOS target,
+  so no `PrivacyInfo.xcprivacy` is added for it.

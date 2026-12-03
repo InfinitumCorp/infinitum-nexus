@@ -602,3 +602,17 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Blocker for git clone and push (priority 1): Labyrinth commit ids are SHA-256, but stock git expects SHA-1 object ids. Queued to William in `_WILLIAM-6H-QUEUE.md`
   (option a: sha256 repos only; option b: SHA-1 git object ids alongside SHA-256 content ids). The format was not changed. `POST git-upload-pack` and `git-receive-pack` still answer 501.
 - No product code changed this round, so no Android gate was re-run here. The `apps/lbrnth-android` gate last passed in the earlier 2026-12-03 round above.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): round check after the store-rules pass, no code change
+- Sync: branch matches origin/feat/labyrinth-8h-claude-build (c33fdae1) at the start of this round.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `pnpm test` 168/168 pass (exit 0).
+- STORE-LAUNCH-RULES: section 0 (Cognito) is already done in code, per the earlier rounds. Sections 1-4 are present for LABYRINTH:
+  Cumulus ID sign-in with the provider hint (`packages/cid/src/product-idp.ts`), the in-app Delete account control and `/account/delete`
+  (`apps/spectre/src/server/app.ts`, `docs/play-data-safety.md`), targetSdk 35 and compileSdk 35 in `apps/lbrnth-android`. LABYRINTH has no
+  iOS target, so no `PrivacyInfo.xcprivacy` is needed here.
+- Still blocked on William (see `_WILLIAM-6H-QUEUE.md`): the git wire-format decision (sha256-only repos, or SHA-1 git object ids alongside
+  the SHA-256 content ids). Until it is answered, `git clone` and `git push` still answer 501, so pack upload and receive are not started.
+- Also open: production AdMob IDs (Google TEST ids in use), the real Labyrinth https host, the real HRVST endpoint, the HRVST consent
+  gate for store builds (STORE-LAUNCH-RULES section 5), and the live ID server redeploy.
+- No code changed this round. The `apps/lbrnth-android` gate last passed in the earlier 2026-12-03 round; it was not re-run because no
+  Android file changed.

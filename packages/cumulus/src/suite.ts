@@ -216,6 +216,12 @@ export class CumulusSuite {
       case "identity.unlinked":
         await send(`${e.detail.provider} was unlinked`, [`Continue with ${e.detail.provider} can no longer sign in to your account.`, "", `When: ${when}`]);
         return;
+      case "account.deletion_requested":
+        await send("Your Cumulus ID is scheduled for deletion", [`Deletion was requested. Your account and its data will be erased on ${e.detail.dueAt}.`, "Sign in again before then to keep it.", "", `When: ${when}`]);
+        return;
+      case "account.deletion_cancelled":
+        await send("Your Cumulus ID deletion was cancelled", ["You signed in again, so your Cumulus ID will not be deleted.", "", `When: ${when}`]);
+        return;
       case "session.revoked_all":
         await send("You were signed out everywhere", [`${e.detail.count} session(s) were signed out by ${e.detail.by}.`, "", `When: ${when}`]);
         return;

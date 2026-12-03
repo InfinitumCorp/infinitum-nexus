@@ -478,3 +478,57 @@ describe("unfinished sign-ins", () => {
   });
 });
 
+
+describe("CID account deletion", () => {
+  const DAY = 86_400_000;
+
+  it("marks the account, signs out every session and lists it only after the grace period", async () => {
+    const { cid, advance } = setup();
+    const { account, auth, key } = await withPasskey(cid, "gone");
+    const first = await signIn(cid, auth, key.credentialId);
+    assert.equal(first.status, "ok");
+    const events: string[] = [];
+    // The listener is read when the event fires.
+    (cid as unknown as { onEvent: (e: { event: string }) => void }).onEvent = (e) => { events.push(e.event); };
+
+    const req = await cid.requestAccountDeletion(account.cid);
+    assert.equal(new Date(req.dueAt).getTime() - new Date(req.requestedAt).getTime(), 30 * DAY);
+    assert.equal((await cid.listSessions(account.cid)).length, 0);
+    if (first.status === "ok") assert.equal(await cid.authenticate(first.token), null);
+    assert.ok(events.includes("account.deletion_requested"));
+    assert.deepEqual(await cid.accountsDueForDeletion(), []);
+
+    // A second request keeps the first due date.
+    advance(5 * DAY);
+    const again = await cid.requestAccountDeletion(account.cid);
+    assert.equal(again.dueAt, req.dueAt);
+
+    advance(25 * DAY + 1000);
+    const due = await cid.accountsDueForDeletion();
+    assert.deepEqual(due.map((a) => a.cid), [account.cid]);
+  });
+
+  it("signing in again inside the grace period cancels the request", async () => {
+    const { cid, advance } = setup();
+    const { account, auth, key } = await withPasskey(cid, "changed-mind");
+    await cid.requestAccountDeletion(account.cid);
+    advance(2 * DAY);
+    const back = await signIn(cid, auth, key.credentialId);
+    assert.equal(back.status, "ok");
+    const after = await cid.getAccount(account.cid);
+    assert.equal(after.deletionRequestedAt, undefined);
+    assert.equal(after.deletionDueAt, undefined);
+    advance(60 * DAY);
+    assert.deepEqual(await cid.accountsDueForDeletion(), []);
+  });
+
+  it("does not touch other accounts and refuses an unknown cid", async () => {
+    const { cid } = setup();
+    const a = await cid.createAccount({ username: "stays" });
+    const b = await cid.createAccount({ username: "leaves" });
+    await cid.requestAccountDeletion(b.cid, 0);
+    assert.equal((await cid.getAccount(a.cid)).deletionRequestedAt, undefined);
+    assert.deepEqual((await cid.accountsDueForDeletion()).map((x) => x.cid), [b.cid]);
+    await rejectsWith(cid.requestAccountDeletion("cid_nope"), "not_found");
+  });
+});

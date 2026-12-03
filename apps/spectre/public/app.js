@@ -144,7 +144,7 @@ function render() {
 function productReturn() {
   try {
     const next = new URLSearchParams(location.search).get("next") || "";
-    if (next === "/labyrinth") return next;
+    if (next === "/labyrinth" || next === "/account/delete") return next;
     if (!(next.startsWith("/api/id/") || next.startsWith("/realms/cumulus/"))) return "";
     if (next.startsWith("//") || next.includes("\\")) return "";
     const u = new URL(next, location.origin);
@@ -155,7 +155,7 @@ function productReturn() {
 }
 
 function goAfterSignIn(apiNext) {
-  const next = typeof apiNext === "string" && (apiNext === "/labyrinth" || apiNext.startsWith("/api/id/") || apiNext.startsWith("/realms/cumulus/")) ? apiNext : productReturn();
+  const next = typeof apiNext === "string" && (apiNext === "/labyrinth" || apiNext === "/account/delete" || apiNext.startsWith("/api/id/") || apiNext.startsWith("/realms/cumulus/")) ? apiNext : productReturn();
   if (next) { location.assign(next); return; }
   location.hash = "#/today";
   render();

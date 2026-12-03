@@ -1,5 +1,19 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 round check: gates green, stale iOS note corrected (feat/labyrinth-8h-claude-build)
+
+No product code changed in this round. It re-verifies the head and corrects the record.
+- Verified: `packages/lbrnth` `pnpm test` 149/149 and `pnpm typecheck` clean; `packages/cid` `pnpm test` 66/66 and
+  `pnpm typecheck` clean.
+- Android gate, `apps/lbrnth-android`: `gradlew assembleDebug testDebugUnitTest lintDebug` BUILD SUCCESSFUL. Debug APK
+  installed on TECNO KM4 (14840705AJ005129) with `adb install -r` ("Success"), launched with `monkey`, process alive
+  (pid 31924), 0 `FATAL EXCEPTION` in logcat.
+- Correction: an earlier note said `apps/cumulus-apple` had no in-app "Delete account" control. It does: `App/IDView.swift`
+  has the `delete-account-button` with a confirmation dialog that opens `<idOrigin>/account/delete`. Swift cannot be compiled
+  on this Windows machine, so that file was reviewed by reading only.
+- Still open, needs William: production AdMob IDs, the real https Labyrinth host, the HRVST consent decision for store builds,
+  and the live ID server redeploy (Google/Apple, provider hint, deletion page, Apple credentials).
+
 ## 2026-12-03 Labyrinth Android CI gate and store-rules pass (feat/labyrinth-8h-claude-build)
 
 Done:

@@ -284,3 +284,38 @@ Android gate (apps/veil-android, the only Android target; no Android code change
 - No APK, AAR or keystore committed.
 
 Verified: lbrnth 149/149 tests + typecheck (run before this step; no lbrnth code changed).
+
+## 2026-12-03 Labyrinth native Android host with AdMob and UMP (feat/labyrinth-8h-claude-build)
+
+Done:
+- New `apps/lbrnth-android` (Gradle, AGP 8.7.3, compileSdk/targetSdk 35, minSdk 26): a WebView host for the `/labyrinth`
+  page (`-PlabyrinthUrl=https://...`; empty means a "not configured" screen, no URL is invented). Only the configured
+  host stays in the WebView (`UrlPolicy`); other links open outside; plain http only for localhost in debug.
+- Ads: Google Mobile Ads and UMP. The `InfinitumAds` bridge answers the page's `consent-request`, `banner`,
+  `banner-hide`, `interstitial` and `privacy-options` messages and calls `window.infinitumAdsConsent(...)`. Nothing loads
+  until UMP reports `canRequestAds`. `AdPolicy` accepts only the configured app ID and the configured banner and
+  interstitial units. Requests are non-personalized (no personalized-ads choice is recorded yet).
+- All ad IDs are Google TEST ids (`ca-app-pub-3940256099942544...`), matching `packages/lbrnth/src/ads.ts`. No production
+  AdMob credentials, signing keys or hosts were added. The release build is unsigned by design.
+- Tests: `AdPolicyTest` 6/6 and `UrlPolicyTest` 5/5 (`testDebugUnitTest`). `lintDebug` clean.
+- Gradle pins `lifecycle-runtime` 2.8.7 and `profileinstaller` 1.3.1 (the versions veil-android resolves). Without the pins,
+  a clean resolve fetched 2.6.2 and 1.3.0 and failed on a TLS handshake with dl.google.com from this machine.
+- Android gate: `assembleDebug`, `testDebugUnitTest`, `lintDebug` BUILD SUCCESSFUL. APK installed on the connected
+  TECNO KM4, launched, process alive, 0 FATAL EXCEPTION. Logcat shows AdMob started with the TEST app ID and UMP ran.
+  The page was not served (no Labyrinth host is configured), so the in-WebView ad flow is not yet exercised on a device.
+
+Android gate for the other Android targets in this repo (run before this push):
+- `apps/spectre/android/build-apk.sh`: built; installed; launched; no FATAL EXCEPTION.
+- `apps/metatron-android/build.sh`: built; installed; launched; no FATAL EXCEPTION.
+- `apps/veil-browser-android/scripts/build.sh` and `scripts/build.sh test`: built; tests passed; installed; launched; no FATAL EXCEPTION.
+- `apps/cumulus-mail/android/build-apk.sh`: built, but the install failed with INSTALL_FAILED_UPDATE_INCOMPATIBLE (the
+  signature on the device differs from the existing install). It was not uninstalled without confirmation, so the launch
+  check is still open.
+- Note: the veil-browser build script syncs `apps/veil-browser-android/src/main/assets/hub` and
+  `apps/veil-web/public/lib/trackers.js` from veil-web. Those sync changes are not part of this commit and were restored.
+
+Open:
+- The Labyrinth page needs a real host for `labyrinthUrl` (operator decision). Until then the native host shows the
+  "not configured" screen.
+- Store review: HRVST (kept as is) still needs a consent gate in store builds, as noted above.
+- Production AdMob app and unit IDs replace the TEST ids in `apps/lbrnth-android/app/build.gradle.kts` and `packages/lbrnth/src/ads.ts`.

@@ -752,3 +752,9 @@ Open, not yet done in this round:
 - Not done: the advisory feed itself (an operator decision: which source, and who reviews it). Until one is configured, the
   alert list is empty by design and the response says so.
 - Stale notes corrected: the code-scanning upload and read routes already existed in `http.ts`.
+- CI on commit 02be551a (feat/labyrinth-platform-8h), checked with `gh run watch`: CI, Labyrinth Android, Labyrinth runtime,
+  cumulus-apple, VEIL, Cumulus Cloud Drive and FABRIC all completed with success (runs 47052138479, 47052138568, 47052138599 and
+  the others on that commit). Earlier runs on b0ccf463 were cancelled by a newer push (concurrency), not failed.
+- Android on this branch: `./gradlew :app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL.
+- Still open for ship, all William's: the scope decision, the Worker rate-limit rule, the HRVST consent decision, the advisory
+  source, store credentials, and the live ID server redeploy (see `_WILLIAM-6H-QUEUE.md`).

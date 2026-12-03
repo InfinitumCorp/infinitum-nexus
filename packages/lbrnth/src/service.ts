@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { assertExactOrigin, cumulusCorsHeaders, cumulusDomains, exactCorsOrigin } from "@infinitum/cid";
 import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { Visibility } from "./model.ts";
-import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
+import type { PullRequest, PullRequestState, PullMergeMethod, PullReview, ReviewState, CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
@@ -444,60 +444,182 @@ export class Labyrinth {
    * written. Binary artifacts are never line-merged and stay byte-exact. `expectedHead` guards the target head.
    */
   merge(cid: string, orgId: string, repoId: string, input: MergeInput): MergeResult {
-    return this.#run(cid, orgId, "repo:write", `merge:${String(input?.source)}>${String(input?.target)}`, (org): MergeResult => {
-      if (!input || typeof input !== "object") fail("invalid", "Merge input required");
-      validName(input.source); validName(input.target);
-      if (input.source === input.target) fail("invalid", "Choose two different branches to merge");
+    return this.#run(cid, orgId, "repo:write", `merge:${String(input?.source)}>${String(input?.target)}`, org => this.#mergeIn(this.#repo(org, repoId), cid, input), repoId);
+  }
+  /**
+   * The merge itself, on a repository already inside an audited write. `merge` and pull request merges both use it.
+   * "merge" (default): fast-forward or a merge commit. "squash": always one commit on the target, with no second parent.
+   * Nothing is written on "conflict" or "up-to-date".
+   */
+  #mergeIn(repo: Repository, cid: string, input: MergeInput, mode: "merge" | "squash" = "merge"): MergeResult {
+    if (!input || typeof input !== "object") fail("invalid", "Merge input required");
+    validName(input.source); validName(input.target);
+    if (input.source === input.target) fail("invalid", "Choose two different branches to merge");
+    if (!own(repo.branches, input.source) || !own(repo.branches, input.target)) fail("not_found", "Branch not found");
+    const source = repo.branches[input.source]; const target = repo.branches[input.target];
+    if (input.expectedHead !== target) fail("conflict", "Branch head changed; reload before merging");
+    if (source === null) fail("invalid", "The source branch has no commits to merge");
+    const byId = new Map(repo.commits.map(c => [c.id, c]));
+    const sourceCommit = byId.get(source!)!;
+    const resolutions = this.#resolutions(input.resolutions);
+    const refuseResolutions = () => { if (resolutions.size) fail("invalid", "Resolutions are only for conflicting paths"); };
+    if (target !== null && ancestry(byId, target).has(source!)) { refuseResolutions(); return { status: "up-to-date", commit: byId.get(target)!, base: source }; }
+    if (mode === "merge" && (target === null || ancestry(byId, source).has(target))) {
+      refuseResolutions();
+      repo.branches[input.target] = source;
+      return { status: "fast-forward", commit: sourceCommit, base: target };
+    }
+    if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000) fail("invalid", "Merge message required (up to 4000 characters)");
+    const base = target === null ? null : mergeBase(byId, target, source!);
+    const baseTree = base ? byId.get(base)!.tree : {};
+    const ours = target === null ? {} : byId.get(target)!.tree; const theirs = sourceCommit.tree;
+    const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = []; const resolved: string[] = [];
+    const bytes = (id: string) => Buffer.from(repo.objects[id], "base64");
+    for (const path of [...new Set([...Object.keys(baseTree), ...Object.keys(ours), ...Object.keys(theirs)])].sort()) {
+      const b = own(baseTree, path) ? baseTree[path] : null;
+      const o = own(ours, path) ? ours[path] : null;
+      const t = own(theirs, path) ? theirs[path] : null;
+      let pick = o === t ? o : b === o ? t : b === t ? o : undefined;
+      if (pick === undefined && b !== null && o !== null && t !== null) {
+        // Both sides edited the same text file: merge it line by line when the edits do not overlap.
+        const result = mergeText(bytes(b), bytes(o), bytes(t));
+        if (result) { const id = hashBytes(result); repo.objects[id] = Buffer.from(result).toString("base64"); pick = id; textMerged.push(path); }
+      }
+      if (pick === undefined && resolutions.has(path)) {
+        const choice = resolutions.get(path)!;
+        if (choice === null) pick = null;
+        else if (typeof choice === "object" && !(choice instanceof Uint8Array)) pick = choice.take === "target" ? o : t;
+        else { const data = Buffer.from(choice); const id = hashBytes(data); repo.objects[id] = data.toString("base64"); pick = id; }
+        resolved.push(path);
+      }
+      if (pick === undefined) conflicts.push(path);
+      else if (pick !== null) tree[path] = pick;
+    }
+    if (resolved.length !== resolutions.size) fail("invalid", "Resolutions are only for conflicting paths");
+    if (conflicts.length) return { status: "conflict", conflicts, base };
+    checkTree(tree);
+    const data = mode === "squash"
+      ? { parent: target, tree, author: cid, message: input.message, at: this.#at() }
+      : { parent: target, tree, author: cid, message: input.message, at: this.#at(), merged: source! };
+    const commit: Commit = { ...data, id: commitHash(data) };
+    if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
+    repo.branches[input.target] = commit.id;
+    return { status: "merged", commit, base, textMerged, resolved };
+  }
+  /**
+   * Open a pull request from `head` into `base` (writers). Both branches must exist, differ, and point at different
+   * commits; one open PR per base/head pair. Numbers are per repository and never reused.
+   */
+  openPullRequest(cid: string, orgId: string, repoId: string, input: { title: string; body?: string; base: string; head: string; draft?: boolean }): PullRequest {
+    return this.#run(cid, orgId, "repo:write", "pull.open", org => {
       const repo = this.#repo(org, repoId);
-      if (!own(repo.branches, input.source) || !own(repo.branches, input.target)) fail("not_found", "Branch not found");
-      const source = repo.branches[input.source]; const target = repo.branches[input.target];
-      if (input.expectedHead !== target) fail("conflict", "Branch head changed; reload before merging");
-      if (source === null) fail("invalid", "The source branch has no commits to merge");
-      const byId = new Map(repo.commits.map(c => [c.id, c]));
-      const sourceCommit = byId.get(source!)!;
-      const resolutions = this.#resolutions(input.resolutions);
-      const refuseResolutions = () => { if (resolutions.size) fail("invalid", "Resolutions are only for conflicting paths"); };
-      if (target !== null && ancestry(byId, target).has(source!)) { refuseResolutions(); return { status: "up-to-date", commit: byId.get(target)!, base: source }; }
-      if (target === null || ancestry(byId, source).has(target)) {
-        refuseResolutions();
-        repo.branches[input.target] = source;
-        return { status: "fast-forward", commit: sourceCommit, base: target };
-      }
-      if (typeof input.message !== "string" || !input.message.trim() || input.message.length > 4000) fail("invalid", "Merge message required (up to 4000 characters)");
-      const base = mergeBase(byId, target, source!);
-      const baseTree = base ? byId.get(base)!.tree : {};
-      const ours = byId.get(target)!.tree; const theirs = sourceCommit.tree;
-      const tree: Record<string, string> = {}; const conflicts: string[] = []; const textMerged: string[] = []; const resolved: string[] = [];
-      const bytes = (id: string) => Buffer.from(repo.objects[id], "base64");
-      for (const path of [...new Set([...Object.keys(baseTree), ...Object.keys(ours), ...Object.keys(theirs)])].sort()) {
-        const b = own(baseTree, path) ? baseTree[path] : null;
-        const o = own(ours, path) ? ours[path] : null;
-        const t = own(theirs, path) ? theirs[path] : null;
-        let pick = o === t ? o : b === o ? t : b === t ? o : undefined;
-        if (pick === undefined && b !== null && o !== null && t !== null) {
-          // Both sides edited the same text file: merge it line by line when the edits do not overlap.
-          const result = mergeText(bytes(b), bytes(o), bytes(t));
-          if (result) { const id = hashBytes(result); repo.objects[id] = Buffer.from(result).toString("base64"); pick = id; textMerged.push(path); }
-        }
-        if (pick === undefined && resolutions.has(path)) {
-          const choice = resolutions.get(path)!;
-          if (choice === null) pick = null;
-          else if (typeof choice === "object" && !(choice instanceof Uint8Array)) pick = choice.take === "target" ? o : t;
-          else { const data = Buffer.from(choice); const id = hashBytes(data); repo.objects[id] = data.toString("base64"); pick = id; }
-          resolved.push(path);
-        }
-        if (pick === undefined) conflicts.push(path);
-        else if (pick !== null) tree[path] = pick;
-      }
-      if (resolved.length !== resolutions.size) fail("invalid", "Resolutions are only for conflicting paths");
-      if (conflicts.length) return { status: "conflict", conflicts, base };
-      checkTree(tree);
-      const data = { parent: target, tree, author: cid, message: input.message, at: this.#at(), merged: source! };
-      const commit: Commit = { ...data, id: commitHash(data) };
-      if (!repo.commits.some(c => c.id === commit.id)) repo.commits.push(commit);
-      repo.branches[input.target] = commit.id;
-      return { status: "merged", commit, base, textMerged, resolved };
+      if (!input || typeof input !== "object") fail("invalid", "Pull request input required");
+      validName(input.base); validName(input.head);
+      if (input.base === input.head) fail("invalid", "Choose two different branches");
+      if (!own(repo.branches, input.base) || !own(repo.branches, input.head)) fail("not_found", "Branch not found");
+      if (repo.branches[input.head] === null) fail("invalid", "The head branch has no commits");
+      if (repo.branches[input.head] === repo.branches[input.base]) fail("invalid", "The branches point at the same commit");
+      if (typeof input.title !== "string" || !input.title.trim() || input.title.length > 256) fail("invalid", "Title required (up to 256 characters)");
+      const body = input.body ?? "";
+      if (typeof body !== "string" || body.length > 65536) fail("invalid", "Body up to 65536 characters");
+      const pulls = repo.pulls ?? (repo.pulls = []);
+      if (pulls.some(p => p.state === "open" && p.base === input.base && p.head === input.head)) fail("conflict", "An open pull request already covers these branches");
+      const now = this.#at();
+      const pr: PullRequest = { number: (repo.pullNumber = (repo.pullNumber ?? 0) + 1), title: input.title.trim(), body, author: cid, base: input.base, head: input.head, draft: input.draft === true, state: "open", createdAt: now, updatedAt: now, reviews: [] };
+      pulls.push(pr);
+      return structuredClone(pr);
     }, repoId);
+  }
+  /** Pull requests of a repository, optionally filtered by state (readers). */
+  pullRequests(cid: string, orgId: string, repoId: string, state: PullRequestState | "all" = "all"): PullRequest[] {
+    return this.#run(cid, orgId, "repo:read", "pull.list", org => (this.#repo(org, repoId).pulls ?? []).filter(p => state === "all" || p.state === state), repoId);
+  }
+  /** One pull request with the current heads of its branches (readers). */
+  pullRequest(cid: string, orgId: string, repoId: string, number: number): { pull: PullRequest; baseHead: string | null; headHead: string | null } {
+    return this.#run(cid, orgId, "repo:read", "pull.read", org => {
+      const repo = this.#repo(org, repoId);
+      const pull = this.#pull(repo, number);
+      return { pull, baseHead: repo.branches[pull.base] ?? null, headHead: repo.branches[pull.head] ?? null };
+    }, repoId);
+  }
+  /**
+   * Record a review (writers). Approving your own pull request is refused. Each review stands alone; the latest
+   * review per reviewer decides the approval count.
+   */
+  reviewPullRequest(cid: string, orgId: string, repoId: string, number: number, input: { state: ReviewState; body?: string }): PullRequest {
+    return this.#run(cid, orgId, "repo:write", `pull.review:#${Number(number)}:${String(input?.state)}`, org => {
+      const pull = this.#pull(this.#repo(org, repoId), number);
+      if (pull.state !== "open") fail("conflict", "The pull request is closed");
+      if (!["approved", "changes_requested", "commented"].includes(input?.state)) fail("invalid", "Review state must be approved, changes_requested or commented");
+      if (input.state === "approved" && pull.author === cid) fail("forbidden", "You cannot approve your own pull request");
+      const body = input.body ?? "";
+      if (typeof body !== "string" || body.length > 65536) fail("invalid", "Review body up to 65536 characters");
+      const now = this.#at();
+      pull.reviews.push({ cid, state: input.state, body, at: now });
+      pull.updatedAt = now;
+      return structuredClone(pull);
+    }, repoId);
+  }
+  /** Mark a draft pull request ready for review (its author or a writer). */
+  readyPullRequest(cid: string, orgId: string, repoId: string, number: number): PullRequest {
+    return this.#run(cid, orgId, "repo:write", `pull.ready:#${Number(number)}`, org => {
+      const pull = this.#pull(this.#repo(org, repoId), number);
+      if (pull.state !== "open") fail("conflict", "The pull request is closed");
+      pull.draft = false; pull.updatedAt = this.#at();
+      return structuredClone(pull);
+    }, repoId);
+  }
+  /** Close an open pull request without merging (writers). */
+  closePullRequest(cid: string, orgId: string, repoId: string, number: number): PullRequest {
+    return this.#run(cid, orgId, "repo:write", `pull.close:#${Number(number)}`, org => {
+      const pull = this.#pull(this.#repo(org, repoId), number);
+      if (pull.state !== "open") fail("conflict", "The pull request is not open");
+      pull.state = "closed"; pull.closedAt = pull.updatedAt = this.#at();
+      return structuredClone(pull);
+    }, repoId);
+  }
+  /**
+   * Merge an open pull request into its base (writers). Refused while it is a draft, while the latest review of any
+   * reviewer requests changes, or while approvals are short: a protected base needs one approval from someone other
+   * than the author. `expectedHead` is the compare-and-swap on the base head. Methods: merge (merge commit or
+   * fast-forward), squash (one commit on base), rebase (fast-forward only; refused when base has moved on).
+   * On a conflict nothing is written and the pull request stays open.
+   */
+  mergePullRequest(cid: string, orgId: string, repoId: string, number: number, input: { method: PullMergeMethod; expectedHead: string | null; message?: string }): MergeResult {
+    return this.#run(cid, orgId, "repo:write", `pull.merge:#${Number(number)}:${String(input?.method)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pull = this.#pull(repo, number);
+      if (pull.state !== "open") fail("conflict", "The pull request is not open");
+      if (pull.draft) fail("conflict", "Mark the pull request ready for review before merging");
+      if (!["merge", "squash", "rebase"].includes(input?.method)) fail("invalid", "Method must be merge, squash or rebase");
+      const latest = new Map<string, ReviewState>();
+      for (const r of pull.reviews) if (r.cid !== pull.author) latest.set(r.cid, r.state);
+      if ([...latest.values()].includes("changes_requested")) fail("conflict", "A reviewer requested changes");
+      const approvals = [...latest.values()].filter(s => s === "approved").length;
+      const required = repo.protectedBranches?.includes(pull.base) ? 1 : 0;
+      if (approvals < required) fail("forbidden", "Not enough approvals to merge into this branch");
+      if (input.method === "rebase") {
+        const byId = new Map(repo.commits.map(c => [c.id, c]));
+        const head = repo.branches[pull.head]!; const base = repo.branches[pull.base] ?? null;
+        if (base !== null && !ancestry(byId, head).has(base)) fail("conflict", "Rebase needs the head to contain the base; use merge or squash");
+        if (input.expectedHead !== base) fail("conflict", "Base branch head changed; reload before merging");
+        if (base === head) fail("invalid", "Nothing to merge");
+        const result = this.#mergeIn(repo, cid, { source: pull.head, target: pull.base, expectedHead: base, message: "rebase" }, "merge");
+        return this.#finishPull(pull, result, input.method);
+      }
+      const mode = input.method === "squash" ? "squash" : "merge";
+      const result = this.#mergeIn(repo, cid, { source: pull.head, target: pull.base, expectedHead: input.expectedHead, message: input.message ?? `Merge pull request #${pull.number} from ${pull.head}` }, mode);
+      return this.#finishPull(pull, result, input.method);
+    }, repoId);
+  }
+  #finishPull(pull: PullRequest, result: MergeResult, method: PullMergeMethod): MergeResult {
+    if (result.status === "merged" || result.status === "fast-forward") {
+      pull.state = "merged"; pull.mergedCommit = result.commit.id; pull.mergeMethod = method; pull.closedAt = pull.updatedAt = this.#at();
+    }
+    return result;
+  }
+  #pull(repo: Repository, number: number): PullRequest {
+    return (repo.pulls ?? []).find(p => p.number === number) ?? fail("not_found", "Pull request not found");
   }
   /**
    * Undo one earlier commit on a branch by writing a new commit; history is never rewritten. Each path the

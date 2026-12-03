@@ -21,7 +21,30 @@ export interface Repository {
   /** Branches that refuse direct commits and deletion; they change only by merge. Absent means none. */
   protectedBranches?: string[];
   commits: Commit[]; objects: Record<string, string>;
+  /** Pull requests in number order. Absent on repositories that never had one. */
+  pulls?: PullRequest[];
+  /** Last pull request number handed out; the next PR gets this + 1. */
+  pullNumber?: number;
 }
+/** open -> closed (closed without merging) or merged. A closed or merged PR is final. */
+export type PullRequestState = "open" | "closed" | "merged";
+export type ReviewState = "approved" | "changes_requested" | "commented";
+export interface PullReview { cid: string; state: ReviewState; body: string; at: string }
+export interface PullRequest {
+  number: number; title: string; body: string; author: string;
+  /** Branch that receives the change. */
+  base: string;
+  /** Branch whose head is proposed. It is read live: new commits on it show up in the PR. */
+  head: string;
+  draft: boolean; state: PullRequestState;
+  createdAt: string; updatedAt: string; closedAt?: string;
+  /** Set when merged: the commit now at the head of `base`, and the method used. */
+  mergedCommit?: string; mergeMethod?: PullMergeMethod;
+  /** Every review in order. The latest review per reviewer decides approval. */
+  reviews: PullReview[];
+}
+/** merge: merge commit (or fast-forward when possible); squash: one commit on base; rebase: fast-forward only. */
+export type PullMergeMethod = "merge" | "squash" | "rebase";
 export interface AuditEntry {
   sequence: number; actor: string; action: string; repoId?: string; at: string;
   previous: string | null; hash: string;

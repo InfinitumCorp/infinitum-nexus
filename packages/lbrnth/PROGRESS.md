@@ -616,3 +616,15 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   gate for store builds (STORE-LAUNCH-RULES section 5), and the live ID server redeploy.
 - No code changed this round. The `apps/lbrnth-android` gate last passed in the earlier 2026-12-03 round; it was not re-run because no
   Android file changed.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): pull requests (priority 3, service layer)
+- New in `src/service.ts` and `src/model.ts`: pull requests stored per repository (`pulls`, `pullNumber`). Open (writers),
+  list and read (readers), review (writers; approving your own PR is refused), ready, close, and merge.
+- Merge methods: `merge` (fast-forward or merge commit), `squash` (one commit on base, no second parent), `rebase`
+  (fast-forward only; refused when the head does not contain the base). A protected base needs one approval; drafts
+  cannot merge; a request-changes review by any reviewer blocks the merge. Conflicts write nothing and keep the PR open.
+- The merge body moved into `#mergeIn`, shared by `merge` and PR merges, so each PR action is one audited write.
+- Tests: `src/pulls.test.ts` (10 tests: open rules, reader refused, cross-org refused, approvals, protected base,
+  squash tree, rebase refusal, draft and closed states).
+- Not yet: HTTP command and client wiring, CODEOWNERS, required status checks, inline review comments, and the web UI.
+- Verified: `packages/lbrnth` typecheck clean; `pnpm test` 186/186.

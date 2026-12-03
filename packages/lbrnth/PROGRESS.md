@@ -644,3 +644,14 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   per-organization tenant checks.
 - Still open, waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob IDs, the real Labyrinth https host, the real HRVST endpoint,
   the HRVST consent decision for store builds, and the live ID server redeploy.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): code-scanning SARIF intake (item 8), first slice
+- New `src/code-scanning.ts`: parses SARIF 2.1.0 from a repository's CI and normalizes results to rule, level, message, a
+  repository-relative path and line. Strict input: other SARIF versions, no runs, more than 20 runs, more than 5000 results
+  and documents over 8 MiB are refused. Artifact URIs with a scheme, an absolute path, backslash, NUL or `..` segment are refused
+  with `CodeScanError`, so an upload cannot point readers at another tenant's files. Unknown levels become `warning`; control
+  characters are stripped from text fields.
+- Tests: `code-scanning.test.ts` 5/5.
+- Not yet wired: the upload route, per-repository storage of findings and the PR status check. That needs the service and schema
+  changes that come with the next item-8 slice.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 212/212 pass.

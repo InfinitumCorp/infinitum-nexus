@@ -655,3 +655,25 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Not yet wired: the upload route, per-repository storage of findings and the PR status check. That needs the service and schema
   changes that come with the next item-8 slice.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 212/212 pass.
+
+## Ship checklist (3 Dec 2026, 48-hour ship request)
+
+Done and verified on feat/labyrinth-platform-8h:
+- Section 0 Cognito: no sign-in path, provider, `COGNITO_*` setting or Amplify dependency is offered (`grep` over the repo;
+  remaining hits are guards and tests that prove Cognito is not offered, and docs that say it was removed).
+- `pnpm typecheck` clean and `pnpm test` 212/212 for `packages/lbrnth` (run on this commit).
+- `pnpm audit --prod` at the repo root: 0 advisories across 118 production dependencies.
+- Auth on every command route: `labyrinthCommand` authenticates the session before reading the body (`http.ts`, `node.ts`,
+  `host.ts`, `apps/lbrnth-host/src/worker.ts`).
+- Release notes: `packages/lbrnth/RELEASE-NOTES.md`.
+
+Open, not yet done in this round:
+- GitHub reports 4 high Dependabot alerts on the default branch (`main`). They were not checked on this branch; run the audit
+  against `main` before the merge.
+- Rate limits on the LABYRINTH worker (`apps/lbrnth-host`): none in code. Cloudflare rate-limit rules are a dashboard step.
+- The GitHub-parity feature set (git smart-HTTP, web app, PRs, issues, Actions runner, packages routes, Pages) is not built.
+  William must decide the ship scope: a limited first release (git hosting, repositories, sign-in) versus the full feature set.
+- Store rules (STORE-LAUNCH-RULES.md): HRVST always-on collection needs a consent gate before any store build. Not changed here
+  because section 5 is an open decision for William. Store builds of this product would need that gate.
+- Cumulus ID `provider=google|apple` hint and the live ID server redeploy are in infinitum-nexus, outside this repo.
+- Apple, Google Play and AdMob credentials are William's to supply. None were invented.

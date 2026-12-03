@@ -86,6 +86,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "open-pull": return session.openPullRequest(text(p.repo), { title: text(p.title), body: optionalText(p.body), base: text(p.base), head: text(p.head), draft: p.draft === undefined ? undefined : flag(p.draft) });
     case "pulls": return session.pullRequests(text(p.repo), pullState(p.state));
     case "pull": return session.pullRequest(text(p.repo), positive(p.number));
+    case "pull-codeowners": return session.pullCodeOwners(text(p.repo), positive(p.number));
     case "review-pull": return session.reviewPullRequest(text(p.repo), positive(p.number), { state: reviewState(p.state), body: optionalText(p.body) });
     case "ready-pull": return session.readyPullRequest(text(p.repo), positive(p.number));
     case "close-pull": return session.closePullRequest(text(p.repo), positive(p.number));

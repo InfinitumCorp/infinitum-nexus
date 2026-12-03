@@ -81,3 +81,17 @@ test("HTTP collaboration commands never cross organizations", async () => {
   error(() => foreign({ action: "star", repo: repo.id, starred: true }));
   assert.equal(send({ action: "issues", repo: repo.id, state: "all" }).length, 0);
 });
+
+test("HTTP pull-codeowners reports the owner gap for a changed path until its owner approves", async () => {
+  const { s, send, repo, base } = await setupRepo();
+  // main gains a CODEOWNERS file that names the session's own client as owner of f.txt, then the pull request opens.
+  const owner = s.account.cid;
+  send({ action: "commit", repo: repo.id, branch: "main", expectedHead: base.id, message: "owners", changes: { CODEOWNERS: `/f.txt @${owner}\n` } });
+  const pull = send({ action: "open-pull", repo: repo.id, title: "Add f", base: "main", head: "feature" });
+  const report = send({ action: "pull-codeowners", repo: repo.id, number: pull.number });
+  // HTTP paths live under products/<product>/; the owners file of that namespace governs them.
+  assert.equal(report.file, "products/veil/CODEOWNERS");
+  assert.deepEqual(report.changed, ["products/veil/f.txt"]);
+  assert.deepEqual(report.gaps, [{ path: "products/veil/f.txt", owners: [owner] }]);
+  error(() => send({ action: "pull-codeowners", repo: repo.id, number: 99 }), "not_found");
+});

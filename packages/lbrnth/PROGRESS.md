@@ -674,3 +674,19 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Not yet: REST paths, CODEOWNERS, required status checks, inline review comments, Projects, Discussions, Wiki, and the web UI.
 - Verified: `packages/lbrnth-client` typecheck clean (exit 0); `pnpm test` 8/8 pass (exit 0).
 - No Android target changed this round, so the Android gate was not re-run.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): CODEOWNERS (priority 3, service layer)
+- New `src/codeowners.ts`: GitHub-style CODEOWNERS parsing (last matching line wins, anchored and any-depth patterns, `*`, `?`, `**`,
+  directory patterns, comments; negations skipped). Malformed owners or an oversized file are refused, never silently dropped.
+- Owners are Labyrinth client ids (`@<cid>`). Team and email owners never match a client id, so their paths stay blocked
+  until the file names a client id. This keeps the gate closed by default.
+- `src/service.ts`: the owners file is read from the base branch, so a pull request cannot change its own owners. Files are read at
+  the repository root (`CODEOWNERS`, `docs/CODEOWNERS`) and in `products/<product>/` namespaces, which HTTP writes use. Changed paths
+  are diffed against the merge base. `mergePullRequest` refuses a merge while a changed owned path lacks an approval from one of its owners.
+  New read: `pullCodeOwners` (readers). HTTP action: `pull-codeowners`.
+- Not supported yet: `.github/CODEOWNERS` and `.labyrinth/CODEOWNERS`. The commit path rule (`validName`) requires each segment to start with a letter or
+  digit, so dot-directories cannot be stored. Allowing dot segments is a platform-wide path-security decision (it would also admit `.git`). Needs William or the CTO to decide.
+- Tests: `src/codeowners.test.ts` (7), `src/codeowners-merge.test.ts` (5), one HTTP test in `src/collaboration-http.test.ts`.
+- Not yet: client SDK wrapper for `pull-codeowners`, required status checks, inline review comments, and the web UI.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `pnpm test` 223/223 pass (exit 0).
+- No Android target changed this round, so the Android gate was not re-run.

@@ -7,6 +7,8 @@ import type { Visibility } from "./model.ts";
 import { checkAssignees, checkIssueBody, checkIssueTitle, checkLabelColor, checkLabelList, checkLabelName, checkMilestoneTitle, closingIssueNumbers, issueMentions, LABEL_PER_REPOSITORY_MAX, MILESTONES_PER_REPOSITORY_MAX } from "./issues.ts";
 import type { Issue, IssueCloseReason, IssueState, Label, Milestone, PullRequest, PullRequestState, PullMergeMethod, PullReview, ReviewState, CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
+import { changedPaths, CODEOWNERS_PATHS, codeOwnerGapsForNamespaces, parseCodeOwners } from "./codeowners.ts";
+import type { CodeOwnerGap } from "./codeowners.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
 import type { GitRef, GitRefs, GitService } from "./git-protocol.ts";
@@ -34,6 +36,22 @@ const checkTree = (tree: Record<string, string>) => {
   }
 };
 /** Every commit reachable from `id` through both parents, including `id`. */
+/** Nearest commit reachable from `head` that is also in `baseAncestors` (breadth first), or null when none. */
+const mergeBaseOf = (byId: Map<string, Commit>, head: string, baseAncestors: Set<string>): string | null => {
+  const queue = [head]; const seen = new Set<string>();
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (baseAncestors.has(id)) return id;
+    const c = byId.get(id);
+    if (!c) continue;
+    if (c.parent) queue.push(c.parent);
+    if (c.merged) queue.push(c.merged);
+  }
+  return null;
+};
+
 const ancestry = (byId: Map<string, Commit>, id: string | null): Set<string> => {
   const seen = new Set<string>(); const queue = id ? [id] : [];
   while (queue.length) {
@@ -587,6 +605,52 @@ export class Labyrinth {
     }, repoId);
   }
   /**
+   * CODEOWNERS status of a pull request (readers). The file is read from the base branch, so a pull request cannot
+   * change its own owners. `changed` are the paths the pull request adds to its merge base; `gaps` are changed paths
+   * whose owners have not approved yet. `file` is null when the base branch has no CODEOWNERS.
+   */
+  pullCodeOwners(cid: string, orgId: string, repoId: string, number: number): { file: string | null; changed: string[]; gaps: CodeOwnerGap[] } {
+    return this.#run(cid, orgId, "repo:read", `pull.codeowners:#${Number(number)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pull = this.#pull(repo, number);
+      return this.#codeOwnerReport(repo, pull, this.#approvers(pull));
+    }, repoId);
+  }
+  /** Client ids whose latest review on a pull request is an approval, never the author. */
+  #approvers(pull: PullRequest): string[] {
+    const latest = new Map<string, ReviewState>();
+    for (const r of pull.reviews) if (r.cid !== pull.author) latest.set(r.cid, r.state);
+    return [...latest].filter(([, s]) => s === "approved").map(([c]) => c);
+  }
+  /**
+   * Reads the base branch's CODEOWNERS files (repository root, and `products/<product>/` namespaces written over HTTP)
+   * and diffs the pull request head against its merge base.
+   */
+  #codeOwnerReport(repo: Repository, pull: PullRequest, approvers: string[]): { file: string | null; changed: string[]; gaps: CodeOwnerGap[] } {
+    const byId = new Map(repo.commits.map(c => [c.id, c]));
+    const baseTip = repo.branches[pull.base] ?? null;
+    const baseCommit = baseTip === null ? undefined : byId.get(baseTip);
+    const headTip = repo.branches[pull.head] ?? null;
+    const headCommit = headTip === null ? undefined : byId.get(headTip);
+    if (!baseCommit || !headCommit) return { file: null, changed: [], gaps: [] };
+    const sources = new Map<string, ReturnType<typeof parseCodeOwners>>();
+    let file: string | null = null;
+    for (const path of Object.keys(baseCommit.tree)) {
+      const rootFile = (CODEOWNERS_PATHS as readonly string[]).includes(path);
+      const productFile = /^products\/[^/]+\/CODEOWNERS$/.test(path);
+      if (!rootFile && !productFile) continue;
+      const key = productFile ? path.slice(0, -"CODEOWNERS".length) : "";
+      if (sources.has(key)) continue;
+      sources.set(key, parseCodeOwners(Buffer.from(repo.objects[baseCommit.tree[path]] ?? "", "base64").toString("utf8")));
+      file ??= path;
+    }
+    if (sources.size === 0) return { file: null, changed: [], gaps: [] };
+    const base = mergeBaseOf(byId, headTip!, ancestry(byId, baseTip));
+    const before = base === null ? {} : byId.get(base)!.tree;
+    const changed = changedPaths(before, headCommit.tree);
+    return { file, changed, gaps: codeOwnerGapsForNamespaces(sources, changed, approvers) };
+  }
+  /**
    * Record a review (writers). Approving your own pull request is refused. Each review stands alone; the latest
    * review per reviewer decides the approval count.
    */
@@ -642,6 +706,8 @@ export class Labyrinth {
       const approvals = [...latest.values()].filter(s => s === "approved").length;
       const required = repo.protectedBranches?.includes(pull.base) ? 1 : 0;
       if (approvals < required) fail("forbidden", "Not enough approvals to merge into this branch");
+      const owners = this.#codeOwnerReport(repo, pull, this.#approvers(pull)).gaps;
+      if (owners.length > 0) fail("forbidden", `Code owner approval required for ${owners.length} changed path(s)`);
       if (input.method === "rebase") {
         const byId = new Map(repo.commits.map(c => [c.id, c]));
         const head = repo.branches[pull.head]!; const base = repo.branches[pull.base] ?? null;

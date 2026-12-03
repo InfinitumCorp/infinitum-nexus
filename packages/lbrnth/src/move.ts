@@ -1,12 +1,19 @@
-import { hkdfSync } from "node:crypto";
+import { deriveLegacyV1Key, deriveOrgKey512 } from "./cipher512.ts";
 import { PostgresStorage } from "./postgres.ts";
 import type { SqlDatabase } from "./postgres.ts";
 
-/** Per-organization key, derived exactly as LabyrinthHost derives it. */
+/** 64-byte v2 per-organization key, derived exactly as LabyrinthHost derives it (32- or 64-byte root). */
 export function hostKeyForOrg(masterKey: Uint8Array): (orgId: string) => Uint8Array {
   const master = Buffer.from(masterKey);
-  if (master.length !== 32) throw new Error("Labyrinth master key must be 32 bytes");
-  return org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, 32));
+  if (master.length !== 32 && master.length !== 64) throw new Error("Labyrinth master key must be 32 or 64 bytes");
+  return org => new Uint8Array(deriveOrgKey512(master, org));
+}
+
+/** 32-byte legacy v1 key for reading old rows. Only a 32-byte root has one. */
+export function hostLegacyKeyForOrg(masterKey: Uint8Array): ((orgId: string) => Uint8Array) | undefined {
+  const master = Buffer.from(masterKey);
+  if (master.length !== 32) return undefined;
+  return org => new Uint8Array(deriveLegacyV1Key(master, org));
 }
 
 export interface MoveOptions {
@@ -46,8 +53,8 @@ export interface MoveReport {
  */
 export async function moveOrganizations(opts: MoveOptions): Promise<MoveReport> {
   const dryRun = opts.dryRun !== false;
-  const from = new PostgresStorage(opts.source, hostKeyForOrg(opts.sourceMasterKey));
-  const to = new PostgresStorage(opts.target, hostKeyForOrg(opts.targetMasterKey));
+  const from = new PostgresStorage(opts.source, hostKeyForOrg(opts.sourceMasterKey), hostLegacyKeyForOrg(opts.sourceMasterKey));
+  const to = new PostgresStorage(opts.target, hostKeyForOrg(opts.targetMasterKey), hostLegacyKeyForOrg(opts.targetMasterKey));
   await from.refresh();
   await to.refresh();
   const sourceOrgs = from.load();

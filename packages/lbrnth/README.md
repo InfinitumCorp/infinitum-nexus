@@ -3,10 +3,16 @@
 Private client code and artifact repositories, built into Infinitum products.
 By **Infinitum Corporation®**. Product id: **`LBRNTH`**; display name: **Labyrinth**.
 
-This package is a server-side SDK shared by VEIL, ODIN and other product backends.
-It is not an internal Infinitum source store, a public repository service, a Git
-remote, or a standalone deployed web application. Client organizations own their
-separate repository namespaces; no public visibility or anonymous reads exist.
+Labyrinth is Infinitum's own code-hosting platform: Infinitum's GitHub. It hosts
+Infinitum's repositories and those of client organizations. Each organization has its
+own namespace, storage, encryption key and access rules. Repositories are private by
+default, with per-repository visibility of private, internal or public.
+
+This package is the server-side core shared by VEIL, ODIN and other product backends:
+storage, auth, merge, release and usage. Git smart-HTTP, the standalone web app, pull
+requests, issues and the rest of the GitHub feature set are being built on top of it
+(see `PROGRESS.md`). Today there are no anonymous reads: public visibility is planned,
+not yet implemented.
 
 A shared browser workspace is available at `/labyrinth` in +SPCTR and Cumulus Mail.
 See [workspace build and operator guide](../../docs/LBRNTH-BUILD.md).
@@ -124,11 +130,32 @@ host's security logger; they do not mutate another client's audit history.
 
 Default `MemoryStorage` is ephemeral, for tests/local development only. Production
 hosts must configure durable storage. `EncryptedFileStorage` seals the **entire
-org payload**, including source, artifact bytes, commit metadata, team and audit,
-with AES-256-GCM and a fresh 96-bit nonce. AAD binds envelope version and org id.
+org payload**, including source, artifact bytes, commit metadata, team and audit.
 Only org ids and ciphertext envelope sizes remain visible in the snapshot manifest.
-Supply a different 32-byte key per client from a trusted secret manager. Keys are
-never serialized. Wrong keys and tampering fail closed. Do not print or commit keys.
+Keys are never serialized. Wrong keys and tampering fail closed. Do not print or commit keys.
+
+### 512-bit key material (`lbrnth-enc-v2`)
+
+This is **512-bit key material with a two-cipher cascade**. It is not a 512-bit cipher:
+there is no standard AES-512, and none is invented here.
+
+- The host root is `LBRNTH_MASTER_KEY`: 64 random bytes (512 bits, recommended) or 32 bytes
+  for existing deployments. Each organization key is 64 bytes, derived with HKDF-SHA-512
+  and the info label `Infinitum/LBRNTH/v2/org-key/<org>`.
+- Encryption is a cascade of two independent 256-bit keys, each with its own random 96-bit
+  nonce: AES-256-GCM over the payload, then ChaCha20-Poly1305 over that output. Both tags
+  are verified on read. Sub-keys come from HKDF-SHA-512 with distinct per-purpose and
+  per-org info labels (`.../aes-256-gcm/<org>`, `.../chacha20-poly1305/<org>`).
+- Integrity digests use SHA-512. Commit and audit hash ids keep SHA-256 so existing
+  history stays valid.
+- Snapshots are written as version 2. Rows are marked `format: "lbrnth-enc-v2"`.
+- v1 snapshots (AES-256-GCM only, 32-byte HKDF-SHA-256 keys) are read only with the legacy
+  key. A v1 row needs the legacy key, which for a 32-byte master is that same key, or
+  `LBRNTH_LEGACY_MASTER_KEY` (32 bytes) when the master is 64 bytes. Any save rewrites
+  every organization as v2, so a load followed by a save migrates the snapshot.
+- Security is bounded by the entropy of the root secret. A 32-byte root gives 256 bits of
+  entropy in total, however many bytes HKDF expands it to. Use a 64-byte root for the full
+  512-bit design. Never change the root for data already written, except through key rotation.
 
 Snapshot replacement writes a 0600 temporary file, flushes it, then atomically
 renames it. The service publishes memory only after a successful save. Content,

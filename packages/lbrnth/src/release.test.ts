@@ -43,7 +43,7 @@ test("deployment config fails closed until an operator supplies a canonical key 
     assert.equal(labyrinthFromEnvironment({ LBRNTH_MASTER_KEY: "" }, path), undefined);
     const canonical = masterKey(9);
     for (const bad of [canonical.slice(0, -1), `${canonical}\n`, ` ${canonical}`, Buffer.alloc(31, 9).toString("base64"), Buffer.alloc(33, 9).toString("base64"), canonical.replace(/=+$/, ""), "not-base64!!"]) {
-      assert.throws(() => labyrinthFromEnvironment({ LBRNTH_MASTER_KEY: bad }, path), /canonical base64 32-byte/);
+      assert.throws(() => labyrinthFromEnvironment({ LBRNTH_MASTER_KEY: bad }, path), /canonical base64 32 or 64-byte/);
     }
     const env: { LBRNTH_MASTER_KEY: string; LBRNTH_ENTITLED_ORGS?: string } = { LBRNTH_MASTER_KEY: canonical, LBRNTH_ENTITLED_ORGS: " org-a, org-b, , org-a " };
     const config = labyrinthFromEnvironment(env, path)!;

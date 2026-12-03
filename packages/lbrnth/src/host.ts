@@ -1,4 +1,5 @@
-import { createHash, hkdfSync } from "node:crypto";
+import { createHash } from "node:crypto";
+import { deriveLegacyV1Key, deriveOrgKey512 } from "./cipher512.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CidLabyrinth } from "./auth.ts";
 import type { CidAuthority, DelegationGrant, DelegationStore } from "./auth.ts";
@@ -15,8 +16,10 @@ import { Labyrinth } from "./service.ts";
 export interface LabyrinthHostOptions {
   /** Postgres (Supabase) with supabase/migrations/20261111_lbrnth_store.sql applied. */
   db: SqlDatabase;
-  /** 32-byte root secret. Per-organization keys are HKDF-derived exactly as in the file adapter. */
+  /** 64-byte (512-bit) or 32-byte root secret. Per-organization v2 keys are HKDF-SHA-512 derived. */
   masterKey: Uint8Array;
+  /** 32-byte root for reading legacy v1 rows; needed only when masterKey is 64 bytes and v1 rows remain. */
+  legacyMasterKey?: Uint8Array;
   /** The authoritative Cumulus://ID directory (RemoteCidDirectory in production). */
   directory: CidDirectory;
   /** Operator allowlist, in addition to active rows in lbrnth.entitlements. Read on every request. */
@@ -84,10 +87,16 @@ export class LabyrinthHost {
 
   constructor(options: LabyrinthHostOptions) {
     const master = Buffer.from(options.masterKey);
-    if (master.length !== 32) throw new Error("Labyrinth host requires a 32-byte master key");
+    if (master.length !== 32 && master.length !== 64) throw new Error("Labyrinth host requires a 32- or 64-byte master key");
+    const legacy = options.legacyMasterKey ?? (master.length === 32 ? master : undefined);
+    if (legacy && legacy.length !== 32) throw new Error("Labyrinth legacy master key must be 32 bytes");
     this.#opts = options;
     this.#clock = options.clock ?? (() => new Date());
-    this.#storage = new PostgresStorage(options.db, org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, 32)));
+    this.#storage = new PostgresStorage(
+      options.db,
+      org => new Uint8Array(deriveOrgKey512(master, org)),
+      legacy ? org => new Uint8Array(deriveLegacyV1Key(legacy, org)) : undefined,
+    );
   }
 
   #build(): Labyrinth {

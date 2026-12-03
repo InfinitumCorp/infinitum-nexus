@@ -75,7 +75,9 @@ export interface PullRequest {
   comments?: PullComment[];
 }
 /** A comment anchored to one line of one file at the head of a pull request. Comments are never deleted. */
-export interface PullComment { id: number; cid: string; path: string; line: number; body: string; at: string; resolved: boolean }
+export interface PullComment { id: number; cid: string; path: string; line: number; body: string; at: string; resolved: boolean; replies?: PullCommentReply[] }
+/** A reply in the thread of one inline comment. Numbered per comment; replies are never edited or deleted. */
+export interface PullCommentReply { id: number; cid: string; body: string; at: string }
 /** merge: merge commit (or fast-forward when possible); squash: one commit on base; rebase: fast-forward only. */
 export type PullMergeMethod = "merge" | "squash" | "rebase";
 export interface AuditEntry {

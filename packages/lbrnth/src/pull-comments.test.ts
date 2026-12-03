@@ -72,3 +72,32 @@ test("resolving: the author or a writer may resolve; another reader may not", ()
   assert.equal(lab.resolvePullComment("writer-1", "client-a", repo.id, 1, 1, true).comments![0].resolved, true);
   error(() => lab.resolvePullComment("writer-1", "client-a", repo.id, 1, 9, true), "not_found");
 });
+
+test("replies build a thread under one comment, numbered per comment, and keep the resolved state", () => {
+  const { lab, repo } = setup();
+  lab.commentOnPullRequest("reader-1", "client-a", repo.id, 1, note);
+  lab.commentOnPullRequest("reader-1", "client-a", repo.id, 1, { ...note, line: 2, body: "Second." });
+  const first = lab.replyToPullComment("alice", "client-a", repo.id, 1, 1, "Done in the next push.");
+  assert.deepEqual(first.comments![0].replies!.map(r => [r.id, r.cid, r.body]), [[1, "alice", "Done in the next push."]]);
+  assert.equal(first.comments![1].replies, undefined, "a reply lands only under its own comment");
+  const second = lab.replyToPullComment("reader-1", "client-a", repo.id, 1, 1, "Thanks.");
+  assert.deepEqual(second.comments![0].replies!.map(r => r.id), [1, 2]);
+  assert.equal(second.comments![0].resolved, false, "replying does not resolve the thread");
+});
+
+test("a reply needs a comment that exists, a non-empty body, and an open pull request", () => {
+  const { lab, repo } = setup();
+  lab.commentOnPullRequest("reader-1", "client-a", repo.id, 1, note);
+  error(() => lab.replyToPullComment("alice", "client-a", repo.id, 1, 99, "x"), "not_found");
+  for (const body of ["", "   ", "x".repeat(65537)]) error(() => lab.replyToPullComment("alice", "client-a", repo.id, 1, 1, body), "invalid");
+  lab.closePullRequest("alice", "client-a", repo.id, 1);
+  error(() => lab.replyToPullComment("alice", "client-a", repo.id, 1, 1, "late"), "conflict");
+});
+
+test("an outsider from another organization cannot reply to a comment", () => {
+  const { lab, repo } = setup();
+  lab.commentOnPullRequest("reader-1", "client-a", repo.id, 1, note);
+  assert.throws(() => lab.replyToPullComment("bob", "client-b", repo.id, 1, 1, "leak"));
+  const after = lab.replyToPullComment("alice", "client-a", repo.id, 1, 1, "still mine");
+  assert.equal(after.comments![0].replies!.length, 1, "the refused reply was not stored");
+});

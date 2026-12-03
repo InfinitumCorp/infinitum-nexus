@@ -694,6 +694,24 @@ export class Labyrinth {
       return structuredClone(pull);
     }, repoId);
   }
+  /**
+   * Reply in the thread of an inline comment (readers, like comments; open pull requests only). Replies are numbered per
+   * comment, and the body follows the same length rule as a comment. Replying does not change the resolved state.
+   */
+  replyToPullComment(cid: string, orgId: string, repoId: string, number: number, commentId: number, body: string): PullRequest {
+    return this.#run(cid, orgId, "repo:read", `pull.comment.reply:#${Number(number)}:${Number(commentId)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pull = this.#pull(repo, number);
+      if (pull.state !== "open") fail("conflict", "The pull request is not open");
+      const comment = (pull.comments ?? []).find(c => c.id === commentId) ?? fail("not_found", "Comment not found");
+      if (typeof body !== "string" || body.trim().length === 0 || body.length > 65536) fail("invalid", "Reply body is required, up to 65536 characters");
+      const now = this.#at();
+      const replies = comment.replies ??= [];
+      replies.push({ id: replies.length + 1, cid, body, at: now });
+      pull.updatedAt = now;
+      return structuredClone(pull);
+    }, repoId);
+  }
   /** Resolve or reopen an inline comment (writers, or the comment's author). */
   resolvePullComment(cid: string, orgId: string, repoId: string, number: number, commentId: number, resolved: boolean): PullRequest {
     return this.#run(cid, orgId, "repo:read", `pull.comment.resolve:#${Number(number)}:${Number(commentId)}`, org => {

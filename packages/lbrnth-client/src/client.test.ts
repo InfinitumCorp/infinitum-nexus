@@ -115,3 +115,14 @@ test("collaboration clients send the exact command the server validates, with th
   assert.deepEqual(sent[6], { action: "star", repo: "repo", starred: true, product: "veil" });
   assert.deepEqual(sent[7], { action: "watch", repo: "repo", watching: false, product: "veil" });
 });
+
+test("pull comment clients send resolve and reply commands with the product and CID bearer", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const client = createLabyrinthClient("veil", { endpoint: "https://cid.example/api/labyrinth", token: () => "cid-session", fetch: async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body))); return Response.json({ number: 3, title: "t", state: "open", base: "main", head: "feat" });
+  } });
+  await client.resolvePullComment("repo", 3, 2, true);
+  await client.replyToPullComment("repo", 3, 2, "Done.");
+  assert.deepEqual(sent[0], { action: "resolve-pull-comment", repo: "repo", number: 3, comment: 2, resolved: true, product: "veil" });
+  assert.deepEqual(sent[1], { action: "reply-pull-comment", repo: "repo", number: 3, comment: 2, body: "Done.", product: "veil" });
+});

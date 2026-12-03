@@ -74,6 +74,7 @@ export type LabyrinthCommand =
   | { action: "merge-pull"; repo: string; number: number; method?: MergeMethod; expectedHead: string | null; message?: string }
   | { action: "pull-codeowners"; repo: string; number: number }
   | { action: "comment-pull"; repo: string; number: number; path: string; line: number; body: string }
+  | { action: "reply-pull-comment"; repo: string; number: number; comment: number; body: string }
   | { action: "resolve-pull-comment"; repo: string; number: number; comment: number; resolved: boolean }
   | { action: "open-issue"; repo: string; title: string; body?: string }
   | { action: "issues"; repo: string; state?: IssueState }
@@ -200,6 +201,8 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     /** Inline review comment on one line of a file at the pull request head. */
     commentOnPullRequest: (repo: string, number: number, input: { path: string; line: number; body: string }) => send<PullRequest>({ action: "comment-pull", repo, number, ...input }),
     resolvePullComment: (repo: string, number: number, comment: number, resolved: boolean) => send<PullRequest>({ action: "resolve-pull-comment", repo, number, comment, resolved }),
+    /** Reply in the thread of an inline comment. */
+    replyToPullComment: (repo: string, number: number, comment: number, body: string) => send<PullRequest>({ action: "reply-pull-comment", repo, number, comment, body }),
     pullRequestCodeOwners: (repo: string, number: number) => send<{ file: string | null; changed: string[]; gaps: CodeOwnerGap[] }>({ action: "pull-codeowners", repo, number }),
     /** `expectedHead` is the target branch head the caller saw; a moved branch refuses the merge. */
     mergePullRequest: (repo: string, number: number, input: { expectedHead: string | null; method?: MergeMethod; message?: string }) => send<PullRequest>({ action: "merge-pull", repo, number, ...input }),

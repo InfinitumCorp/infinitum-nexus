@@ -735,3 +735,11 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Tests: `src/pull-comments.test.ts` (5 tests: placement and numbering, head-file rule, validation, closed PR, cross-org isolation, resolve rules) and `src/collaboration-comments-http.test.ts` (1 HTTP flow test).
 - Not yet: comment threads and replies, comments in the web UI, and required resolution before merge.
 - Verified: `packages/lbrnth` typecheck clean; `pnpm test` 230/230 pass. `packages/lbrnth-client` typecheck clean, 8/8 pass. `apps/lbrnth-host` typecheck clean, 10/10 pass. No Android target changed, so the Android gate was not re-run.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): replies in inline comment threads (priority 3)
+- `src/model.ts`: `PullCommentReply` (numbered per comment, never edited or deleted). `PullComment.replies` is optional, so stored comments still load.
+- `src/service.ts`: `replyToPullComment` (readers, open pull requests only). Replying does not change the resolved state. The body follows the comment length rule (1 to 65,536 characters).
+- HTTP: `reply-pull-comment`. Client: `replyToPullComment` in `packages/lbrnth-client`, with a wire-body test.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 234/234 pass. `packages/lbrnth-client` typecheck clean, 9/9 pass.
+- No Android target changed this round, so the Android gate was not re-run.
+- Still open: Git smart-HTTP pack transfer (still 501), public anonymous reads, Projects, Discussions, Wiki, and the web UI for comments and replies.

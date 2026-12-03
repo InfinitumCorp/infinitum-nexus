@@ -161,6 +161,7 @@ export class CidLabyrinth {
       pullCodeOwners: (repo: string, number: number) => call((cid, org) => this.#lab.pullCodeOwners(cid, org, repo, number)),
       commentOnPullRequest: (repo: string, number: number, input: Parameters<Labyrinth["commentOnPullRequest"]>[4]) => call((cid, org) => this.#lab.commentOnPullRequest(cid, org, repo, number, input)),
       resolvePullComment: (repo: string, number: number, comment: number, resolved: boolean) => call((cid, org) => this.#lab.resolvePullComment(cid, org, repo, number, comment, resolved)),
+      replyToPullComment: (repo: string, number: number, comment: number, body: string) => call((cid, org) => this.#lab.replyToPullComment(cid, org, repo, number, comment, body)),
       reviewPullRequest: (repo: string, number: number, input: Parameters<Labyrinth["reviewPullRequest"]>[4]) => call((cid, org) => this.#lab.reviewPullRequest(cid, org, repo, number, input)),
       readyPullRequest: (repo: string, number: number) => call((cid, org) => this.#lab.readyPullRequest(cid, org, repo, number)),
       closePullRequest: (repo: string, number: number) => call((cid, org) => this.#lab.closePullRequest(cid, org, repo, number)),

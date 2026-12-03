@@ -128,6 +128,8 @@ export class CidLabyrinth {
       deleteRepository: (repo: string, confirmName: string) => call((cid, org) => this.#lab.deleteRepository(cid, org, repo, confirmName)),
       uploadCodeScan: (repo: string, commit: string, sarif: string) => call((cid, org) => this.#lab.uploadCodeScan(cid, org, repo, commit, sarif)),
       codeScans: (repo: string, commit?: string) => call((cid, org) => this.#lab.codeScans(cid, org, repo, commit)),
+      setCommitStatus: (repo: string, commit: string, input: { context: unknown; state: unknown; description?: unknown }) => call((cid, org) => this.#lab.setCommitStatus(cid, org, repo, commit, input)),
+      commitStatuses: (repo: string, commit: string, required?: readonly string[]) => call((cid, org) => this.#lab.commitStatuses(cid, org, repo, commit, required)),
       commit: (repo: string, input: CommitInput) => call((cid, org) => this.#lab.commit(cid, org, repo, input)),
       readFile: (repo: string, commit: string, path: string) => call((cid, org) => this.#lab.readFile(cid, org, repo, commit, path)),
       history: (repo: string, branch?: string, limit?: number, before?: string) => call((cid, org) => this.#lab.history(cid, org, repo, branch, limit, before)),

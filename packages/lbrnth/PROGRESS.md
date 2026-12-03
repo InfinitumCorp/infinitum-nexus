@@ -719,3 +719,21 @@ Open, not yet done in this round:
   - PR status check for code-scanning results (needs the item-5 checks path).
   - Live ID server redeploy (needs his OK) and Apple/Google/AdMob credentials (his to supply).
   - HRVST consent gate before any store build (section 5 decision).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): commit statuses and the code-scanning gate (items 5 and 8)
+- New `src/commit-status.ts`: status contexts (`[A-Za-z0-9._/-]`, 1 to 100 characters, no empty or `..`-style segments), the four
+  states, plain-text descriptions (control characters replaced, 140 characters at most), the code-scanning gate and the rollup.
+  The rollup reuses `rollupRequiredChecks` from `ci.ts`; with no required list every reported context is required, and no
+  statuses at all is `pending`, never a pass.
+- Service: `setCommitStatus` (writers) and `commitStatuses` (readers, optional required list). Statuses live on the repository
+  inside the encrypted organization snapshot, capped at 500 per repository with the newest kept. Both run through the audit path,
+  which records the action and repository only.
+- A code-scanning upload now also sets the `labyrinth/code-scanning` status on its commit: failure when any error-level finding
+  exists, success otherwise. The upload response includes `status`.
+- Routes: `commit-status` (`repo`, `commit`, `context`, `state`, `description`) and `commit-statuses` (`repo`, `commit`), with
+  session wrappers in `auth.ts`.
+- Tests: `commit-status.test.ts` and `commit-status-store.test.ts` (21 total): context and state validation, description limits,
+  latest-per-context, rollup cases, gate behaviour, tenant isolation (another organization gets an error), the 500 cap.
+- Not yet done: the PR status check that reads these results on a pull request (it needs the item-3 pull request model on this
+  branch) and a Labyrinth UI panel for statuses.
+- Verified: `pnpm typecheck` clean; `pnpm test` 240/240 for `packages/lbrnth`.

@@ -1,5 +1,6 @@
 import type { LabyrinthLimits } from "./limits.ts";
 import type { CodeScanRecord } from "./code-scanning.ts";
+import type { StoredCommitStatus } from "./commit-status.ts";
 /** Labyrinth — Infinitum Corporation®. No client repository is public. */
 export const LBRNTH = Object.freeze({ id: "LBRNTH", name: "Labyrinth", wordmark: "Labyrinth *LBRNTH", publisher: "Infinitum Corporation®" } as const);
 export type Role = "owner" | "admin" | "writer" | "reader";
@@ -17,6 +18,8 @@ export interface Repository {
   protectedBranches?: string[];
   /** Code-scanning uploads (item 8), newest last, capped at CODE_SCAN_RECORDS. Absent means none. */
   codeScans?: CodeScanRecord[];
+  /** Commit statuses (CI results and the code-scanning gate), newest last, capped at COMMIT_STATUS_MAX. */
+  statuses?: StoredCommitStatus[];
   commits: Commit[]; objects: Record<string, string>;
 }
 export interface AuditEntry {

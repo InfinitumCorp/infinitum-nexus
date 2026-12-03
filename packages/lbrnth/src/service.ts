@@ -9,6 +9,8 @@ import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
 import { assertPushClean, SecretPushBlockedError } from "./secret-scan.ts";
 import { CODE_SCAN_RECORDS, CodeScanError, codeScanRecord, parseSarif } from "./code-scanning.ts";
+import { CODE_SCANNING_CONTEXT, COMMIT_STATUS_MAX, CommitStatusError, cleanStatusDescription, codeScanStatus, commitRollup, latestStatuses, validStatusContext, validStatusState } from "./commit-status.ts";
+import type { StoredCommitStatus } from "./commit-status.ts";
 import type { ScannedFile } from "./secret-scan.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
@@ -769,9 +771,13 @@ export class Labyrinth {
         if (err instanceof CodeScanError) fail("invalid", err.message);
         throw err;
       }
-      const record = codeScanRecord(commitId, this.#at(), findings);
+      const at = this.#at();
+      const record = codeScanRecord(commitId, at, findings);
       repo.codeScans = [...(repo.codeScans ?? []), record].slice(-CODE_SCAN_RECORDS);
-      return { commit: record.commit, tools: record.tools, counts: record.counts, total: record.total, truncated: record.truncated };
+      // The upload also sets the code-scanning gate on the commit, so a PR can require it.
+      const gate = codeScanStatus(record.counts, record.total);
+      this.#pushStatus(repo, { commit: commitId, context: CODE_SCANNING_CONTEXT, state: gate.state, description: gate.description, at });
+      return { commit: record.commit, tools: record.tools, counts: record.counts, total: record.total, truncated: record.truncated, status: gate.state };
     }, repoId);
   }
   /** Stored code-scanning uploads for a repository, optionally only those for one commit. Readers. */
@@ -780,6 +786,40 @@ export class Labyrinth {
       const repo = this.#repo(org, repoId);
       return (repo.codeScans ?? []).filter(r => commitId === undefined || r.commit === commitId);
     }, repoId);
+  }
+  /**
+   * Reports a named status (CI job, external check) on a commit. Writers only. Context and description are
+   * validated; the newest status per context is what the rollup reads.
+   */
+  setCommitStatus(cid: string, orgId: string, repoId: string, commitId: string, input: { context: unknown; state: unknown; description?: unknown }) {
+    return this.#run(cid, orgId, "repo:write", "commit-status.set", org => {
+      const repo = this.#repo(org, repoId);
+      this.#commit(repo, commitId);
+      let status;
+      try {
+        status = { commit: commitId, context: validStatusContext(input.context), state: validStatusState(input.state), description: cleanStatusDescription(input.description), at: this.#at() };
+      } catch (err) {
+        if (err instanceof CommitStatusError) fail("invalid", err.message);
+        throw err;
+      }
+      this.#pushStatus(repo, status);
+      return status;
+    }, repoId);
+  }
+  /**
+   * The statuses for one commit (newest per context) and their rollup. With `required`, only those contexts
+   * decide the rollup; a required context with no status is pending. Readers.
+   */
+  commitStatuses(cid: string, orgId: string, repoId: string, commitId: string, required?: readonly string[]) {
+    return this.#run(cid, orgId, "repo:read", "commit-status.read", org => {
+      const repo = this.#repo(org, repoId);
+      this.#commit(repo, commitId);
+      const statuses = latestStatuses(repo.statuses ?? [], commitId);
+      return { commit: commitId, statuses, state: commitRollup(statuses, required) };
+    }, repoId);
+  }
+  #pushStatus(repo: Repository, status: StoredCommitStatus) {
+    repo.statuses = [...(repo.statuses ?? []), status].slice(-COMMIT_STATUS_MAX);
   }
   /** Trusted auth adapter records credential issuance without storing any bearer in audit. */
   recordCredentialIssue(cid: string, orgId: string) {

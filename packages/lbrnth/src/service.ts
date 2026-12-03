@@ -2,6 +2,8 @@ import { validReleaseText, validAssetName, decodeAssetContent, releaseSummary, R
 import type { StoredRelease, StoredAsset } from "./releases.ts";
 import { putSecret, secretSummaries, validSecretName, validSecretValue } from "./secrets.ts";
 import type { SecretSummary } from "./secrets.ts";
+import { CODE_SEARCH_MAX_MATCHES, codeSearchQueryError, searchDefaultBranches } from "./code-search.ts";
+import type { CodeSearchResult } from "./code-search.ts";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import type { LabyrinthLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
@@ -732,6 +734,18 @@ export class Labyrinth {
       }
       return { matches, truncated, skipped };
     }, repoId);
+  }
+  /**
+   * Literal search over the default branch of every repository in this organization (code-search.ts). Reader
+   * role or above. Only this organization's repositories are passed in, so no other tenant can appear in results.
+   */
+  searchCode(cid: string, orgId: string, query: string, limit = CODE_SEARCH_MAX_MATCHES): CodeSearchResult {
+    return this.#run(cid, orgId, "repo:read", "search.code", (org): CodeSearchResult => {
+      const problem = codeSearchQueryError(query);
+      if (problem !== null) fail("invalid", problem);
+      if (!Number.isInteger(limit) || limit < 1 || limit > CODE_SEARCH_MAX_MATCHES) fail("invalid", `limit must be 1-${CODE_SEARCH_MAX_MATCHES}`);
+      return searchDefaultBranches(org.repositories, query as string, limit);
+    });
   }
   /**
    * Every file under `folder` in one version as an uncompressed, deterministic ZIP (names are relative to the folder).

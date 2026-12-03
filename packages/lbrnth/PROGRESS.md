@@ -852,3 +852,16 @@ Open, not yet done in this round:
   isolation, shared-bytes safety on delete, unknown kind).
 - Verified: `packages/lbrnth` typecheck clean, `pnpm test` 280/280; `apps/spectre` and `apps/lbrnth-host` typecheck clean.
 - Not built: the npm registry wire protocol (`npm install` from Labyrinth needs a packument route), container images, and a UI.
+
+## 2026-12-03 (feat/labyrinth-platform-8h): organization code search (item 7)
+- New `src/code-search.ts`: literal, case-insensitive search over the default branch (`main`) of every repository in ONE
+  organization. The service passes only that organization's repositories, so no other tenant can appear in results.
+- Service `searchCode` (reader role or above, audited as `search.code` with no query text in the log). Route `code-search`
+  in `http.ts`; session wrapper `searchCode` in `auth.ts`.
+- Budgets: 200 matches, 20 000 files, 64 MiB scanned, 1 MiB per file. Binary, NUL-containing and non-UTF-8 files are
+  counted in `skipped`. Empty repositories are counted in `repositoriesSkipped`, not as errors. Feature branches are not searched.
+- Tests: `code-search.test.ts` 11/11 (query rules, order and line numbers, regex characters are plain text, default-branch
+  only, cross-tenant isolation, non-member refusal, audit without query text, limits and truncation, skipped blobs, empty repo).
+- Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 291/291 (was 280 before this slice); `apps/spectre` and
+  `apps/lbrnth-host` `pnpm typecheck` clean.
+- Not done: search across non-default branches, symbol or regex search, and an index (the scan is linear in repository size).

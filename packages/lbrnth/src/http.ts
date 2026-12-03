@@ -48,6 +48,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "protect-branch": return session.setBranchProtection(text(p.repo), text(p.name), p.protect === true ? true : p.protect === false ? false : invalid());
     case "delete-branch": return session.deleteBranch(text(p.repo), text(p.name), head(p.expectedHead));
     case "rename-branch": return session.renameBranch(text(p.repo), text(p.name), text(p.to), head(p.expectedHead));
+    case "code-search": return session.searchCode(text(p.query), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "search": return session.search(text(p.repo), text(p.commit), text(p.query), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "tag": return session.createTag(text(p.repo), text(p.name), text(p.commit));
     case "revert": return session.revert(text(p.repo), { branch: text(p.branch), commit: text(p.commit), expectedHead: head(p.expectedHead), message: p.message === undefined ? undefined : text(p.message) });

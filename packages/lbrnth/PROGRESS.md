@@ -1,5 +1,25 @@
 # Labyrinth *LBRNTH — build progress
 
+## 2026-12-03 02:11 MSK round check (feat/labyrinth-8h-claude-build)
+
+Checked, no product code changed this round:
+- Section 0 (Cognito): no Cognito sign-in path, provider, dependency or Amplify package remains in packages/cid, apps/spectre,
+  the Labyrinth page or pnpm-lock.yaml. Remaining hits are the guards and tests that prove Cognito is not offered
+  (`social.test.ts`, `id-provider.http.test.ts`, `cumulus-apple` configuration tests) and docs that say it was removed.
+- Labyrinth host: `pnpm test` 149/149 and `pnpm typecheck` clean (packages/lbrnth).
+- Android gate, Labyrinth target `apps/lbrnth-android` (app.infinitum.lbrnth, targetSdk 35): `assembleDebug`,
+  `testDebugUnitTest` (up to date, passed earlier) and `lintDebug` BUILD SUCCESSFUL. Debug APK installed on the connected
+  TECNO KM4 (14840705AJ005129), launched, process alive, 0 `FATAL EXCEPTION` in logcat. Nothing built is committed.
+- Origin Labyrinth branches reviewed against HEAD, nothing brought in:
+  - `feat/lbrnth-postgres-host`, `feat/labyrinth-complete-build`, `feat/lbrnth-integrations`: superseded. HEAD already has
+    `apps/lbrnth-host` with `pg.ts`, `worker.ts` and `move-cli.ts`, and the Labyrinth deploy and runtime. Cherry-picking the older
+    commits would conflict with newer code and re-add removed paths.
+  - `origin/labyrinth-issuer-tokens`: its own commit message says "MERGE AT CUT-OVER, NOT BEFORE" (+SPCTR client mode at the
+    Cumulus://ID cut-over). Not merged now; it waits for that cut-over.
+  - `fix/lbrnth-ui-embedded`, `fix/lbrnth-relay-redirect`, `feat/lbrnth-openclaw`: already in HEAD.
+- Store-review items still open (need William): HRVST consent gate for any store build that sets `HRVST_USAGE_ENDPOINT`
+  (see docs/play-data-safety.md); live ID server redeploy (needs his OK); AdMob production IDs (TEST IDs in use).
+
 ## 2026-12-03 store launch rules (feat/labyrinth-8h-claude-build)
 
 Done:

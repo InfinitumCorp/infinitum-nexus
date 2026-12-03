@@ -2,6 +2,7 @@ import { labyrinthProduct } from "@infinitum/lbrnth-client";
 import { CidLabyrinth } from "./auth.ts";
 import type { CommitInput, MergeResolution, Role, Scope } from "./model.ts";
 import { LabyrinthError } from "./model.ts";
+import { gitService } from "./git-protocol.ts";
 const invalid = (): never => { throw new LabyrinthError("invalid", "Invalid Labyrinth command"); };
 const text = (v: unknown): string => typeof v === "string" && v.length > 0 && v.length <= 4000 ? v : invalid();
 const content = (value: unknown, encoding: unknown): string | Uint8Array => {
@@ -48,6 +49,7 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "protect-branch": return session.setBranchProtection(text(p.repo), text(p.name), p.protect === true ? true : p.protect === false ? false : invalid());
     case "delete-branch": return session.deleteBranch(text(p.repo), text(p.name), head(p.expectedHead));
     case "rename-branch": return session.renameBranch(text(p.repo), text(p.name), text(p.to), head(p.expectedHead));
+    case "git-refs": return session.gitRefs(text(p.repo), gitService(p.service), text(p.expectedOrg));
     case "search": return session.search(text(p.repo), text(p.commit), text(p.query), p.limit === undefined ? undefined : typeof p.limit === "number" ? p.limit : invalid());
     case "tag": return session.createTag(text(p.repo), text(p.name), text(p.commit));
     case "revert": return session.revert(text(p.repo), { branch: text(p.branch), commit: text(p.commit), expectedHead: head(p.expectedHead), message: p.message === undefined ? undefined : text(p.message) });

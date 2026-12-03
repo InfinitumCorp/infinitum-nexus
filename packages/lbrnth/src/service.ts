@@ -7,6 +7,7 @@ import type { CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthO
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { blameText, mergeText, unifiedPatch } from "./textmerge.ts";
 import { zipStore } from "./zip.ts";
+import type { GitRef, GitRefs, GitService } from "./git-protocol.ts";
 /** Total patch text one diff may return; later files get `patch: null`. */
 const LINE_BREAK = /\r?\n/;
 const PATCH_BUDGET = 1024 * 1024;
@@ -162,6 +163,21 @@ export class Labyrinth {
     this.#audit(org, cid, action, repoId);
     this.#save(org);
     return structuredClone(result);
+  }
+  /**
+   * Refs for a git smart-HTTP advertisement. Upload needs repo:read; receive needs repo:write.
+   * The default branch is `main` when it exists. Every call is audited like other reads.
+   */
+  gitRefs(cid: string, orgId: string, repoId: string, service: GitService): GitRefs {
+    const scope: Scope = service === "git-receive-pack" ? "repo:write" : "repo:read";
+    return this.#run(cid, orgId, scope, `git.refs:${service}`, org => {
+      const repo = this.#repo(org, repoId);
+      const refs: GitRef[] = [];
+      for (const [name, id] of Object.entries(repo.branches)) if (id) refs.push({ name: `refs/heads/${name}`, id });
+      for (const [name, id] of Object.entries(repo.tags)) refs.push({ name: `refs/tags/${name}`, id });
+      refs.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      return { head: repo.branches.main ? "main" : null, refs };
+    }, repoId);
   }
   #repo(org: Organization, repoId: string) { return org.repositories.find(r => r.id === repoId) ?? fail("not_found", "Repository not found"); }
   #commit(repo: Repository, id: string) { return repo.commits.find(c => c.id === id) ?? fail("not_found", "Commit not found"); }

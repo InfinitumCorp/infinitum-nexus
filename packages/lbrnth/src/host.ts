@@ -9,6 +9,8 @@ import { LABYRINTH_HTTP_LIMIT, labyrinthCommand, labyrinthErrorStatus, labyrinth
 import type { LabyrinthLimits } from "./limits.ts";
 import { LabyrinthError } from "./model.ts";
 import type { Scope } from "./model.ts";
+import { GIT_PATH, gitAdvertisement, gitBasicToken } from "./git-protocol.ts";
+import type { GitRefs } from "./git-protocol.ts";
 import { LabyrinthStorageConflict, PostgresStorage } from "./postgres.ts";
 import type { SqlDatabase, SqlQueryable } from "./postgres.ts";
 import { Labyrinth } from "./service.ts";
@@ -241,4 +243,42 @@ export async function serveLabyrinthHost(req: IncomingMessage, res: ServerRespon
   try { command = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return respond(400, { error: "Labyrinth request denied" }); }
   const out = await host.run(token, command);
   respond(out.status, out.body);
+}
+
+/**
+ * Git smart-HTTP for /git/<org>/<repo>.git/... on the hosted service. Only the ref advertisement
+ * (info/refs) is served. Pack transfer (git-upload-pack, git-receive-pack POST) answers 501 until
+ * it is implemented. Auth: HTTP Basic with a Cumulus ID token or repository bearer as the password.
+ * The token's organization must match the organization in the URL.
+ */
+export async function serveGitHttp(req: IncomingMessage, res: ServerResponse, host: LabyrinthHost | undefined): Promise<void> {
+  const send = (status: number, body: string | null, headers: Record<string, string> = {}) => {
+    res.writeHead(status, { "cache-control": "no-cache", "x-content-type-options": "nosniff", ...headers });
+    res.end(body ?? undefined);
+  };
+  const json = (status: number, error: string, headers: Record<string, string> = {}) =>
+    send(status, JSON.stringify({ error }), { "content-type": "application/json", ...headers });
+  const url = new URL(req.url ?? "/", "http://git.invalid");
+  const m = url.pathname.match(GIT_PATH);
+  if (!m) return json(404, "Not found");
+  const [, orgId, repoId, route] = m;
+  const challenge = { "www-authenticate": 'Basic realm="Labyrinth"' };
+  const auth = req.headers.authorization ?? null;
+  const token = gitBasicToken(auth) ?? labyrinthToken(auth);
+  if (!token) return json(401, "Cumulus ID sign-in required", challenge);
+  if (route !== "info/refs") {
+    if (req.method !== "POST") return json(405, "POST required");
+    // Drain the body, then refuse: pack transfer is not implemented yet.
+    for await (const _chunk of req) { /* discard */ }
+    return json(501, "Git pack transfer is not available yet");
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return json(405, "GET required");
+  const service = url.searchParams.get("service");
+  if (service !== "git-upload-pack" && service !== "git-receive-pack") return json(403, "Dumb HTTP is not supported; use smart HTTP");
+  if (!host) return json(503, "Labyrinth is not configured");
+  const out = await host.run(token, { product: "LBRNTH", action: "git-refs", repo: repoId, service, expectedOrg: orgId });
+  if (out.status !== 200) return json(out.status === 401 ? 401 : out.status, "Labyrinth request denied", out.status === 401 ? challenge : {});
+  const state = out.body as GitRefs;
+  const body = gitAdvertisement(service, state);
+  send(200, req.method === "HEAD" ? null : body.toString("binary"), { "content-type": `application/x-${service}-advertisement` });
 }

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Labyrinth } from "./service.ts";
 import { LabyrinthError } from "./model.ts";
+import type { GitService } from "./git-protocol.ts";
 import type { CherryPickInput, CommitInput, LabyrinthOptions, MergeInput, RenameInput, RestoreInput, RevertInput, Role, Scope, LabyrinthStorage } from "./model.ts";
 import { labyrinthProduct } from "@infinitum/lbrnth-client";
 
@@ -123,6 +124,11 @@ export class CidLabyrinth {
     };
     return {
       repositories: () => call((cid, org) => this.#lab.repositories(cid, org)),
+      /** The token's organization must equal `expectedOrg` from the URL; otherwise forbidden. */
+      gitRefs: (repo: string, service: GitService, expectedOrg: string) => call((cid, org) => {
+        if (org !== expectedOrg) throw new LabyrinthError("forbidden", "Repository is not in this Cumulus ID organization");
+        return this.#lab.gitRefs(cid, org, repo, service);
+      }),
       createRepository: (name: string) => call((cid, org) => this.#lab.createRepository(cid, org, name)),
       renameRepository: (repo: string, name: string) => call((cid, org) => this.#lab.renameRepository(cid, org, repo, name)),
       deleteRepository: (repo: string, confirmName: string) => call((cid, org) => this.#lab.deleteRepository(cid, org, repo, confirmName)),

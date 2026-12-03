@@ -577,3 +577,12 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
   per-organization tenant checks.
 - Still open, waiting on William (see `_WILLIAM-6H-QUEUE.md`): production AdMob IDs, the real Labyrinth https host, the real HRVST endpoint,
   the HRVST consent decision for store builds, and the live ID server redeploy.
+
+## 2026-12-03 (feat/labyrinth-8h-claude-build): git smart-HTTP ref advertisement (slice 1 of priority 1)
+- New `src/git-protocol.ts`: pkt-line encoding, `info/refs` advertisement for `git-upload-pack` and `git-receive-pack`, Basic-auth token parsing, and the `/git/<org>/<repo>.git/...` path match.
+- `Labyrinth.gitRefs` (service.ts) reads branches and tags through the existing audited `#run` path: upload needs `repo:read`, receive needs `repo:write`. Default HEAD is `main` when it exists.
+- `LabyrinthHost` command `git-refs` takes `expectedOrg`. The token's organization must equal the URL organization, otherwise 403. `serveGitHttp` (host.ts) is routed from `apps/lbrnth-host/src/server.ts` at `GET /git/<org>/<repo>.git/info/refs`.
+- Not implemented, answered 501 after auth: `POST git-upload-pack` and `POST git-receive-pack`. So `git clone` does NOT work yet. Pack negotiation and pack generation/ingest are the next slice.
+- Design finding: Labyrinth commit ids are SHA-256 hex (64 chars), not git's default SHA-1. The advertisement declares `object-format=sha256`. Stock git clients need a sha256 repository format to use it, so the wire format needs a decision before pack work starts.
+- Tests: `src/git-protocol.test.ts` (7 tests, pkt-line, advertisement shape, invalid refs refused, Basic token, path) and `src/git-refs.test.ts` (4 tests, tenant isolation across client orgs, receive needs write, denied read refuses).
+- Verified: `packages/lbrnth` `pnpm typecheck` clean, `pnpm test` 168/168 pass. `apps/lbrnth-host` `pnpm typecheck` clean, `pnpm test` 10/10 pass.

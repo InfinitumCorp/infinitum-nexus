@@ -30,6 +30,8 @@ export interface Issue { number: number; title: string; state: string; labels?: 
 export interface IssueLabel { name: string; color?: string; description?: string }
 export interface CodeOwnerGap { path: string; owners: string[]; approved: boolean; [key: string]: unknown }
 export interface IssueMilestone { title: string; description?: string; dueOn?: string; [key: string]: unknown }
+export interface WikiPageSummary { slug: string; title: string; revision: number; updatedAt: string; updatedBy: string; [key: string]: unknown }
+export interface WikiPage extends WikiPageSummary { body: string; history: Array<{ revision: number; cid: string; at: string; title: string; body: string }> }
 export interface RepositorySession { cid: string; organization: { id: string; name: string; admin: boolean } | null; scopes: string[]; delegated: boolean }
 export type LabyrinthCommand =
   | { action: "commit"; repo: string; changes: ArtifactChanges; expectedHead: string | null; message: string; branch?: string }
@@ -88,6 +90,9 @@ export type LabyrinthCommand =
   | { action: "issue-labels" | "issue-assignees"; repo: string; number: number; labels?: string[]; assignees?: string[] }
   | { action: "create-milestone"; repo: string; title: string; description?: string; dueOn?: string }
   | { action: "issue-milestone"; repo: string; number: number; milestone: string | null }
+  | { action: "wiki-pages"; repo: string }
+  | { action: "wiki-page" | "delete-wiki-page"; repo: string; slug: string }
+  | { action: "save-wiki-page"; repo: string; slug?: string; title: string; body?: string; expectedRevision?: number }
   | { action: "provision" }
   | { action: "token" }
   | { action: "consent"; scopes: ("repo:read" | "repo:write" | "repo:admin")[] };
@@ -222,5 +227,11 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     milestones: (repo: string) => send<IssueMilestone[]>({ action: "milestones", repo }),
     createMilestone: (repo: string, input: { title: string; description?: string; dueOn?: string }) => send<IssueMilestone>({ action: "create-milestone", repo, ...input }),
     setIssueMilestone: (repo: string, number: number, milestone: string | null) => send<Issue>({ action: "issue-milestone", repo, number, milestone }),
+    /** Wiki pages by title, without bodies or history. */
+    wikiPages: (repo: string) => send<WikiPageSummary[]>({ action: "wiki-pages", repo }),
+    wikiPage: (repo: string, slug: string) => send<WikiPage>({ action: "wiki-page", repo, slug }),
+    /** Creates a page, or edits it when `slug` exists. Pass `expectedRevision` to refuse a save over someone else's change. */
+    saveWikiPage: (repo: string, input: { slug?: string; title: string; body?: string; expectedRevision?: number }) => send<WikiPage>({ action: "save-wiki-page", repo, ...input }),
+    deleteWikiPage: (repo: string, slug: string) => send<void>({ action: "delete-wiki-page", repo, slug }),
   };
 }

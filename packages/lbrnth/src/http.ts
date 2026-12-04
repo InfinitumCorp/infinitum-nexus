@@ -109,6 +109,10 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "milestones": return session.milestones(text(p.repo));
     case "create-milestone": return session.createMilestone(text(p.repo), { title: text(p.title), description: optionalText(p.description), dueOn: optionalText(p.dueOn) });
     case "issue-milestone": return session.setIssueMilestone(text(p.repo), positive(p.number), p.milestone === null ? null : text(p.milestone));
+    case "wiki-pages": return session.wikiPages(text(p.repo));
+    case "wiki-page": return session.wikiPage(text(p.repo), text(p.slug));
+    case "save-wiki-page": return session.saveWikiPage(text(p.repo), { slug: p.slug === undefined ? undefined : text(p.slug), title: text(p.title), body: p.body === undefined ? undefined : typeof p.body === "string" ? p.body : invalid(), expectedRevision: p.expectedRevision === undefined ? undefined : positive(p.expectedRevision) });
+    case "delete-wiki-page": return session.deleteWikiPage(text(p.repo), text(p.slug));
     case "members": return session.members();
     case "set-member": {
       if (p.memberRole !== null && !["reader", "writer", "admin", "owner"].includes(p.memberRole as string)) return invalid();

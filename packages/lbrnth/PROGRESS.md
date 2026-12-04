@@ -751,3 +751,11 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Tests: `src/wiki.test.ts` (11 tests: slug and title rules, history cap, create and edit with revisions, stale-revision refusal, reader and outsider refusals, cross-organization isolation, delete, reload from storage).
 - Not yet: HTTP command and client wiring for wiki actions, the Wiki tab in the web UI, and page links from the repository home.
 - Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `node --test src/*.test.ts` 245/245 pass. No Android target changed, so the Android gate was not re-run.
+
+## 2026-12-04 (feat/labyrinth-8h-claude-build): wiki HTTP commands and client wrappers (priority 4)
+- `src/http.ts` and `src/auth.ts`: `wiki-pages`, `wiki-page`, `save-wiki-page` (with optional `expectedRevision`), `delete-wiki-page`. Inputs are validated before the service.
+- `packages/lbrnth-client/src/client.ts`: `wikiPages`, `wikiPage`, `saveWikiPage`, `deleteWikiPage` and the `WikiPage` types.
+- Tests: `src/wiki-http.test.ts` (3: create/edit/conflict/delete, malformed input, cross-organization refusal); client wire-body test (10/10 in lbrnth-client).
+- Verified: `packages/lbrnth` typecheck clean; `pnpm test` 248/248 pass (exit 0). `packages/lbrnth-client` typecheck clean, 10/10 pass.
+- Not yet: the Wiki tab in the web UI, page links from the repository home, Projects, Discussions, git smart-HTTP pack transfer (still 501).
+- No Android target changed, so the Android gate was not re-run.

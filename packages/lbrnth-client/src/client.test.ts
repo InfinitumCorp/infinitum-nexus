@@ -126,3 +126,18 @@ test("pull comment clients send resolve and reply commands with the product and 
   assert.deepEqual(sent[0], { action: "resolve-pull-comment", repo: "repo", number: 3, comment: 2, resolved: true, product: "veil" });
   assert.deepEqual(sent[1], { action: "reply-pull-comment", repo: "repo", number: 3, comment: 2, body: "Done.", product: "veil" });
 });
+
+test("wiki clients send page reads, saves with revision checks and deletes with the product and CID bearer", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const client = createLabyrinthClient("veil", { endpoint: "https://cid.example/api/labyrinth", token: () => "cid-session", fetch: async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body))); return Response.json({ slug: "home", title: "Home", body: "", revision: 1, history: [] });
+  } });
+  await client.wikiPages("repo");
+  await client.wikiPage("repo", "home");
+  await client.saveWikiPage("repo", { title: "Home", body: "Hi", expectedRevision: 1 });
+  await client.deleteWikiPage("repo", "home");
+  assert.deepEqual(sent[0], { action: "wiki-pages", repo: "repo", product: "veil" });
+  assert.deepEqual(sent[1], { action: "wiki-page", repo: "repo", slug: "home", product: "veil" });
+  assert.deepEqual(sent[2], { action: "save-wiki-page", repo: "repo", title: "Home", body: "Hi", expectedRevision: 1, product: "veil" });
+  assert.deepEqual(sent[3], { action: "delete-wiki-page", repo: "repo", slug: "home", product: "veil" });
+});

@@ -181,6 +181,10 @@ export class CidLabyrinth {
       milestones: (repo: string) => call((cid, org) => this.#lab.milestones(cid, org, repo)),
       createMilestone: (repo: string, input: Parameters<Labyrinth["createMilestone"]>[3]) => call((cid, org) => this.#lab.createMilestone(cid, org, repo, input)),
       setIssueMilestone: (repo: string, number: number, milestone: string | null) => call((cid, org) => this.#lab.setIssueMilestone(cid, org, repo, number, milestone)),
+      wikiPages: (repo: string) => call((cid, org) => this.#lab.wikiPages(cid, org, repo)),
+      wikiPage: (repo: string, slug: string) => call((cid, org) => this.#lab.wikiPage(cid, org, repo, slug)),
+      saveWikiPage: (repo: string, input: Parameters<Labyrinth["saveWikiPage"]>[3]) => call((cid, org) => this.#lab.saveWikiPage(cid, org, repo, input)),
+      deleteWikiPage: (repo: string, slug: string) => call((cid, org) => this.#lab.deleteWikiPage(cid, org, repo, slug)),
       members: () => call((cid, org) => this.#lab.members(cid, org)),
       setMember: (member: string, role: Role | null) => adminCall((cid, org) => {
         // Labyrinth role is explicit, but the target must still belong to the same CID directory org.

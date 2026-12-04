@@ -104,6 +104,12 @@ export interface Account {
    * The private key is never stored. Persists with the account (the cid document, or the account row).
    */
   directoryKey?: { email: string; armored: string };
+  /**
+   * Set while the person's deletion request waits out its grace period. Signing in again before
+   * `deletionDueAt` cancels it. After that date an operator erases the account (accountsDueForDeletion).
+   */
+  deletionRequestedAt?: string;
+  deletionDueAt?: string;
 }
 
 export interface LinkedIdentity {
@@ -320,7 +326,9 @@ export type CidEventName =
   | "mfa.enabled"
   | "mfa.disabled"
   | "identity.linked"
-  | "identity.unlinked";
+  | "identity.unlinked"
+  | "account.deletion_requested"
+  | "account.deletion_cancelled";
 
 export interface CidEvent {
   event: CidEventName;
@@ -830,7 +838,43 @@ export class CidService {
     await this.repo.putSession(session);
     await this.record("audit", cid, cid, { event: "session.created", session: session.id, method });
     await this.emit("session.created", cid, { device, method, session: session.id });
+    // Signing in again within the grace period cancels a pending deletion request.
+    const holder = await this.repo.account(cid);
+    if (holder?.deletionRequestedAt) {
+      delete holder.deletionRequestedAt;
+      delete holder.deletionDueAt;
+      await this.repo.putAccount(holder);
+      await this.record("audit", cid, cid, { event: "account.deletion_cancelled" });
+      await this.emit("account.deletion_cancelled", cid);
+    }
     return { token, session };
+  }
+
+  /**
+   * "Delete account" (Apple 5.1.1(v), Google Play account deletion). Marks the account for deletion,
+   * ends every session, and sets a due date `graceDays` ahead (default 30). Signing in again before
+   * then cancels it. Erasing the data after the due date is an operator step: see accountsDueForDeletion.
+   * Idempotent: a second request keeps the first due date.
+   */
+  async requestAccountDeletion(cid: string, graceDays = 30): Promise<{ requestedAt: string; dueAt: string }> {
+    const account = await this.account(cid);
+    if (!account.deletionRequestedAt || !account.deletionDueAt) {
+      const now = this.now();
+      account.deletionRequestedAt = now.toISOString();
+      account.deletionDueAt = new Date(now.getTime() + Math.max(0, graceDays) * 86_400_000).toISOString();
+      await this.repo.putAccount(account);
+      await this.record("audit", cid, cid, { event: "account.deletion_requested", dueAt: account.deletionDueAt });
+      await this.emit("account.deletion_requested", cid, { dueAt: account.deletionDueAt });
+    }
+    // Sign out everywhere, including this device. Signing in again is how a person changes their mind.
+    await this.revokeAllSessions(cid);
+    return { requestedAt: account.deletionRequestedAt, dueAt: account.deletionDueAt! };
+  }
+
+  /** Accounts whose deletion grace period has ended: the list an operator erases. Nothing is erased here. */
+  async accountsDueForDeletion(): Promise<Account[]> {
+    const now = this.now().getTime();
+    return (await this.repo.allAccounts()).filter((a) => a.deletionDueAt && new Date(a.deletionDueAt).getTime() <= now);
   }
 
   /**

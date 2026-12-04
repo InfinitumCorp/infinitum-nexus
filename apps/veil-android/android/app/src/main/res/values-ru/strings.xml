@@ -11,4 +11,5 @@
     <string name="connect">Подключить</string>
     <string name="disconnect">Отключить</string>
     <string name="status_label">Статус туннеля</string>
+    <string name="geo_routing">Данные геомаршрутизации</string>
 </resources>

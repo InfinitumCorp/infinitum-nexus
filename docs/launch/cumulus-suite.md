@@ -24,8 +24,8 @@ Status as of 2026-11-27. Products: Cumulus://ID (`id.cumuluscloud.app`, `apps/sp
    this repository; nothing deployed." In GitHub: InfinitumCorp, Settings, Secrets and variables,
    **Actions**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` must list `infinitum-nexus` (or "All
    repositories"). Then run Auto deploy once by hand (Actions, Auto deploy, Run workflow). Until then
-   nothing merged since 2026-11-20 is live: the ID site still shows Amazon Cognito sign-in (#256) and
-   `/id/bar.js` answers 404.
+   nothing merged since 2026-11-20 is live: the ID site runs an older build that still lists Amazon Cognito
+   (the code removed it on 2026-11-18), has no Apple credentials, and `/id/bar.js` answers 404.
 2. **Russia issuer**: `ssh cumulus-id-russia 'bash -s' < scripts/setup.sh` from `cumulus-id-ru`.
 3. **Drive console deploy**: follow `cloud/DEPLOY.md` in `cumulus-exchange` (Worker, DNS, smoke test); the
    Supabase part is done.

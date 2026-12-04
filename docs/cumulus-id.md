@@ -364,3 +364,16 @@ session (+SPCTR, CNDCTR, FABRIC, Mail) pass `data-signin`, set `data-signout` to
 fragment that their page turns into the usual same-origin POST, and call
 `window.CumulusBar.setProfile(...)`. VEIL web, the Wallet and the Podium use the bar's own tab sign-in.
 
+
+## Social sign-in hint and account deletion (store launch rules, 2026-12-03)
+
+- `GET /api/id/authorize` (and `/realms/cumulus/protocol/openid-connect/auth`) accepts `provider=google|apple`. When the
+  person is not signed in and that provider is enabled on this server, the response redirects to
+  `/api/auth/oauth/<provider>/start?next=<the same authorize request without the hint>`, so the provider runs and then the
+  same authorize request resumes. A provider this server has not enabled (or any other value) opens the normal sign-in
+  page. Apps still read `GET /api/auth/providers` and show only the buttons it lists.
+- Account deletion: `POST /api/account/delete` with `{ "confirm": "DELETE" }` (signed in, `x-spectre: 1` header) calls
+  `CidService.requestAccountDeletion`. It signs the person out everywhere and sets `deletionDueAt` 30 days ahead. Signing
+  in again before then cancels it. `CidService.accountsDueForDeletion()` lists accounts past their grace period; erasing
+  them is an operator step (nothing is erased automatically). The public page is `/account/delete`, which is the URL to
+  give Google Play for account deletion requests. Signed-in state comes from `GET /api/account/status`.

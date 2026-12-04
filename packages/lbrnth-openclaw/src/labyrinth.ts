@@ -9,6 +9,10 @@
 export const LABYRINTH_PRODUCT = "openclaw";
 export const DEFAULT_ENDPOINT = "https://id.cumuluscloud.app/api/labyrinth";
 const TIMEOUT_MS = 15_000;
+/** Patch text one labyrinth_changes call returns to the model. */
+export const CHANGES_PATCH_LIMIT = 64 * 1024;
+/** Lines one labyrinth_blame call returns to the model. */
+export const BLAME_LINE_LIMIT = 2000;
 const MAX_CONTENT = 1024 * 1024; // the relay limit is 2 MiB of JSON; keep text artifacts well under it
 
 export class LabyrinthToolError extends Error {
@@ -139,6 +143,56 @@ export class LabyrinthTools {
       ...(message === undefined ? {} : { message: text(message, "message", 500) }),
     }, signal);
     return { repo: target.name, branch: name, commit: commit.id, path: relative };
+  }
+
+  /**
+   * What one version changed in this agent's own files, with line patches for text. Other products'
+   * paths are never returned. Patch text is capped at CHANGES_PATCH_LIMIT characters in total.
+   */
+  async changes(repo: string, commit: string, branch = "main", signal?: AbortSignal): Promise<{ repo: string; commit: string; parent: string | null; files: Array<{ path: string; kind: string; patch: string | null }>; truncated: boolean }> {
+    const target = await this.#repository(repo, signal);
+    const id = text(commit, "commit", 200);
+    const commits = await this.#call<Array<{ id: string; parent: string | null }>>("history", { repo: target.id, branch: text(branch, "branch", 200), limit: 100 }, signal);
+    const found = commits.find(c => c.id === id || (id.length >= 7 && c.id.startsWith(id)));
+    if (!found) throw new LabyrinthToolError(404, `Labyrinth: version ${JSON.stringify(id.slice(0, 80))} is not among the latest 100 on ${JSON.stringify(branch)}`);
+    const entries = await this.#call<Array<{ path: string; kind: string; patch?: string | null }>>("diff", { repo: target.id, from: found.parent, to: found.id, patch: true }, signal);
+    let budget = CHANGES_PATCH_LIMIT; let truncated = false;
+    const files = entries.filter(e => e.path.startsWith(PREFIX)).map(e => {
+      let patch = typeof e.patch === "string" ? e.patch : null;
+      if (patch !== null && patch.length > budget) { patch = null; truncated = true; }
+      if (patch !== null) budget -= patch.length;
+      return { path: e.path.slice(PREFIX.length), kind: e.kind, patch };
+    });
+    return { repo: target.name, commit: found.id, parent: found.parent, files, truncated };
+  }
+
+  /**
+   * Case-insensitive text search in the latest version of a branch, over this agent's own files only.
+   * Other products' matches are dropped before anything reaches the model.
+   */
+  async search(repo: string, query: string, branch = "main", signal?: AbortSignal): Promise<{ repo: string; branch: string; commit: string; matches: Array<{ path: string; line: number; text: string }>; truncated: boolean }> {
+    const target = await this.#repository(repo, signal);
+    const name = text(branch, "branch", 200);
+    const commit = target.branches[name];
+    if (!commit) throw new LabyrinthToolError(404, `Labyrinth: branch ${JSON.stringify(name)} has no commits`);
+    const found = await this.#call<{ matches: Array<{ path: string; line: number; text: string }>; truncated: boolean }>("search", { repo: target.id, commit, query: text(query, "query", 200) }, signal);
+    const matches = found.matches.filter(m => m.path.startsWith(PREFIX)).map(m => ({ path: m.path.slice(PREFIX.length), line: m.line, text: m.text }));
+    return { repo: target.name, branch: name, commit, matches, truncated: found.truncated };
+  }
+
+  /**
+   * Which version wrote each line of one of this agent's own text files, in the latest version of a branch.
+   * The path is confined to the agent's folder; at most BLAME_LINE_LIMIT lines come back.
+   */
+  async blame(repo: string, path: string, branch = "main", signal?: AbortSignal): Promise<{ repo: string; branch: string; commit: string; path: string; commits: Array<{ id: string; message: string; at: string }>; lines: Array<{ commit: number; text: string }>; truncated: boolean }> {
+    const relative = artifactPath(path);
+    const target = await this.#repository(repo, signal);
+    const name = text(branch, "branch", 200);
+    const commit = target.branches[name];
+    if (!commit) throw new LabyrinthToolError(404, `Labyrinth: branch ${JSON.stringify(name)} has no commits`);
+    const found = await this.#call<{ commits: Array<{ id: string; message: string; at: string }>; lines: Array<{ commit: number; text: string }> }>("blame", { repo: target.id, commit, path: PREFIX + relative }, signal);
+    const lines = found.lines.slice(0, BLAME_LINE_LIMIT);
+    return { repo: target.name, branch: name, commit, path: relative, commits: found.commits.map(c => ({ id: c.id, message: c.message, at: c.at })), lines, truncated: found.lines.length > lines.length };
   }
 
   async history(repo: string, branch = "main", limit = 20, signal?: AbortSignal): Promise<CommitSummary[]> {

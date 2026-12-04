@@ -5,6 +5,8 @@
  * signing key, so buttons that already call Mail keep receiving an opaque session token.
  *
  *   1. GET /api/id/authorize?...     Not signed in yet: the sign-in page opens, then this continues.
+ *      Add provider=google|apple to start that provider at once (when this server has it enabled);
+ *      the same authorize request then resumes after the provider returns.
  *   2. Redirect to redirect_uri?code&state.
  *   3. POST /api/id/token { code, code_verifier, client_id } -> { access_token, profile }.
  *      When CID_OIDC_SIGNING_KEY is set, access_token and id_token are signed JWTs and sub is the cid.
@@ -33,8 +35,12 @@ export const profileOf = (a: Account) => {
   };
 };
 
+/** Same-origin product pages a sign-in may return to (exact paths, no query). */
+const PRODUCT_PAGES = new Set(["/labyrinth", "/account/delete"]);
+
 /** A same-origin path back into this sign-in, or null. Used after a social sign-in. */
 export function safeProductReturn(value: string | null | undefined): string | null {
+  if (value && PRODUCT_PAGES.has(value)) return value;
   if (!value || value.length > 3500) return null;
   if (!value.startsWith("/api/id/") && !value.startsWith("/realms/cumulus/")) return null;
   if (value.startsWith("//") || value.includes("\\") || /[\u0000\r\n]/.test(value)) return null;
@@ -190,7 +196,17 @@ export function registerProductIdp(h: ProductIdpHelpers) {
       throw new HttpError(400, "This sign-in request is missing its security check. Start again from the product.");
     }
     if (!ctx.user) {
-      const back = `${strict ? "/realms/cumulus/protocol/openid-connect/auth" : "/api/id/authorize"}?${q.toString()}`;
+      // The provider hint only picks the first screen. The resumed request carries no hint.
+      const hint = q.get("provider");
+      const resume = new URLSearchParams(q);
+      resume.delete("provider");
+      const back = `${strict ? "/realms/cumulus/protocol/openid-connect/auth" : "/api/id/authorize"}?${resume.toString()}`;
+      // "Continue with Google" / "Sign in with Apple" in a product: skip the sign-in page and start that
+      // provider here, then resume this same authorize request. A provider this server has not enabled
+      // (or any other value) falls through to the normal sign-in page.
+      if ((hint === "google" || hint === "apple") && cid.socialProvidersEnabled().some((p: { id: string }) => p.id === hint)) {
+        return new Redirect(`/api/auth/oauth/${hint}/start?next=${encodeURIComponent(back)}`);
+      }
       // "Create a Cumulus ID" in a product sends prompt=create: open the sign-in page on Create.
       const create = q.get("prompt") === "create" ? "&create=1" : "";
       return new Redirect(`/?next=${encodeURIComponent(back)}&for=${encodeURIComponent(client.name)}${create}`);

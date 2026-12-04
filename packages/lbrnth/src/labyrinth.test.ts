@@ -119,6 +119,65 @@ test("branches isolate history, immutable tags and CAS reject stale updates", ()
   error(() => s.sdk.createTag(s.repo.id, "bad", "foreign-commit"), "not_found");
 });
 
+test("renaming a branch needs the current head, never touches main, refuses taken names and protected branches, and keeps commits and tags", () => {
+  const s = setup(); const a = first(s);
+  s.sdk.createBranch(s.repo.id, "feature/tmp", a.id);
+  const b = s.sdk.commit(s.repo.id, { branch: "feature/tmp", expectedHead: a.id, message: "Tmp", changes: { tmp: "1" } });
+  s.sdk.createTag(s.repo.id, "keep", b.id);
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/new", a.id), "conflict");
+  error(() => s.sdk.renameBranch(s.repo.id, "main", "trunk", a.id), "invalid");
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "main", b.id), "conflict");
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/tmp", b.id), "invalid");
+  error(() => s.sdk.renameBranch(s.repo.id, "nope", "x", null), "not_found");
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "__proto__", b.id), "invalid");
+  s.sdk.setBranchProtection(s.repo.id, "feature/tmp", true);
+  error(() => s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/new", b.id), "forbidden");
+  s.sdk.setBranchProtection(s.repo.id, "feature/tmp", false);
+  s.sdk.renameBranch(s.repo.id, "feature/tmp", "feature/new", b.id);
+  const repo = s.sdk.repositories()[0];
+  assert.equal(repo.branches["feature/new"], b.id); assert.equal("feature/tmp" in repo.branches, false); assert.equal(repo.tags.keep, b.id);
+  assert.equal(s.sdk.history(s.repo.id, "feature/new")[0].id, b.id);
+  error(() => s.sdk.history(s.repo.id, "feature/tmp"), "not_found");
+});
+
+test("deleting a branch needs the current head, never touches main, and keeps commits and tags", () => {
+  const s = setup(); const a = first(s);
+  s.sdk.createBranch(s.repo.id, "feature/tmp", a.id);
+  const b = s.sdk.commit(s.repo.id, { branch: "feature/tmp", expectedHead: a.id, message: "Tmp", changes: { tmp: "1" } });
+  s.sdk.createTag(s.repo.id, "keep", b.id);
+  error(() => s.sdk.deleteBranch(s.repo.id, "feature/tmp", a.id), "conflict");
+  error(() => s.sdk.deleteBranch(s.repo.id, "main", a.id), "invalid");
+  error(() => s.sdk.deleteBranch(s.repo.id, "nope", null), "not_found");
+  error(() => s.sdk.deleteBranch(s.repo.id, "__proto__", null), "invalid");
+  s.sdk.deleteBranch(s.repo.id, "feature/tmp", b.id);
+  error(() => s.sdk.history(s.repo.id, "feature/tmp"), "not_found");
+  assert.equal(Buffer.from(s.sdk.readFile(s.repo.id, b.id, "tmp")).toString(), "1");
+  s.sdk.createBranch(s.repo.id, "feature/tmp", b.id);
+});
+
+test("protected branches refuse direct commits and deletion, still take merges, and need an administrator", () => {
+  const s = setup(); const a = first(s);
+  s.sdk.createBranch(s.repo.id, "release", a.id);
+  s.sdk.setBranchProtection(s.repo.id, "release", true);
+  assert.deepEqual(s.lab.repositories("alice", "client-a")[0].protectedBranches, ["release"]);
+  error(() => s.sdk.commit(s.repo.id, { branch: "release", expectedHead: a.id, message: "Direct", changes: { x: "1" } }), "forbidden");
+  error(() => s.sdk.deleteBranch(s.repo.id, "release", a.id), "forbidden");
+  error(() => s.sdk.setBranchProtection(s.repo.id, "nope", true), "not_found");
+  error(() => s.sdk.setBranchProtection(s.repo.id, "release", "yes" as unknown as boolean), "invalid");
+  s.sdk.createBranch(s.repo.id, "work", a.id);
+  const w = s.sdk.commit(s.repo.id, { branch: "work", expectedHead: a.id, message: "W", changes: { w: "1" } });
+  assert.equal(s.sdk.merge(s.repo.id, { source: "work", target: "release", expectedHead: a.id, message: "m" }).status, "fast-forward");
+  assert.equal(s.sdk.history(s.repo.id, "release")[0].id, w.id);
+  // survives a restart from storage
+  const again = new Labyrinth({ ...s.opts, storage: s.storage });
+  assert.deepEqual(again.repositories("alice", "client-a")[0].protectedBranches, ["release"]);
+  s.lab.setMember("alice", "client-a", "writer", "writer");
+  error(() => s.lab.setBranchProtection("writer", "client-a", s.repo.id, "release", false), "forbidden");
+  s.sdk.setBranchProtection(s.repo.id, "release", false);
+  assert.deepEqual(s.lab.repositories("alice", "client-a")[0].protectedBranches, []);
+  s.sdk.deleteBranch(s.repo.id, "release", w.id);
+});
+
 test("rejects traversal, prototype keys, collisions and overlarge commits atomically", () => {
   const s = setup(); const a = first(s);
   const invalid = ["../escape", "/absolute", "a/../b", "a//b", "__proto__", "x/constructor", "back\\slash", "a\u0000b"];
@@ -160,7 +219,7 @@ test("encrypted snapshot round-trip protects full client content and metadata", 
   const dir = mkdtempSync(join(tmpdir(), "lbrnth-"));
   try {
     const path = join(dir, "snapshot.json");
-    const keys = { "client-a": randomBytes(32), "client-b": randomBytes(32) };
+    const keys = { "client-a": randomBytes(64), "client-b": randomBytes(64) };
     const storage = new EncryptedFileStorage(path, id => keys[id as keyof typeof keys]);
     const s = setup(); first(s); storage.save(s.storage.load());
     const raw = readFileSync(path, "utf8");
@@ -169,7 +228,7 @@ test("encrypted snapshot round-trip protects full client content and metadata", 
     if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, 0o600);
     const restored = new Labyrinth({ ...s.opts, storage });
     assert.equal(restored.history("alice", "client-a", s.repo.id).length, 1);
-    assert.throws(() => new EncryptedFileStorage(path, () => randomBytes(32)).load());
+    assert.throws(() => new EncryptedFileStorage(path, () => randomBytes(64)).load());
     const file = JSON.parse(raw); file.organizations[0].id = file.organizations[0].id === "client-a" ? "client-b" : "client-a";
     writeFileSync(path, JSON.stringify(file)); assert.throws(() => storage.load());
     writeFileSync(path, raw); const bad = JSON.parse(raw);
@@ -234,7 +293,7 @@ test("authorization callbacks fail closed for promises and non-boolean truthy va
 test("stale file snapshots and concurrent writers cannot overwrite another instance", () => {
   const dir = mkdtempSync(join(tmpdir(), "lbrnth-race-"));
   try {
-    const key = randomBytes(32); const path = join(dir, "state.json");
+    const key = randomBytes(64); const path = join(dir, "state.json");
     const a = new EncryptedFileStorage(path, () => key);
     const b = new EncryptedFileStorage(path, () => key);
     const s = setup(); a.save(s.storage.load());
@@ -320,4 +379,19 @@ test("rejected async authorities are denied without unhandled rejections", async
     error(() => lab.createOrganization("alice", "client-a", "Denied"), "forbidden");
   }
   await new Promise(resolve => setImmediate(resolve));
+});
+
+test("push gate: a commit carrying a secret is refused before any write, and the error names no value", () => {
+  const s = setup(); const first0 = first(s);
+  const leaked = "gh" + "p_" + "b".repeat(36);
+  let thrown: unknown;
+  try {
+    s.sdk.commit(s.repo.id, { branch: "main", expectedHead: first0.id, message: "add config", changes: { "config/.env.example": `TOKEN=${leaked}\n` } });
+  } catch (err) { thrown = err; }
+  assert.ok(thrown instanceof LabyrinthError && thrown.code === "invalid");
+  assert.match((thrown as Error).message, /config\/\.env\.example:1/);
+  assert.doesNotMatch((thrown as Error).message, new RegExp(leaked));
+  // Nothing was written: head unchanged, and the file is absent.
+  assert.equal(s.sdk.repositories()[0].branches.main, first0.id);
+  error(() => s.sdk.readFile(s.repo.id, first0.id, "config/.env.example"), "not_found");
 });

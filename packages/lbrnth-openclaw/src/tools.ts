@@ -26,6 +26,15 @@ const historyParams = Type.Object({
   repo, branch,
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "How many versions. Default 20." })),
 }, { additionalProperties: false });
+const changesParams = Type.Object({
+  repo, branch,
+  commit: Type.String({ description: "Version id (or its first 7+ characters) from labyrinth_history." }),
+}, { additionalProperties: false });
+const searchParams = Type.Object({
+  repo, branch,
+  query: Type.String({ minLength: 1, maxLength: 200, description: "Text to find (case-insensitive, one line, not a pattern)." }),
+}, { additionalProperties: false });
+const blameParams = Type.Object({ repo, path, branch }, { additionalProperties: false });
 const saveParams = Type.Object({
   repo, path, branch,
   content: Type.String({ description: "Full new file content (text, up to 1 MiB)." }),
@@ -61,6 +70,30 @@ export function labyrinthToolDefinitions(make: (settings: Settings) => Labyrinth
       parameters: historyParams,
       workspaceAccess: false as const,
       execute: (p: Static<typeof historyParams>, config: Settings, context?: Context) => make(config).history(p.repo, p.branch, p.limit, context?.signal),
+    },
+    {
+      name: "labyrinth_changes",
+      label: "Labyrinth: what a version changed",
+      description: "Show what one version changed in the agent's own files, with line-by-line changes for text files.",
+      parameters: changesParams,
+      workspaceAccess: false as const,
+      execute: (p: Static<typeof changesParams>, config: Settings, context?: Context) => make(config).changes(p.repo, p.commit, p.branch, context?.signal),
+    },
+    {
+      name: "labyrinth_search",
+      label: "Labyrinth: search files",
+      description: "Find lines containing some text in the agent's own files in the latest version of a branch (case-insensitive, up to 200 matches).",
+      parameters: searchParams,
+      workspaceAccess: false as const,
+      execute: (p: Static<typeof searchParams>, config: Settings, context?: Context) => make(config).search(p.repo, p.query, p.branch, context?.signal),
+    },
+    {
+      name: "labyrinth_blame",
+      label: "Labyrinth: who wrote each line",
+      description: "Show which version wrote each line of one of the agent's own text files (latest version on a branch, up to 2000 lines).",
+      parameters: blameParams,
+      workspaceAccess: false as const,
+      execute: (p: Static<typeof blameParams>, config: Settings, context?: Context) => make(config).blame(p.repo, p.path, p.branch, context?.signal),
     },
     {
       name: "labyrinth_save",

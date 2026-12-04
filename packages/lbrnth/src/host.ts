@@ -1,4 +1,5 @@
-import { createHash, hkdfSync } from "node:crypto";
+import { createHash } from "node:crypto";
+import { deriveLegacyV1Key, deriveOrgKey512 } from "./cipher512.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CidLabyrinth } from "./auth.ts";
 import type { CidAuthority, DelegationGrant, DelegationStore } from "./auth.ts";
@@ -11,18 +12,25 @@ import type { Scope } from "./model.ts";
 import { LabyrinthStorageConflict, PostgresStorage } from "./postgres.ts";
 import type { SqlDatabase, SqlQueryable } from "./postgres.ts";
 import { Labyrinth } from "./service.ts";
+import type { Advisory } from "./dependency-alerts.ts";
+import { deliverDueWebhooks } from "./webhook-runner.ts";
+import type { DeliveryRunSummary } from "./webhook-runner.ts";
 
 export interface LabyrinthHostOptions {
   /** Postgres (Supabase) with supabase/migrations/20261111_lbrnth_store.sql applied. */
   db: SqlDatabase;
-  /** 32-byte root secret. Per-organization keys are HKDF-derived exactly as in the file adapter. */
+  /** 64-byte (512-bit) or 32-byte root secret. Per-organization v2 keys are HKDF-SHA-512 derived. */
   masterKey: Uint8Array;
+  /** 32-byte root for reading legacy v1 rows; needed only when masterKey is 64 bytes and v1 rows remain. */
+  legacyMasterKey?: Uint8Array;
   /** The authoritative Cumulus://ID directory (RemoteCidDirectory in production). */
   directory: CidDirectory;
   /** Operator allowlist, in addition to active rows in lbrnth.entitlements. Read on every request. */
   entitledOrgs?: () => readonly string[];
   clock?: () => Date;
   limits?: Partial<LabyrinthLimits>;
+  /** Item 8: operator-loaded advisory list for dependency alerts (see LabyrinthOptions.advisories). */
+  advisories?: readonly Advisory[];
 }
 
 export interface HostResponse { status: number; body: unknown }
@@ -84,10 +92,16 @@ export class LabyrinthHost {
 
   constructor(options: LabyrinthHostOptions) {
     const master = Buffer.from(options.masterKey);
-    if (master.length !== 32) throw new Error("Labyrinth host requires a 32-byte master key");
+    if (master.length !== 32 && master.length !== 64) throw new Error("Labyrinth host requires a 32- or 64-byte master key");
+    const legacy = options.legacyMasterKey ?? (master.length === 32 ? master : undefined);
+    if (legacy && legacy.length !== 32) throw new Error("Labyrinth legacy master key must be 32 bytes");
     this.#opts = options;
     this.#clock = options.clock ?? (() => new Date());
-    this.#storage = new PostgresStorage(options.db, org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, 32)));
+    this.#storage = new PostgresStorage(
+      options.db,
+      org => new Uint8Array(deriveOrgKey512(master, org)),
+      legacy ? org => new Uint8Array(deriveLegacyV1Key(legacy, org)) : undefined,
+    );
   }
 
   #build(): Labyrinth {
@@ -95,6 +109,7 @@ export class LabyrinthHost {
       storage: this.#storage,
       clock: this.#opts.clock,
       limits: this.#opts.limits,
+      advisories: this.#opts.advisories,
       can: (cid, _product, scope) => { const v = this.#view; return !!v && cid === v.actor && v.scopes.includes(scope); },
       entitled: orgId => { const v = this.#view; return !!v && v.entitled && v.org?.id === orgId; },
       canProvision: (cid, orgId) => { const v = this.#view; return !!v && cid === v.actor && v.direct && v.org?.id === orgId && v.org.admin; },
@@ -154,6 +169,43 @@ export class LabyrinthHost {
     const next = this.#queue.then(() => this.#attempt(token, command, 2));
     this.#queue = next.catch(() => undefined);
     return next;
+  }
+
+  /**
+   * Sends the webhook deliveries that are due (item 7). Hosts call it on a timer (see `scheduleWebhookDeliveries`).
+   * It queues behind commands, reloads committed state first, and commits the recorded attempts in one transaction.
+   * If that commit loses a race, the attempts are not recorded, so those deliveries are sent again on a later run
+   * (at-least-once; every delivery carries a stable id so receivers can de-duplicate).
+   */
+  deliverWebhooks(options: { fetchImpl?: typeof fetch } = {}): Promise<DeliveryRunSummary> {
+    const next = this.#queue.then(() => this.#deliver(options));
+    this.#queue = next.catch(() => undefined);
+    return next;
+  }
+
+  async #deliver(options: { fetchImpl?: typeof fetch }): Promise<DeliveryRunSummary> {
+    const none: DeliveryRunSummary = { attempted: 0, delivered: 0, rescheduled: 0, dropped: 0 };
+    try {
+      if ((await this.#storage.refresh()) || !this.#lab) this.#lab = this.#build();
+    } catch (err) {
+      this.#lab = undefined;
+      console.error("Labyrinth host: webhook load failed", err instanceof Error ? err.message : err);
+      return none;
+    }
+    // System work: no caller, so no view. Only the system entry points on the service are used here.
+    this.#view = undefined;
+    const lab = this.#lab;
+    const summary = await deliverDueWebhooks(lab, { nowMs: () => this.#clock().getTime(), fetchImpl: options.fetchImpl });
+    if (!this.#storage.dirty) return summary;
+    try {
+      await this.#storage.flush();
+      return summary;
+    } catch (err) {
+      this.#storage.discard();
+      this.#lab = undefined;
+      if (!(err instanceof LabyrinthStorageConflict)) console.error("Labyrinth host: webhook commit failed", err instanceof Error ? err.message : err);
+      return none;
+    }
   }
 
   async #attempt(token: string, command: unknown, retries: number): Promise<HostResponse> {
@@ -232,4 +284,17 @@ export async function serveLabyrinthHost(req: IncomingMessage, res: ServerRespon
   try { command = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return respond(400, { error: "Labyrinth request denied" }); }
   const out = await host.run(token, command);
   respond(out.status, out.body);
+}
+
+/**
+ * Calls `host.deliverWebhooks()` every `intervalMs` and returns a stop function. A tick that fails is logged, never thrown.
+ * Runs are queued inside the host, so a slow run never overlaps the next one. The timer is unref'd so it does not keep
+ * a process alive on its own.
+ */
+export function scheduleWebhookDeliveries(host: LabyrinthHost, intervalMs = 60_000, fetchImpl?: typeof fetch): () => void {
+  const timer = setInterval(() => {
+    host.deliverWebhooks({ fetchImpl }).catch(err => console.error("Labyrinth host: webhook run failed", err instanceof Error ? err.message : err));
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }

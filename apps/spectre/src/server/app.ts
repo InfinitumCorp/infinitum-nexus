@@ -321,6 +321,21 @@ export function createApp(deps: AppDeps) {
     return { ok: true, logoutUrl };
   });
 
+  /* ---------------- Account deletion (App Store 5.1.1(v), Google Play account deletion) ---------------- */
+
+  // Starts deletion of the Cumulus://ID: every session ends, and the account is erased after a 30-day grace
+  // period unless the person signs in again first. Any product that signs in here links to /account/delete.
+  // Lets the deletion page tell a signed-in person from a visitor without needing any product scope.
+  localAuthRoute("GET", "/api/account/status", (ctx) => ({ signedIn: Boolean(ctx.user) }), false, { optionalAuth: true });
+
+  localAuthRoute("POST", "/api/account/delete", async (ctx) => {
+    if (!ctx.user) throw new HttpError(401, "Please sign in");
+    if (ctx.body.confirm !== "DELETE") throw new HttpError(400, "Type DELETE to confirm");
+    const { dueAt } = await cid.requestAccountDeletion(ctx.user.account.cid);
+    ctx.res.setHeader("Set-Cookie", sessionCookie("", 0));
+    return { requested: true, dueAt };
+  }, false, { optionalAuth: true });
+
   /* ---------------- OpenID Connect client mode (standalone Cumulus://ID) ---------------- */
 
   if (idClient) {
@@ -1329,7 +1344,8 @@ export function createApp(deps: AppDeps) {
   const MUTATING = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
   async function serveStatic(pathname: string, res: ServerResponse, idSignin = false) {
-    const rel = idSignin ? "signin.html" : pathname === "/" || !extname(pathname) ? "index.html" : pathname.slice(1);
+    // The public deletion-request URL for Google Play and for every product that signs in here.
+    const rel = idSignin ? "signin.html" : pathname === "/account/delete" ? "account-delete.html" : pathname === "/" || !extname(pathname) ? "index.html" : pathname.slice(1);
     const file = normalize(join(deps.publicDir, rel));
     if (!file.startsWith(normalize(deps.publicDir))) throw new HttpError(404, "Not found");
     try {

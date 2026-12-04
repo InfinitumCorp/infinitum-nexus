@@ -8,6 +8,9 @@ OpenClaw agent use your private Labyrinth repositories, signed in with Cumulus:/
 | `labyrinth_repositories` | Lists your repositories and branches | on |
 | `labyrinth_read` | Reads the latest version of a file the agent saved | on |
 | `labyrinth_history` | Lists recent versions with the agent's files in each | on |
+| `labyrinth_changes` | Shows what one version changed in the agent's files, with line changes for text (64 KiB of patch text at most) | on |
+| `labyrinth_search` | Finds lines containing some text in the agent's files (latest version, up to 200 matches) | on |
+| `labyrinth_blame` | Shows which version wrote each line of one of the agent's text files (latest version, up to 2000 lines) | on |
 | `labyrinth_save` | Saves a file as a new version (earlier versions are kept) | **off until you allowlist it** |
 
 ## Safety

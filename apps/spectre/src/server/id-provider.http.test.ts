@@ -175,6 +175,101 @@ describe("Cumulus://ID product sign-in", () => {
     assert.equal(again.sub, first.profile.cid);
   });
 
+  it("provider=google on authorize starts Google, then resumes the same authorize request", async () => {
+    const { verifier, challenge } = pkce();
+    const q = new URLSearchParams({
+      client_id: "scalvs", redirect_uri: "https://scalvs.app/hinted", code_challenge: challenge,
+      code_challenge_method: "S256", state: "st", provider: "google",
+    });
+    const hinted = await raw(`/api/id/authorize?${q}`);
+    assert.equal(hinted.status, 302);
+    const to = new URL(hinted.headers.get("location")!, "https://id.cumuluscloud.app");
+    assert.equal(to.pathname, "/api/auth/oauth/google/start");
+    const next = to.searchParams.get("next")!;
+    assert.ok(next.startsWith("/api/id/authorize?"));
+    const resumed = new URLSearchParams(next.split("?")[1]);
+    assert.equal(resumed.get("provider"), null, "the hint is not carried into the resumed request");
+    assert.equal(resumed.get("code_challenge"), challenge);
+    assert.equal(resumed.get("redirect_uri"), "https://scalvs.app/hinted");
+
+    const start = await raw(`${to.pathname}${to.search}`);
+    assert.equal(start.status, 302);
+    const { code, state } = fake.approve(start.headers.get("location")!, "google");
+    const jar = start.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const cb = await raw(`/api/auth/oauth/google/callback?code=${code}&state=${state}`, jar);
+    assert.equal(cb.status, 302);
+    assert.equal(cb.headers.get("location"), next);
+    const session = cb.headers.getSetCookie().find((c) => c.startsWith("spctr_session="))!.split(";")[0];
+    const product = await raw(next, session);
+    assert.equal(product.status, 302);
+    const back = new URL(product.headers.get("location")!);
+    assert.equal(back.origin + back.pathname, "https://scalvs.app/hinted");
+    assert.equal(back.searchParams.get("state"), "st");
+    const token = await fetch(base + "/api/id/token", {
+      method: "POST",
+      headers: { "content-type": "text/plain", origin: "https://scalvs.app" },
+      body: JSON.stringify({ code: back.searchParams.get("code"), code_verifier: verifier, client_id: "scalvs" }),
+    });
+    assert.equal(token.status, 200);
+  });
+
+  it("a provider hint this server has not enabled, or an unknown one, opens the normal sign-in page", async () => {
+    const { challenge } = pkce();
+    for (const provider of ["apple", "github", "../x", ""]) {
+      const q = new URLSearchParams({
+        client_id: "scalvs", redirect_uri: "https://scalvs.app/hinted", code_challenge: challenge,
+        code_challenge_method: "S256", state: "st", provider,
+      });
+      const res = await raw(`/api/id/authorize?${q}`);
+      assert.equal(res.status, 302, provider);
+      const loc = new URL(res.headers.get("location")!, "https://id.cumuluscloud.app");
+      assert.equal(loc.pathname, "/", provider);
+      assert.ok(loc.searchParams.get("next")?.startsWith("/api/id/authorize?"), provider);
+      assert.equal(new URLSearchParams(loc.searchParams.get("next")!.split("?")[1]).get("provider"), null, provider);
+    }
+  });
+
+  async function googleSession() {
+    const start = await raw("/api/auth/oauth/google/start");
+    const { code, state } = fake.approve(start.headers.get("location")!, "google");
+    const jar = start.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const cb = await raw(`/api/auth/oauth/google/callback?code=${code}&state=${state}`, jar);
+    return cb.headers.getSetCookie().find((c) => c.startsWith("spctr_session="))!.split(";")[0];
+  }
+
+  it("serves the public deletion page and deletes only after DELETE is typed by a signed-in person", async () => {
+    const page = await raw("/account/delete");
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Delete your Cumulus ID/);
+    assert.equal((await (await fetch(base + "/api/account/status")).json()).signedIn, false);
+
+    const post = (cookie: string | undefined, body: unknown, header = true) => fetch(base + "/api/account/delete", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(header ? { "x-spectre": "1" } : {}), ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+    assert.equal((await post(undefined, { confirm: "DELETE" })).status, 401, "signed out");
+    const cookie = await googleSession();
+    assert.equal((await (await fetch(base + "/api/account/status", { headers: { cookie } })).json()).signedIn, true);
+    assert.equal((await post(cookie, { confirm: "delete" })).status, 400, "must type DELETE");
+    assert.equal((await post(cookie, { confirm: "DELETE" }, false)).status, 403, "needs the page's own header");
+    assert.equal((await (await fetch(base + "/api/account/status", { headers: { cookie } })).json()).signedIn, true, "nothing happened yet");
+
+    const done = await post(cookie, { confirm: "DELETE" });
+    assert.equal(done.status, 200);
+    const out = await done.json() as { requested: boolean; dueAt: string };
+    assert.equal(out.requested, true);
+    assert.ok(new Date(out.dueAt).getTime() > Date.now() + 29 * 86_400_000);
+    assert.match(done.headers.getSetCookie().join(";"), /spctr_session=;.*Max-Age=0/);
+    assert.equal((await (await fetch(base + "/api/account/status", { headers: { cookie } })).json()).signedIn, false, "session ended");
+
+    // Signing in again cancels it.
+    const again = await googleSession();
+    assert.equal((await (await fetch(base + "/api/account/status", { headers: { cookie: again } })).json()).signedIn, true);
+    assert.deepEqual(await cid.accountsDueForDeletion(), []);
+    for (const a of cid.store.accounts.values()) assert.equal(a.deletionRequestedAt, undefined);
+  });
+
   it("offers no Amazon Cognito sign-in", async () => {
     const providers = await (await fetch(base + "/api/auth/providers")).text();
     assert.doesNotMatch(providers, /cognito/i);

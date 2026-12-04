@@ -10,12 +10,14 @@ import { LabyrinthHost, LabyrinthStorageConflict, LocalCidDirectory, PostgresSto
 import type { Organization, SqlDatabase } from "./index.ts";
 
 const MIGRATION = readFileSync(new URL("../../../supabase/migrations/20261111_lbrnth_store.sql", import.meta.url), "utf8");
+const ENVELOPE_V2 = readFileSync(new URL("../../../supabase/migrations/20261203_lbrnth_enc_v2.sql", import.meta.url), "utf8");
 const clock = () => new Date("2026-11-11T12:00:00Z");
 
 async function database(): Promise<{ pg: PGlite; db: SqlDatabase }> {
   const pg = new PGlite();
   await pg.exec("create role anon; create role authenticated;");
   await pg.exec(MIGRATION);
+  await pg.exec(ENVELOPE_V2);
   const db: SqlDatabase = {
     query: (text, params) => pg.query(text, params) as never,
     transaction: fn => pg.transaction(tx => fn({ query: (text, params) => tx.query(text, params) as never })),
@@ -23,7 +25,7 @@ async function database(): Promise<{ pg: PGlite; db: SqlDatabase }> {
   return { pg, db };
 }
 
-const key = (fill: number) => () => new Uint8Array(32).fill(fill);
+const key = (fill: number) => () => new Uint8Array(64).fill(fill);
 const org = (id: string, name = "Client"): Organization => ({ id, name, members: [{ cid: "cid_a", role: "owner" }], repositories: [], audit: [] });
 
 test("migration enables RLS, gives anon/authenticated nothing and creates the three tables", async () => {
@@ -222,4 +224,39 @@ test("directory key check accepts one of several hashes (Russia and US hosts)", 
   assert.equal(labyrinthDirectoryKeyMatches("x".repeat(40), `${hash(ru)},${hash(us)}`), false);
   assert.equal(labyrinthDirectoryKeyMatches(us, `${hash(ru)},not-a-hash`), false);
   assert.equal(labyrinthDirectoryKeyMatches(us, ","), false);
+});
+
+test("hosted Labyrinth: the webhook timer sends due deliveries once, and the record survives a restart", async () => {
+  const { db } = await database();
+  const signer = generateSigner();
+  const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
+  const cid = new CidService({ ledger, signer, rpId: "localhost", origins: ["http://localhost"], clock });
+  const directory = new LocalCidDirectory(cid);
+  const owner = await signedIn(cid, "lab-hooks");
+  const org = await cid.createOrganization("Hook client", owner.account.cid);
+  await cid.grant(owner.account.cid, "LBRNTH", ["repo:read", "repo:write", "repo:admin"]);
+  const make = () => new LabyrinthHost({ db, masterKey: new Uint8Array(32).fill(5), directory, clock, entitledOrgs: () => [org.id] });
+  const a = make();
+  const call = (h: LabyrinthHost, body: Record<string, unknown>) => h.run(owner.token, { product: "architect", ...body });
+  assert.equal((await call(a, { action: "provision" })).status, 200);
+  const repoId = ((await call(a, { action: "create", name: "hooked" })).body as { id: string }).id;
+  assert.equal((await call(a, { action: "webhook-create", url: "https://hooks.example.com/push", events: ["push"] })).status, 200);
+  assert.equal((await call(a, { action: "save", repo: repoId, path: "readme.txt", content: "hello", expectedHead: null })).status, 200);
+
+  const seen: { url: string; body: string }[] = [];
+  const fetchImpl = (async (input: unknown, init?: RequestInit) => {
+    seen.push({ url: String(input), body: String(init?.body) });
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+
+  const first = await make().deliverWebhooks({ fetchImpl });
+  assert.deepEqual(first, { attempted: 1, delivered: 1, rescheduled: 0, dropped: 0 });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, "https://hooks.example.com/push");
+  assert.doesNotMatch(seen[0].body, /hello/, "delivery carries event metadata, never file content");
+
+  // The delivered item was committed: a fresh host (another instance or a restart) finds nothing due.
+  const second = await make().deliverWebhooks({ fetchImpl });
+  assert.deepEqual(second, { attempted: 0, delivered: 0, rescheduled: 0, dropped: 0 });
+  assert.equal(seen.length, 1);
 });

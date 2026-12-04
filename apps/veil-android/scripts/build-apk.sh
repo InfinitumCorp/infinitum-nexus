@@ -12,21 +12,7 @@ if [ -r /dev/kvm ]; then
 else
   echo "kvm: not readable by this user; emulator acceleration is unavailable and this script will not change /dev/kvm"
 fi
-mkdir -p "$root/android/app/libs"
-bindir=$root/.gocache/bin
-mkdir -p "$bindir"
-(
-  cd "$root/mobile"
-  GOBIN=$bindir go install tool
-)
-export PATH="$bindir:$PATH"
-gomobile init
-(
-  cd "$root/mobile"
-  gomobile bind \
-    -target=android/arm64,android/amd64 -androidapi 26 -javapkg=app.infinitum.veil \
-    -o "$root/android/app/libs/veil.aar" .
-)
+sh "$root/scripts/build-aar.sh"
 if [ ! -x "$root/android/gradlew" ]; then
   gradle_bin=${GRADLE_BIN:-gradle}
   (cd "$root/android" && "$gradle_bin" wrapper --gradle-version 8.11.1)

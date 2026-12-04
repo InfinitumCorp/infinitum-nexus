@@ -3,7 +3,10 @@ import type { AuditEntry, Commit } from "./model.ts";
 import { LabyrinthError } from "./model.ts";
 export const hashBytes = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 export function commitHash(c: Omit<Commit, "id">): string {
-  return hashBytes(JSON.stringify([c.parent, Object.entries(c.tree).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), c.author, c.message, c.at]));
+  const fields: unknown[] = [c.parent, Object.entries(c.tree).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), c.author, c.message, c.at];
+  // A merge parent is hashed only when present, so every pre-merge commit id is unchanged.
+  if (c.merged !== undefined) fields.push(c.merged);
+  return hashBytes(JSON.stringify(fields));
 }
 export function auditHash(e: Omit<AuditEntry, "hash">): string {
   return hashBytes(JSON.stringify([e.sequence, e.actor, e.action, e.repoId ?? null, e.at, e.previous]));

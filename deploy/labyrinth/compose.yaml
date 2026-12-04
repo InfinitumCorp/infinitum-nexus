@@ -23,6 +23,7 @@ services:
       LBRNTH_MASTER_KEY: ${LBRNTH_MASTER_KEY:?Supply a canonical base64 32-byte secret}
       LBRNTH_SNAPSHOT_FILE: ${LBRNTH_SNAPSHOT_FILE:-/var/lib/labyrinth/labyrinth.json}
       LBRNTH_ENTITLED_ORGS: ${LBRNTH_ENTITLED_ORGS:-}
+      HRVST_USAGE_ENDPOINT: ${HRVST_USAGE_ENDPOINT:-}
     volumes:
       - labyrinth_data:/var/lib/labyrinth
     healthcheck:

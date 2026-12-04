@@ -27,6 +27,20 @@ function relay(options: { status?: number } = {}) {
         return reply(200, { id: head });
       }
       case "history": return reply(200, [{ id: head, parent: "c0", message: "m", at: "2026-11-12T00:00:00Z", author: "cid_x", tree: Object.fromEntries([...files.keys()].map(k => [k, "h"])) }]);
+      case "search": return body.commit === head ? reply(200, { matches: [
+        { path: "products/architect/secret-plan.md", line: 1, text: "architect secret" },
+        { path: "products/openclaw/notes/a.md", line: 3, text: "hello world" },
+      ], truncated: false }) : reply(400, { error: "Invalid Labyrinth command" });
+      case "blame": return body.commit === head && body.path === "products/openclaw/notes/a.md" ? reply(200, {
+        commits: [{ id: "c1", message: "edit", at: "2026-11-12T00:00:00Z", tree: { leak: "x" } }, { id: "c0", message: "first", at: "2026-11-11T00:00:00Z" }],
+        lines: Array.from({ length: 2100 }, (_, i) => ({ commit: i % 2, text: `line ${i}` })),
+      }) : reply(404, { error: "Path not found" });
+      case "diff": return body.patch === true && body.from === "c0" && body.to === head ? reply(200, [
+        { path: "products/architect/secret.ts", kind: "modified", patch: "@@ -1,1 +1,1 @@\n-architect secret\n+x\n" },
+        { path: "products/openclaw/notes/a.md", kind: "modified", patch: "@@ -1,1 +1,1 @@\n-old\n+new\n" },
+        { path: "products/openclaw/big.txt", kind: "added", patch: "+".repeat(70 * 1024) },
+        { path: "products/openclaw/img.bin", kind: "modified", patch: null },
+      ]) : reply(400, { error: "Invalid Labyrinth command" });
       default: return reply(400, { error: "Invalid Labyrinth command" });
     }
   };
@@ -83,6 +97,48 @@ test("history shows only this agent's files", async () => {
   assert.equal("author" in commit, false);
 });
 
+test("changes shows only this agent's files, with patches capped for the model", async () => {
+  const r = relay();
+  const tools = new LabyrinthTools({ token: TOKEN }, { fetch: r.fetch, env: {} });
+  const [commit] = await tools.history("work");
+  const result = await tools.changes("work", commit.id);
+  assert.equal(result.commit, commit.id); assert.equal(result.parent, "c0");
+  assert.deepEqual(result.files, [
+    { path: "notes/a.md", kind: "modified", patch: "@@ -1,1 +1,1 @@\n-old\n+new\n" },
+    { path: "big.txt", kind: "added", patch: null },
+    { path: "img.bin", kind: "modified", patch: null },
+  ]);
+  assert.equal(result.truncated, true);
+  assert.equal(JSON.stringify(result).includes("architect"), false);
+  await assert.rejects(tools.changes("work", "zzzzzzzz"), (e: unknown) => e instanceof LabyrinthToolError && e.status === 404);
+});
+
+test("search returns only this agent's files and sends the latest version", async () => {
+  const r = relay();
+  const tools = new LabyrinthTools({ token: TOKEN }, { fetch: r.fetch, env: {} });
+  const result = await tools.search("work", "hello");
+  assert.deepEqual(result.matches, [{ path: "notes/a.md", line: 3, text: "hello world" }]);
+  assert.equal(result.commit, "c1"); assert.equal(result.truncated, false);
+  assert.equal(JSON.stringify(result).includes("architect"), false);
+  assert.equal(r.calls.find(c => c.body.action === "search")!.body.query, "hello");
+  await assert.rejects(tools.search("work", ""), LabyrinthToolError);
+  await assert.rejects(tools.search("work", "x", "nope"), (e: unknown) => e instanceof LabyrinthToolError && e.status === 404);
+});
+
+test("blame is confined to the agent folder, trimmed, and sends the latest version", async () => {
+  const r = relay();
+  const tools = new LabyrinthTools({ token: TOKEN }, { fetch: r.fetch, env: {} });
+  const result = await tools.blame("work", "notes/a.md");
+  assert.equal(result.commit, "c1"); assert.equal(result.path, "notes/a.md");
+  assert.equal(result.lines.length, 2000); assert.equal(result.truncated, true);
+  assert.deepEqual(result.commits, [{ id: "c1", message: "edit", at: "2026-11-12T00:00:00Z" }, { id: "c0", message: "first", at: "2026-11-11T00:00:00Z" }]);
+  assert.equal(JSON.stringify(result).includes("leak"), false);
+  assert.equal(r.calls.find(c => c.body.action === "blame")!.body.path, "products/openclaw/notes/a.md");
+  await assert.rejects(tools.blame("work", "../architect/secret-plan.md"), LabyrinthToolError);
+  await assert.rejects(tools.blame("work", "missing.md"), (e: unknown) => e instanceof LabyrinthToolError && e.status === 404);
+  await assert.rejects(tools.blame("work", "notes/a.md", "nope"), (e: unknown) => e instanceof LabyrinthToolError && e.status === 404);
+});
+
 test("credentials: env fallback, format check, never echoed in errors", async () => {
   assert.throws(() => new LabyrinthTools({}, { env: {} }), /LBRNTH_TOKEN/);
   assert.throws(() => new LabyrinthTools({ token: "cid-session-cookie" }, { env: {} }), /LBRNTH_TOKEN/);
@@ -101,7 +157,7 @@ test("endpoint must be https and paths stay inside the agent folder", () => {
 });
 
 test("tool set: save is opt-in, reads are not, and the manifest file matches the code", async () => {
-  assert.deepEqual(TOOL_NAMES, ["labyrinth_repositories", "labyrinth_read", "labyrinth_history", "labyrinth_save"]);
+  assert.deepEqual(TOOL_NAMES, ["labyrinth_repositories", "labyrinth_read", "labyrinth_history", "labyrinth_changes", "labyrinth_search", "labyrinth_blame", "labyrinth_save"]);
   const optional = labyrinthToolDefinitions().filter(t => "optional" in t && t.optional).map(t => t.name);
   assert.deepEqual(optional, ["labyrinth_save"]);
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

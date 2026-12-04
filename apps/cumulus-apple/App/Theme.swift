@@ -70,6 +70,7 @@ struct InkButton: View {
 
 struct OutlineButton: View {
     var title: String
+    var identifier: String? = nil
     var action: () -> Void
 
     var body: some View {
@@ -82,6 +83,7 @@ struct OutlineButton: View {
                 .overlay(Rectangle().stroke(CumulusColor.line, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier ?? title)
     }
 }
 

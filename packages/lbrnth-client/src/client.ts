@@ -1,7 +1,20 @@
 /** Browser/Worker-safe client. Never accepts CID/org claims as authentication. */
-export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string> }
-export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string }
+export interface RepositoryInfo { id: string; name: string; visibility: "private"; branches: Record<string, string | null>; tags: Record<string, string>; protectedBranches?: string[] }
+export interface ArtifactCommit { id: string; parent: string | null; tree: Record<string, string>; author: string; message: string; at: string; merged?: string }
+export interface CompareResult { base: string | null; head: string | null; mergeBase: string | null; ahead: ArtifactCommit[]; aheadTotal: number; behind: number; truncated: boolean }
+export type MergeResult =
+  | { status: "up-to-date" | "fast-forward"; commit: ArtifactCommit; base: string | null }
+  | { status: "merged"; commit: ArtifactCommit; base: string | null; textMerged: string[]; resolved: string[] }
+  | { status: "conflict"; conflicts: string[]; base: string | null };
+export type CherryPickResult =
+  | { status: "picked"; commit: ArtifactCommit; textMerged: string[] }
+  | { status: "conflict"; conflicts: string[] };
+export type RevertResult =
+  | { status: "reverted"; commit: ArtifactCommit; textMerged: string[] }
+  | { status: "conflict"; conflicts: string[] };
 export interface EncodedArtifact { content: string; encoding: "utf-8" | "base64" }
+/** For a conflicting path: keep one branch's version, new text/encoded content, or null to delete. */
+export type MergeResolution = string | EncodedArtifact | null | { take: "target" | "source" };
 export type ArtifactChanges = Record<string, string | EncodedArtifact | null>;
 export type RepositoryRole = "owner" | "admin" | "writer" | "reader";
 export interface RepositoryMember { cid: string; role: RepositoryRole }
@@ -12,17 +25,32 @@ export type LabyrinthCommand =
   | { action: "organization"; name: string }
   | { action: "session" }
   | { action: "branch"; repo: string; name: string; from: string | null }
+  | { action: "protect-branch"; repo: string; name: string; protect: boolean }
+  | { action: "rename-branch"; repo: string; name: string; to: string; expectedHead: string | null }
+  | { action: "delete-branch"; repo: string; name: string; expectedHead: string | null }
   | { action: "tag"; repo: string; name: string; commit: string }
+  | { action: "cherry-pick"; repo: string; branch: string; commit: string; expectedHead: string | null; message?: string }
+  | { action: "revert"; repo: string; branch: string; commit: string; expectedHead: string | null; message?: string }
+  | { action: "merge"; repo: string; source: string; target: string; expectedHead: string | null; message?: string; resolutions?: Record<string, MergeResolution> }
   | { action: "members" }
   | { action: "set-member"; member: string; memberRole: RepositoryRole | null }
   | { action: "audit"; after?: number; limit?: number }
   | { action: "remove"; repo: string; path: string; expectedHead: string; message?: string; branch?: string }
+  | { action: "restore"; repo: string; commit: string; path: string; expectedHead: string | null; message?: string; branch?: string }
+  | { action: "rename"; repo: string; from: string; to: string; expectedHead: string | null; message?: string; branch?: string }
   | { action: "list" }
   | { action: "create"; name: string }
+  | { action: "rename-repository"; repo: string; name: string }
+  | { action: "delete-repository"; repo: string; name: string }
   | { action: "save"; repo: string; path: string; content: string; encoding?: "utf-8" | "base64"; expectedHead: string | null; message?: string; branch?: string }
   | { action: "load"; repo: string; commit: string; path: string; encoding?: "utf-8" | "base64" }
   | { action: "history"; repo: string; branch?: string; limit?: number; before?: string }
-  | { action: "diff"; repo: string; from: string | null; to: string }
+  | { action: "compare"; repo: string; base: string; head: string }
+  | { action: "file-history"; repo: string; branch: string; path: string; limit?: number }
+  | { action: "blame"; repo: string; commit: string; path: string }
+  | { action: "archive"; repo: string; commit: string; folder: string }
+  | { action: "search"; repo: string; commit: string; query: string; limit?: number }
+  | { action: "diff"; repo: string; from: string | null; to: string; patch?: boolean }
   | { action: "provision" }
   | { action: "token" }
   | { action: "consent"; scopes: ("repo:read" | "repo:write" | "repo:admin")[] };
@@ -77,17 +105,44 @@ export function createLabyrinthClient(product: string, options: LabyrinthClientO
     createOrganization: (name: string) => send<{ id: string; name: string }>({ action: "organization", name }),
     session: () => send<RepositorySession>({ action: "session" }),
     createBranch: (repo: string, name: string, from: string | null) => send<void>({ action: "branch", repo, name, from }),
+    /** Administrators: a protected branch refuses direct commits and deletion; it changes by merge only. */
+    protectBranch: (repo: string, name: string, protect: boolean) => send<void>({ action: "protect-branch", repo, name, protect }),
+    /** Delete a branch (never `main`) when its head is still `expectedHead`; commits and tags are kept. */
+    renameBranch: (repo: string, name: string, to: string, expectedHead: string | null) => send<void>({ action: "rename-branch", repo, name, to, expectedHead }),
+    deleteBranch: (repo: string, name: string, expectedHead: string | null) => send<void>({ action: "delete-branch", repo, name, expectedHead }),
     createTag: (repo: string, name: string, commit: string) => send<void>({ action: "tag", repo, name, commit }),
+    /** Merge branch `source` into `target`; a "conflict" result lists paths and writes nothing. */
+    /** Undo one earlier non-merge commit on a branch with a new commit; conflicts are listed and nothing is written. */
+    revert: (repo: string, branch: string, commit: string, expectedHead: string | null, message?: string) => send<RevertResult>({ action: "revert", repo, branch, commit, expectedHead, message }),
+    cherryPick: (repo: string, branch: string, commit: string, expectedHead: string | null, message?: string) => send<CherryPickResult>({ action: "cherry-pick", repo, branch, commit, expectedHead, message }),
+    merge: (repo: string, source: string, target: string, expectedHead: string | null, message?: string, resolutions?: Record<string, MergeResolution>) => send<MergeResult>({ action: "merge", repo, source, target, expectedHead, message, resolutions }),
     members: () => send<RepositoryMember[]>({ action: "members" }),
     setMember: (member: string, memberRole: RepositoryRole | null) => send<void>({ action: "set-member", member, memberRole }),
     audit: (after?: number, limit?: number) => send<RepositoryAuditEntry[]>({ action: "audit", after, limit }),
     remove: (repo: string, path: string, expectedHead: string, message?: string, branch?: string) => send<ArtifactCommit>({ action: "remove", repo, path, expectedHead, message, branch }),
+    /** Move one artifact, or every artifact under a folder, to a new path in one commit. Refused if the destination exists. */
+    restore: (repo: string, commit: string, path: string, expectedHead: string | null, message?: string, branch?: string) => send<{ commit: ArtifactCommit; restored: number; removed: number }>({ action: "restore", repo, commit, path, expectedHead, message, branch }),
+    rename: (repo: string, from: string, to: string, expectedHead: string | null, message?: string, branch?: string) => send<{ commit: ArtifactCommit; moved: number }>({ action: "rename", repo, from, to, expectedHead, message, branch }),
     repositories: () => send<RepositoryInfo[]>({ action: "list" }),
     createRepository: (name: string) => send<RepositoryInfo>({ action: "create", name }),
+    /** Administrators: rename a repository (the new name must be free). */
+    renameRepository: (repo: string, name: string) => send<RepositoryInfo>({ action: "rename-repository", repo, name }),
+    /** Administrators: permanently delete a repository; `confirmName` must be its current name. */
+    deleteRepository: (repo: string, confirmName: string) => send<void>({ action: "delete-repository", repo, name: confirmName }),
     save: (repo: string, path: string, content: string, expectedHead: string | null, message?: string, branch?: string) => send<ArtifactCommit>({ action: "save", repo, path, content, expectedHead, message, branch }),
     load: async (repo: string, commit: string, path: string) => (await send<{ content: string }>({ action: "load", repo, commit, path })).content,
     history: (repo: string, branch?: string, limit?: number, before?: string) => send<ArtifactCommit[]>({ action: "history", repo, branch, limit, before }),
-    diff: (repo: string, from: string | null, to: string) => send<{ path: string; before: string | null; after: string | null; kind: string }[]>({ action: "diff", repo, from, to }),
+    /** With `patch`, text files carry a unified line patch (null for binary or oversized files). */
+    diff: (repo: string, from: string | null, to: string, patch?: boolean) => send<{ path: string; before: string | null; after: string | null; kind: string; patch?: string | null }[]>({ action: "diff", repo, from, to, patch }),
+    /** Versions on a branch (newest first) where one path was added, changed or deleted (limit 1-200). */
+    compare: (repo: string, base: string, head: string) => send<CompareResult>({ action: "compare", repo, base, head }),
+    fileHistory: (repo: string, branch: string, path: string, limit?: number) => send<{ commits: ArtifactCommit[]; truncated: boolean }>({ action: "file-history", repo, branch, path, limit }),
+    /** Which version introduced each line of a text file in one version (first-parent history). `lines[i].commit` indexes `commits`. */
+    blame: (repo: string, commit: string, path: string) => send<{ commits: ArtifactCommit[]; lines: { commit: number; text: string }[] }>({ action: "blame", repo, commit, path }),
+    /** Every file under `folder` (for example `products/<product>`) in one version as an uncompressed ZIP, base64-encoded (max 5000 files, 16 MiB). */
+    archive: (repo: string, commit: string, folder: string) => send<{ files: number; bytes: number; content: string; encoding: "base64" }>({ action: "archive", repo, commit, folder }),
+    /** Case-insensitive literal text search over the text files of one version (max 200 matches). */
+    search: (repo: string, commit: string, query: string, limit?: number) => send<{ matches: { path: string; line: number; text: string }[]; truncated: boolean; skipped: number }>({ action: "search", repo, commit, query, limit }),
     /** User-invoked consent only; requires direct CID login, not a repository token. */
     consent: (scopes: ("repo:read" | "repo:write" | "repo:admin")[]) => send<unknown>({ action: "consent", scopes }),
     /** Same-origin CID cookie only; keep the returned repository-only bearer in memory. */

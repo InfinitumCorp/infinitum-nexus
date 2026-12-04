@@ -11,4 +11,5 @@
     <string name="connect">Conectar</string>
     <string name="disconnect">Desconectar</string>
     <string name="status_label">Estado del túnel</string>
+    <string name="geo_routing">Datos de enrutamiento geográfico</string>
 </resources>

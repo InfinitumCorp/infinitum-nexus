@@ -19,6 +19,7 @@
 		C4B00000000000000000000A /* ShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F00000000000000000000A /* ShellView.swift */; };
 		C4B00000000000000000000B /* CumulusConfiguration.json in Resources */ = {isa = PBXBuildFile; fileRef = C4F00000000000000000000B /* CumulusConfiguration.json */; };
 		C4B00000000000000000000C /* CumulusUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F00000000000000000000C /* CumulusUITests.swift */; };
+		C4B00000000000000000000D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C4F00000000000000000000E /* PrivacyInfo.xcprivacy */; };
 		C4B00000000000000000000D /* CumulusKit in Frameworks */ = {isa = PBXBuildFile; productRef = C4D000000000000000000002 /* CumulusKit */; };
 /* End PBXBuildFile section */
 
@@ -46,6 +47,7 @@
 		C4F00000000000000000000B /* CumulusConfiguration.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CumulusConfiguration.json; sourceTree = "<group>"; };
 		C4F00000000000000000000C /* CumulusUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CumulusUITests.swift; sourceTree = "<group>"; };
 		C4F00000000000000000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C4F00000000000000000000E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C4F00000000000000000000E /* Cumulus.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cumulus.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C4F00000000000000000000F /* CumulusUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CumulusUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -101,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				C4F00000000000000000000B /* CumulusConfiguration.json */,
+				C4F00000000000000000000E /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -219,6 +222,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C4B00000000000000000000B /* CumulusConfiguration.json in Resources */,
+				C4B00000000000000000000D /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -313,7 +317,7 @@
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = WBD4HHG5RP;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -337,7 +341,7 @@
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = WBD4HHG5RP;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -360,7 +364,7 @@
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = WBD4HHG5RP;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
@@ -380,7 +384,7 @@
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = WBD4HHG5RP;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;

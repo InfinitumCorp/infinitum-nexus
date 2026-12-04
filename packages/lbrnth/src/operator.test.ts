@@ -7,6 +7,12 @@ import { labyrinthFromEnvironment } from "./configuration.ts";
 import { Labyrinth } from "./service.ts";
 import { maintainLabyrinth } from "./operator.ts";
 
+// Windows has no POSIX permission bits: Node reports 0o666 for any writable file.
+const posixMode = process.platform !== "win32";
+function assertPrivate(path: string) {
+  if (posixMode) assert.equal(statSync(path).mode & 0o777, 0o600);
+}
+
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "lbrnth-maintenance-"));
   const source = join(dir, "snapshot.json");
@@ -26,12 +32,12 @@ test("offline verify, encrypted backup, restore and key rotation preserve source
     const backup = join(s.dir, "backup.json");
     maintainLabyrinth("backup", s.source, backup, s.env);
     assert.equal(readFileSync(backup, "utf8"), original);
-    assert.equal(statSync(backup).mode & 0o777, 0o600);
+    assertPrivate(backup);
     assert.throws(() => maintainLabyrinth("backup", s.source, backup, s.env));
     const rotated = join(s.dir, "rotated.json");
     maintainLabyrinth("rotate", s.source, rotated, s.env);
     assert.equal(readFileSync(s.source, "utf8"), original);
-    assert.equal(statSync(rotated).mode & 0o777, 0o600);
+    assertPrivate(rotated);
     assert.equal(readFileSync(rotated, "utf8").includes("private source"), false);
     assert.throws(() => maintainLabyrinth("verify", rotated, undefined, s.env));
     const nextEnv = { ...s.env, LBRNTH_MASTER_KEY: s.env.LBRNTH_NEXT_MASTER_KEY };

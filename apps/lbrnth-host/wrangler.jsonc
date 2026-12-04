@@ -16,5 +16,7 @@
   // session pooler. Caching off: every read must see the latest committed envelope.
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "03a6e0f762994b1186494c94e66b1ba8" }],
   // Cumulus ID directory (POST /api/id/labyrinth-directory) over a service binding.
-  "services": [{ "binding": "CID", "service": "cumulus-id" }]
+  "services": [{ "binding": "CID", "service": "cumulus-id" }],
+  // Cron: sends webhook deliveries that are due (scheduled handler in src/worker.ts). Every minute.
+  "triggers": { "crons": ["* * * * *"] }
 }

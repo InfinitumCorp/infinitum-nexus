@@ -91,6 +91,20 @@ describe("shared product clients", () => {
     assert.equal(safeProductReturn("/api/id/../auth"), null);
     assert.equal(safeProductReturn("https://evil.example/api/id/authorize"), null);
   });
+
+  it("allows a return to the account deletion page by exact path only", () => {
+    assert.equal(safeProductReturn("/account/delete"), "/account/delete");
+    for (const bad of ["/account/delete/", "/account/delete?x=1", "/account/deleted", "//account/delete", "https://evil.example/account/delete"]) {
+      assert.equal(safeProductReturn(bad), null, bad);
+    }
+  });
+
+  it("allows a return to the Labyrinth page by exact path only", () => {
+    assert.equal(safeProductReturn("/labyrinth"), "/labyrinth");
+    for (const bad of ["/labyrinth/", "/labyrinth?x=1", "/labyrinth/../admin", "//labyrinth", "https://evil.example/labyrinth", "/labyrinthx"]) {
+      assert.equal(safeProductReturn(bad), null, bad);
+    }
+  });
 });
 
 describe("OIDC signing key", () => {

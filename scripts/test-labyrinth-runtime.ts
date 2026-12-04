@@ -19,8 +19,11 @@ await new Promise<void>(resolve => probe.close(() => resolve()));
 const origin = `http://localhost:${port}`;
 const base = `http://127.0.0.1:${port}`;
 const secret = randomBytes(32).toString("base64");
+// docker by default; LABYRINTH_CONTAINER_CLI=podman on hosts with Podman only (podman compose).
+const containerCli = process.env.LABYRINTH_CONTAINER_CLI || "docker";
 const compose = (...args: string[]) => {
-  const result = spawnSync("docker", ["compose", "--project-name", project, "--env-file", environment, "-f", composeFile, ...args], { encoding: "utf8", timeout: 150_000 });
+  const result = spawnSync(containerCli, ["compose", "--project-name", project, "--env-file", environment, "-f", composeFile, ...args], { encoding: "utf8", timeout: 150_000 });
+  if (result.error) throw new Error(`Cannot run ${containerCli} compose (${args[0]}): ${result.error.message}. Install Docker or set LABYRINTH_CONTAINER_CLI.`);
   if (result.status !== 0) throw new Error(`Isolated container command failed (${args[0]}): ${result.stderr}`);
 };
 const configure = (org = "", key = secret, snapshot = "/var/lib/labyrinth/labyrinth.json") => writeFileSync(environment, `LABYRINTH_PORT=${port}\nLABYRINTH_ORIGIN=${origin}\nLBRNTH_MASTER_KEY=${key}\nLBRNTH_ENTITLED_ORGS=${org}\nLBRNTH_SNAPSHOT_FILE=${snapshot}\n`, { mode: 0o600 });

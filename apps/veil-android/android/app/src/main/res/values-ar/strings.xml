@@ -11,4 +11,5 @@
     <string name="connect">اتصل</string>
     <string name="disconnect">افصل</string>
     <string name="status_label">حالة النفق</string>
+    <string name="geo_routing">بيانات التوجيه الجغرافي</string>
 </resources>

@@ -60,3 +60,15 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
 }
+
+// A clean checkout has no libs/veil.aar (it is a gitignored build output). Generate it from
+// ../../mobile with scripts/build-aar.sh before the app compiles. Skipped when the .aar exists;
+// delete android/app/libs/veil.aar to force a rebuild. Needs Go, ANDROID_HOME and an NDK.
+val veilAar = layout.projectDirectory.file("libs/veil.aar")
+val buildVeilAar by tasks.registering(Exec::class) {
+    description = "Generates libs/veil.aar with gomobile when it is missing."
+    onlyIf { !veilAar.asFile.exists() }
+    workingDir = rootProject.projectDir.parentFile
+    commandLine("sh", "scripts/build-aar.sh")
+}
+tasks.named("preBuild") { dependsOn(buildVeilAar) }

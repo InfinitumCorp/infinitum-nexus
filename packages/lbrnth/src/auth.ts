@@ -143,6 +143,7 @@ export class CidLabyrinth {
       publishPackage: (input: { kind: unknown; name: unknown; version: unknown; content: unknown }) => call((cid, org) => this.#lab.publishPackage(cid, org, input)),
       packages: (kind?: unknown) => call((cid, org) => this.#lab.packages(cid, org, kind)),
       packageFile: (kind: unknown, name: unknown, version: unknown) => call((cid, org) => this.#lab.packageFile(cid, org, kind, name, version)),
+      npmPackument: (name: unknown, origin: string) => call((cid, org) => this.#lab.npmPackument(cid, org, name, origin)),
       deletePackageVersion: (kind: unknown, name: unknown, version: unknown) => call((cid, org) => this.#lab.deletePackageVersion(cid, org, kind, name, version)),
       createWebhook: (input: { url: unknown; events: unknown }) => adminCall((cid, org) => this.#lab.createWebhook(cid, org, input)),
       webhooks: () => adminCall((cid, org) => this.#lab.webhooks(cid, org)),

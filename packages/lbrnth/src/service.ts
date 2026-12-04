@@ -20,6 +20,7 @@ import type { StoredCommitStatus } from "./commit-status.ts";
 import type { ScannedFile } from "./secret-scan.ts";
 import { PACKAGES_PER_ORG, assertCanAddVersion, checkPackageBytes, findPackage, packageSummary, packageVersionSummary, policy, validPackageKind, validPackageName, validPackageVersion, verifyStoredPackageBytes } from "./package-registry.ts";
 import type { StoredPackage, StoredPackageVersion } from "./package-registry.ts";
+import { npmPackument } from "./npm-protocol.ts";
 import { integrityDigest } from "./packages.ts";
 import { DependencyAlertError, assertAdvisory, dependencyAlerts, lockedPackagesFromPackageLock } from "./dependency-alerts.ts";
 import { WEBHOOK_MAX_PER_ORG, WebhookAdminError, appendPendingDeliveries, newWebhookId, newWebhookSecret, publicWebhook, validWebhookEvents, validWebhookUrl } from "./webhook-admin.ts";
@@ -991,6 +992,20 @@ export class Labyrinth {
   packages(cid: string, orgId: string, kind?: unknown) {
     const wanted = kind === undefined ? undefined : validPackageKind(kind);
     return this.#run(cid, orgId, "repo:read", "package.list", org => (org.packages ?? []).filter(p => wanted === undefined || p.kind === wanted).map(packageSummary));
+  }
+  /**
+   * The npm packument for one npm package (readers). `origin` is the public origin the tarball URLs are built from; it
+   * comes from the host configuration, never from a Host header. Only the caller's own organization is read.
+   */
+  npmPackument(cid: string, orgId: string, name: unknown, origin: string) {
+    const n = validPackageName(orgId, "npm", name, false);
+    if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$|^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin)) {
+      fail("invalid", "origin must be an https origin, or http for localhost");
+    }
+    return this.#run(cid, orgId, "repo:read", `package.packument:npm:${n}`, org => {
+      const pkg = findPackage(org.packages ?? [], "npm", n) ?? fail("not_found", "Package not found");
+      return npmPackument(n, pkg.versions, origin);
+    });
   }
   /** Downloads one package version as base64 (readers). The stored bytes are checked against the digest and integrity first. */
   packageFile(cid: string, orgId: string, kind: unknown, name: unknown, version: unknown) {

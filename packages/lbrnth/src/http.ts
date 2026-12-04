@@ -83,6 +83,8 @@ export function labyrinthCommand(auth: CidLabyrinth, token: string, value: unkno
     case "package-publish": return session.publishPackage({ kind: p.kind, name: p.name, version: p.version, content: p.content });
     case "packages": return session.packages(p.kind);
     case "package-file": return session.packageFile(p.kind, p.name, p.version);
+    // The npm packument lists tarball URLs under the origin the caller names; the origin is checked by the service.
+    case "npm-packument": return session.npmPackument(p.name, text(p.origin));
     case "package-delete": return session.deletePackageVersion(p.kind, p.name, p.version);
     case "webhook-create": return session.createWebhook({ url: p.url, events: p.events });
     case "webhooks": return session.webhooks();

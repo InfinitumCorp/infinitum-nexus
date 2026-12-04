@@ -17,12 +17,24 @@
   Public HTTPS endpoints only, known events only, at most 20 per organization, administrators only (`webhook-admin.ts`).
   Push, commit status and repository create/delete events queue signed deliveries with retries (`webhook-runner.ts`).
 
+- Repository secrets for workflows: names `^[A-Z_][A-Z0-9_]{0,99}$`, values up to 16 KiB, 100 per repository, administrators
+  write and delete, readers list names only. No API returns a value, and the audit log never records one.
+- Releases on existing tags with up to 25 assets of 1 MiB each, stored by SHA-256 inside the organization's encrypted snapshot
+  and digest-checked on download.
+- Packages registry: npm (scoped to the publishing organization's slug) and generic packages, immutable versions, `sha512-`
+  integrity checked on download, 1 MiB per file. The npm packument command returns the document npm clients read, with
+  tarball URLs under the host-configured https origin.
+- Organization code search over each repository's default branch (literal, case-insensitive; 200 matches and 64 MiB scanned
+  per request; never crosses organizations).
+
 ### Changed
 - Sign-in is Cumulus ID only. Amazon Cognito sign-in was removed (no provider, no `COGNITO_*` setting, no Amplify dependency).
 
 ### Not yet shipped
-- Git smart-HTTP, the web app, pull requests, issues, the Actions runner, the packages HTTP routes, Pages, organizations
-  UI, the webhook admin API, and a PR status check that reads code-scanning and commit statuses. See PROGRESS.md "Ship checklist".
+- Git smart-HTTP, the web app, pull requests, issues, the Actions runner (no runner reads secret values yet), Pages, the
+  npm GET routes (the packument exists as a command; the host must add the `GET /<name>` and tarball paths), container
+  images, release and package UI, organizations UI, and a PR status check that reads code-scanning and commit statuses.
+  See PROGRESS.md "Ship checklist".
 
 ### Security notes
 - Every command route authenticates the Cumulus ID session before reading the body. Cookie tokens never override an explicit

@@ -865,3 +865,21 @@ Open, not yet done in this round:
 - Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 291/291 (was 280 before this slice); `apps/spectre` and
   `apps/lbrnth-host` `pnpm typecheck` clean.
 - Not done: search across non-default branches, symbol or regex search, and an index (the scan is linear in repository size).
+
+## 2026-12-03 (feat/labyrinth-platform-8h): npm packument (item 6)
+- New `src/npm-protocol.ts` (pure): packument document from stored npm versions, semver precedence, `latest` tag rule (highest
+  release, prereleases only when no release exists), tarball file names `<bare>-<version>.tgz`, and request-path parsing for
+  `/name`, `/@scope/name`, `/@scope%2fname` and tarball paths. `npm-protocol.test.ts` 10/10.
+- Service `npmPackument(cid, org, name, origin)` (readers, `repo:read`): origin must be https, or http on localhost; other
+  tenants' packages are not found; non-members are refused. Command `npm-packument` in `http.ts`. `npm-packument.test.ts` 3/3.
+- Not built: the GET routes themselves. Labyrinth's HTTP surface is POST commands, so `npm install` needs the hosts to map
+  `GET /<name>` and `GET /<name>/-/<file>` to these functions with a bearer token. Those host changes are not in this slice.
+- Verified: `packages/lbrnth` `tsc` clean; full suite 304/304 (was 291). `apps/lbrnth-host` typecheck clean.
+
+## Ship checklist (3 Dec 2026, item 4 status for this slice)
+- Done and tested: items 5 (secrets, admin-only, names-only), 6 (releases, packages registry, npm packument), 7 (code search,
+  webhooks), 8 (dependency alerts, secret scan, code-scanning intake, commit signatures).
+- Needs William: (1) the host GET routes for npm (or a decision to ship npm later); (2) whether any runner may receive secret
+  values; (3) whether release assets above 1 MiB are needed (streamed storage); (4) the HRVST consent decision (store rule 5);
+  (5) approval to merge and deploy (nothing merged or deployed here); (6) live `id.cumuluscloud.app` redeploy with Apple/Google
+  credentials (Apple credentials are documented as created 2026-12-03; the .p8 is not in git).

@@ -6,6 +6,8 @@ import { LabyrinthError, MemoryStorage } from "./model.ts";
 import type { Visibility } from "./model.ts";
 import { checkAssignees, checkIssueBody, checkIssueTitle, checkLabelColor, checkLabelList, checkLabelName, checkMilestoneTitle, closingIssueNumbers, issueMentions, LABEL_PER_REPOSITORY_MAX, MILESTONES_PER_REPOSITORY_MAX } from "./issues.ts";
 import type { Issue, IssueCloseReason, IssueState, Label, Milestone, PullRequest, PullRequestState, PullMergeMethod, PullReview, ReviewState, CherryPickInput, CherryPickResult, Commit, CommitInput, LabyrinthOptions, MergeInput, MergeResolution, MergeResult, Organization, RenameInput, RenameResult, RestoreInput, RestoreResult, RevertInput, RevertResult, Repository, Role, Scope } from "./model.ts";
+import { checkWikiBody, checkWikiSlug, checkWikiTitle, slugForTitle, trimHistory, WIKI_PAGES_PER_REPOSITORY_MAX } from "./wiki.ts";
+import type { WikiPage } from "./model.ts";
 import { auditHash, commitHash, hashBytes, validName, validPath, verifyAudit } from "./integrity.ts";
 import { changedPaths, CODEOWNERS_PATHS, codeOwnerGapsForNamespaces, parseCodeOwners } from "./codeowners.ts";
 import type { CodeOwnerGap } from "./codeowners.ts";
@@ -800,6 +802,62 @@ export class Labyrinth {
       const issue = this.#issue(this.#repo(org, repoId), number);
       const text = [issue.body, ...issue.comments.map(c => c.body)].join("\n");
       return { issue, mentions: issueMentions(text).filter(n => n !== issue.number) };
+    }, repoId);
+  }
+  /**
+   * Wiki pages of a repository, by title (readers). Summaries only: use `wikiPage` for the body and revisions.
+   */
+  wikiPages(cid: string, orgId: string, repoId: string): Array<Omit<WikiPage, "history">> {
+    return this.#run(cid, orgId, "repo:read", "wiki.list", org => (this.#repo(org, repoId).wiki ?? [])
+      .map(({ history: _history, ...page }) => page)
+      .sort((a, b) => a.title.localeCompare(b.title) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)), repoId);
+  }
+  /** One wiki page with its full revision history (readers). */
+  wikiPage(cid: string, orgId: string, repoId: string, slug: string): WikiPage {
+    return this.#run(cid, orgId, "repo:read", `wiki.read:${String(slug)}`, org => structuredClone(this.#wikiPage(this.#repo(org, repoId), slug)), repoId);
+  }
+  #wikiPage(repo: Repository, slug: string): WikiPage {
+    return (repo.wiki ?? []).find(p => p.slug === slug) ?? fail("not_found", "Wiki page not found");
+  }
+  /**
+   * Create or edit a wiki page (writers). Omit `slug` to derive it from the title; a new slug creates the page.
+   * `expectedRevision` (optional) refuses the write when someone else saved in between. Saving the same title and body
+   * changes nothing and adds no revision.
+   */
+  saveWikiPage(cid: string, orgId: string, repoId: string, input: { slug?: string; title: string; body?: string; expectedRevision?: number }): WikiPage {
+    const title = checkWikiTitle(input?.title);
+    const body = checkWikiBody(input?.body ?? "");
+    const slug = checkWikiSlug(input?.slug ?? slugForTitle(title));
+    if (input?.expectedRevision !== undefined && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1)) fail("invalid", "expectedRevision must be a positive integer");
+    return this.#run(cid, orgId, "repo:write", `wiki.save:${slug}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pages = repo.wiki ?? (repo.wiki = []);
+      const now = this.#at();
+      const existing = pages.find(p => p.slug === slug);
+      if (!existing) {
+        if (pages.length >= WIKI_PAGES_PER_REPOSITORY_MAX) fail("capacity", "Wiki page limit reached for this repository");
+        if (input?.expectedRevision !== undefined && input.expectedRevision !== 0) fail("conflict", "The page does not exist yet");
+        const page: WikiPage = { slug, title, body, createdAt: now, updatedAt: now, updatedBy: cid, revision: 1, history: [{ revision: 1, cid, at: now, title, body }] };
+        pages.push(page);
+        return structuredClone(page);
+      }
+      if (input?.expectedRevision !== undefined && input.expectedRevision !== existing.revision) fail("conflict", "The page changed; reload before saving");
+      if (existing.title === title && existing.body === body) return structuredClone(existing);
+      existing.revision += 1;
+      existing.title = title; existing.body = body; existing.updatedAt = now; existing.updatedBy = cid;
+      existing.history = trimHistory([...existing.history, { revision: existing.revision, cid, at: now, title, body }]);
+      return structuredClone(existing);
+    }, repoId);
+  }
+  /** Delete a wiki page and its history (writers). */
+  deleteWikiPage(cid: string, orgId: string, repoId: string, slug: string): void {
+    this.#run(cid, orgId, "repo:write", `wiki.delete:${String(slug)}`, org => {
+      const repo = this.#repo(org, repoId);
+      const pages = repo.wiki ?? [];
+      const index = pages.findIndex(p => p.slug === slug);
+      if (index === -1) fail("not_found", "Wiki page not found");
+      pages.splice(index, 1);
+      return null;
     }, repoId);
   }
   #issue(repo: Repository, number: number): Issue {

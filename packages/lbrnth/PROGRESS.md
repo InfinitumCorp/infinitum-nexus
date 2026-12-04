@@ -743,3 +743,11 @@ Still open (needs William; also listed in _WILLIAM-6H-QUEUE.md at 04:51 MSK):
 - Verified: `packages/lbrnth` `pnpm typecheck` clean; `pnpm test` 234/234 pass. `packages/lbrnth-client` typecheck clean, 9/9 pass.
 - No Android target changed this round, so the Android gate was not re-run.
 - Still open: Git smart-HTTP pack transfer (still 501), public anonymous reads, Projects, Discussions, Wiki, and the web UI for comments and replies.
+
+## 2026-12-04 (feat/labyrinth-8h-claude-build): repository wikis (priority 4, service layer)
+- `src/model.ts`: `WikiPage` (slug, title, body, revision, updatedBy, history) and `WikiRevision`. `Repository.wiki` is optional, so stored repositories without pages still load.
+- New `src/wiki.ts`: pure rules. Slugs are lowercase letters, digits and single hyphens (never a path, so `Home` and `home` cannot both exist). Titles are one line up to 128 characters. Bodies are up to 256 KiB with no NUL. Revision history is capped at 200 (the current revision is always kept). `slugForTitle` derives a default slug.
+- `src/service.ts`: `wikiPages` and `wikiPage` (readers), `saveWikiPage` and `deleteWikiPage` (writers). A save with `expectedRevision` is refused when someone else saved in between. Saving the same title and body adds no revision. Pages are capped at 500 per repository.
+- Tests: `src/wiki.test.ts` (11 tests: slug and title rules, history cap, create and edit with revisions, stale-revision refusal, reader and outsider refusals, cross-organization isolation, delete, reload from storage).
+- Not yet: HTTP command and client wiring for wiki actions, the Wiki tab in the web UI, and page links from the repository home.
+- Verified: `packages/lbrnth` `pnpm typecheck` clean (exit 0); `node --test src/*.test.ts` 245/245 pass. No Android target changed, so the Android gate was not re-run.

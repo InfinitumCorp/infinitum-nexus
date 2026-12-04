@@ -37,6 +37,18 @@ export interface Repository {
   watchers?: string[];
   /** Id of the repository this one was forked from, in the same organization. Absent on repositories created directly. */
   forkOf?: string;
+  /** Wiki pages of this repository (slug is unique). Absent when the repository has no wiki pages. */
+  wiki?: WikiPage[];
+}
+/** One wiki revision. Revisions are kept in order and never edited. */
+export interface WikiRevision { revision: number; cid: string; at: string; title: string; body: string }
+export interface WikiPage {
+  slug: string; title: string; body: string;
+  createdAt: string; updatedAt: string; updatedBy: string;
+  /** Revision number of the current body (1 for a new page). */
+  revision: number;
+  /** Earlier and current revisions, oldest first. */
+  history: WikiRevision[];
 }
 export type IssueState = "open" | "closed";
 export type IssueCloseReason = "completed" | "not_planned";

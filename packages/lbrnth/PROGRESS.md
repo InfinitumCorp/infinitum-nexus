@@ -1,6 +1,26 @@
-## Ship checklist (updated 2026-12-03, feat/labyrinth-8h-claude-build)
+## Ship checklist (updated 2026-12-04, feat/labyrinth-8h-claude-build)
 
 Release notes: `packages/lbrnth/RELEASE-NOTES.md`.
+
+## 2026-12-04 gate re-run and open-gap record (feat/labyrinth-8h-claude-build)
+
+Verified on this head (no product code changed in this round):
+- `packages/lbrnth`: `pnpm typecheck` clean; `pnpm test` 248/248 pass, 0 fail.
+- `packages/cid`: `pnpm typecheck` clean; `pnpm test` 132 pass, 0 fail (1 skipped).
+- `apps/lbrnth-host`: `pnpm typecheck` clean; `pnpm test` 10/10 pass.
+- Cognito: still no sign-in path, provider, `COGNITO_*` setting or Amplify/Cognito dependency. Remaining hits are guards and
+  tests that prove Cognito is not offered (`packages/cid/src/social.test.ts`, `apps/spectre/src/server/id-provider.http.test.ts`,
+  `apps/cumulus-apple` issuer guard), and docs that say it was removed.
+- 512-bit key material (`lbrnth-enc-v2`): present in `src/cipher512.ts` with tests; README documents it as a two-cipher cascade
+  with HKDF-SHA-512, not AES-512.
+
+Still open, not started in this round:
+- Git smart-HTTP pack transfer (clone, fetch, push). Only the `info/refs` advertisement exists and it declares
+  `object-format=sha256`. A pack writer and reader need a storage mapping from Labyrinth's commit and tree records to git
+  objects, and that mapping waits on the object-format decision queued for William. Not started to avoid a half-built protocol.
+- Public anonymous reads. `src/model.ts` states that this build serves reads only to authenticated members of the owning
+  organization. Making `public` repositories readable without sign-in changes the tenant-isolation model, so it waits on
+  William's decision, not an implementation guess.
 
 | Item | Status |
 |---|---|

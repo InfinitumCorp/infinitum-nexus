@@ -2,6 +2,8 @@
  * HRVST Harvest Packet.
  * Permissioned capture → privacy filter → provenance on Firmament.
  */
+import { randomUUID } from "node:crypto";
+
 export interface HarvestPacket {
   id: string;
   owner: string;
@@ -13,7 +15,7 @@ export interface HarvestPacket {
 
 export function createPacket(owner: string, mediaType: string, rawHash: string): HarvestPacket {
   return {
-    id: `hrv_${Date.now()}`,
+    id: `hrv_${randomUUID()}`,
     owner,
     mediaType,
     filtered: true,

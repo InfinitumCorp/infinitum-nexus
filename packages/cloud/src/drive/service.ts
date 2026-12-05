@@ -20,7 +20,7 @@ import {
   readAll,
   readHeader,
   sha256,
-  tagOverhead,
+  storedOverhead,
   type FileKey,
 } from "./crypto.ts";
 import type { BlobStore } from "./driver.ts";
@@ -603,23 +603,23 @@ export class DriveService {
     if (full) {
       return decryptPlaintext(await this.blobs.getStream(file.storageKey), key.dek, key.salt, file.size);
     }
-    // A v1 chunk carries one tag, a 512-bit chunk two, so the offsets follow the key length.
-    const overhead = key.dek.length === LEGACY_KEY_BYTES ? tagOverhead(1) : tagOverhead(2);
+    // A v1 chunk carries one tag, a 512-bit chunk two tags and the chunk's own nonce, so the offsets
+    // follow the key length.
+    const overhead = storedOverhead(key.dek.length);
     const first = Math.floor(bounds.start / chunkSize);
     const last = Math.floor(bounds.end / chunkSize);
-    // Offsets are absolute in the blob: the narrow source starts at the chunk it needs, the wide one
-    // at the header, which the window skips itself.
+    // Offsets are absolute in the blob, so they can be handed to a store that starts at the header.
     const chunkBase = cipherOffset(file.size, chunkSize, first, overhead);
-    const cipherStart = chunkBase - 8; // the store's own offset, measured after the header
     const lastLen = chunkPlainLength(file.size, chunkSize, last);
     const cipherEnd = chunkBase + lastLen + overhead - 1;
-    const whole = await this.blobs.getStream(file.storageKey, { start: cipherStart, end: Math.min(cipherEnd, cipherStart + 1024 * 1024 - 1) });
-    if (cipherStart + 1024 * 1024 - 1 >= cipherEnd) {
-      return decryptWindow(whole, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: false, cipherStart });
+    const whole = await this.blobs.getStream(file.storageKey, { start: chunkBase, end: Math.min(cipherEnd, chunkBase + 1024 * 1024 - 1) });
+    if (chunkBase + 1024 * 1024 - 1 >= cipherEnd) {
+      // This source starts at the header, so the window still has to step over it as the first take.
+      return decryptWindow(whole, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart: chunkBase });
     }
     // A wide range: take the whole blob, which also carries the header the window has to skip.
     const all = await this.blobs.getStream(file.storageKey);
-    return decryptWindow(all, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart: cipherOffset(file.size, chunkSize, first, overhead) });
+    return decryptWindow(all, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart: chunkBase });
   }
 
   private async assemble(

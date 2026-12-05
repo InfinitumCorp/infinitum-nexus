@@ -98,7 +98,7 @@ export class SurveillanceService {
   private readonly drops = new DropLog(500);
   private readonly guard = createGuard();
   private readonly q: unknown[] = [];
-  private readonly counters = new Map<string, number>();
+  private readonly counters: Record<string, number> = {};
   private readonly startedAt: number;
   private readonly permitted = new Set<SourceId>(SOURCE_IDS);
   private watcher?: Agent;
@@ -177,7 +177,7 @@ export class SurveillanceService {
 
   async tick(): Promise<{ source: SourceId; result: Collection | null }[]> {
     const results = await this.pipeline.tick(this.monitor, this.product, this.owner);
-    for (const r of results) if (r.result) this.counters.set(r.source, (this.counters.get(r.source) ?? 0) + 1);
+    for (const r of results) if (r.result) this.counters[r.source] = (this.counters[r.source] ?? 0) + 1;
     return results;
   }
 
@@ -251,7 +251,7 @@ export class SurveillanceService {
 
   /** Captures this window has accepted, by source. */
   counts(): Record<string, number> {
-    return Object.fromEntries(this.counters);
+    return { ...this.counters };
   }
 
   /** The sources still switched on for this window. */
@@ -314,7 +314,7 @@ export class SurveillanceService {
   private async run(source: SourceId, payload: Record<string, unknown>): Promise<Collection> {
     const r = await this.monitor.capture(this.product, this.owner, { source, ...payload });
     if (r.ok) {
-      this.counters.set(source, (this.counters.get(source) ?? 0) + 1);
+      this.counters[source] = (this.counters[source] ?? 0) + 1;
       // The collector held the packet already; report whether the silo really has it.
       const held = this.monitor.silo.get(this.owner, r.packet.id) !== undefined;
       return { ok: true, packetId: r.packet.id, quality: r.packet.quality, held };

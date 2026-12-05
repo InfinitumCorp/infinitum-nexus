@@ -451,8 +451,9 @@ export function decryptPart(source: Readable, dek: Buffer, salt: Buffer, plainSi
 
 /**
  * Decrypt an `end - start + 1` byte window of an encrypted blob that starts at plaintext `start`.
- * `beginBlob` skips the 8-byte header when the source is whole; pass false for a source that was
- * already positioned at `cipherStart`. The window may not run past the end of `plainSize`.
+ * `cipherStart` is how many stored bytes come before the window's first chunk, the 8-byte header
+ * included when the source is whole (`beginBlob`). A source already positioned past those bytes
+ * passes the correspondingly smaller count. The window may not run past the end of `plainSize`.
  */
 export function decryptWindow(
   source: Readable,
@@ -466,13 +467,11 @@ export function decryptWindow(
     const overhead = storedOverhead(dek.length);
     const queue = new ByteQueue();
     pump(source, queue);
-    if (opts.beginBlob) await queue.take(8);
     const first = Math.floor(opts.start / opts.chunkSize);
     const last = Math.floor(opts.end / opts.chunkSize);
-    // `cipherStart` is the stored start of the first chunk, counted from the blob start. Cover the
-    // way from the header to that chunk in one step (the header included when it is still present);
-    // a whole chunk, its nonce included, is then read from there.
-    await queue.take(opts.cipherStart - cipherOffset(opts.plainSize, opts.chunkSize, first, overhead) + (opts.beginBlob ? 0 : 8));
+    // `cipherStart` is the stored offset of the window's first chunk, so one take lands on it and a
+    // whole chunk, its nonce included, is read from there.
+    await queue.take(opts.cipherStart);
     let skip = opts.start - first * opts.chunkSize;
     let need = opts.end - opts.start + 1;
     for (let index = first; index <= last && need > 0; index++) {

@@ -5,7 +5,8 @@
   "type": "module",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hrvst": "./src/hrvst.ts"
   },
   "engines": {
     "node": ">=22.18"
@@ -22,7 +23,8 @@
     "@infinitum/geo-dat": "workspace:*",
     "@infinitum/if512": "workspace:*",
     "@infinitum/lbrnth": "workspace:*",
-    "@infinitum/mail": "workspace:*"
+    "@infinitum/mail": "workspace:*",
+    "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

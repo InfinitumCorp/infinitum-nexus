@@ -9,10 +9,20 @@
     "./api": "./src/api.ts",
     "./service": "./src/service.ts",
     "./spectre": "./src/spectre.ts",
-    "./veil": "./src/veil.ts",
     "./eon": "./src/eon.ts",
     "./fabric": "./src/fabric.ts",
-    "./eidetic": "./src/eidetic.ts"
+    "./eidetic": "./src/eidetic.ts",
+    "./metatron": "./src/metatron.ts",
+    "./cumulus": "./src/cumulus.ts",
+    "./firm": "./src/firm.ts",
+    "./firmament": "./src/firmament.ts",
+    "./architect": "./src/architect.ts",
+    "./scalvs": "./src/scalvs.ts",
+    "./aether": "./src/aether.ts",
+    "./odin": "./src/odin.ts",
+    "./exchange": "./src/exchange.ts",
+    "./wiring": "./src/wiring.ts",
+    "./inwire": "./src/inwire.ts"
   },
   "engines": {
     "node": ">=22.18"

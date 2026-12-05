@@ -1,0 +1,11 @@
+grant scopes capture,store,license,train,app_activity,mail_metadata,location
+confidence 0 packets 0
+✔ probe dispense (18.8692ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28.0306

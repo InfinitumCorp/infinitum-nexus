@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Dataset, LicenseSale, DataBroker } from "./types.ts";
 import type { DatasetCatalog } from "./catalog.ts";
 
@@ -16,7 +17,8 @@ export class DataMarketplace {
   }
 
   registerBroker(broker: Omit<DataBroker, "id">): DataBroker {
-    const id = `broker_${Date.now()}`;
+    // Brokers register in bursts (bootstrap/import), so a bare millisecond is not unique.
+    const id = `broker_${Date.now()}_${randomUUID().slice(0, 8)}`;
     const b: DataBroker = { ...broker, id };
     this.brokers.set(id, b);
     this.changed?.();

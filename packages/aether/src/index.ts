@@ -20,3 +20,6 @@ export { runScenario } from "./sim/scenario.ts";
 export type { ScenarioOptions, ScenarioResult } from "./sim/scenario.ts";
 
 export { createAetherLabyrinth } from "./labyrinth.ts";
+
+export { FLAG_MIL, MilNode, buildMilPacket, isMilPacket, milNode } from "./mil.ts";
+export type { MilNodeOptions } from "./mil.ts";

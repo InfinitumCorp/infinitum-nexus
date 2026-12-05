@@ -1,8 +1,126 @@
-export { createPacket, privacyFilter } from "./packet.ts";
-export type { HarvestPacket } from "./packet.ts";
-export { licensePacket, keepInSilo } from "./license.ts";
-export type { License } from "./license.ts";
+/**
+ * [HRVST]™ — permissioned capture into owner-controlled data.
+ *
+ * Capture → redact → quality → provenance on Firmament → Personal Silo or a licence on Exchange.
+ * Opt-in only: nothing is captured without a grant for (owner, product).
+ *
+ * Existing pre-collection API (`createPacket`, `privacyFilter`, `licensePacket`, `keepInSilo`,
+ * `PersonalSilo`, `locationSample`, `createHrvstLabyrinth`) is kept unchanged.
+ */
+export { createPacket, newPacketId, privacyFilter } from "./packet.ts";
+export type { HarvestPacket, PacketInput } from "./packet.ts";
+export { licensePacket, keepInSilo } from "./compat.ts";
+export type { License } from "./compat.ts";
 export { PersonalSilo } from "./silo.ts";
 
 export { createHrvstLabyrinth } from "./labyrinth.ts";
 export { locationSample } from "./location.ts";
+
+// Collection core.
+export { SOURCES, SOURCE_IDS, sourceDef, isSourceId, isLocating } from "./source.ts";
+export type { SourceId, SourceDef, Capture, DataClass } from "./source.ts";
+
+export { redactString, redactPayload, restrictFields } from "./redact.ts";
+export type { Redaction, RedactionKind } from "./redact.ts";
+
+export {
+  ConsentLedger,
+  ledgerStore,
+  checkConsent,
+  stateOf,
+  hasScope,
+  addScope,
+  isExpired,
+  BASE_SCOPES,
+} from "./consent.ts";
+export type { ConsentGrant, ConsentScope, ConsentState, ConsentCheck, GrantStore, GrantInput } from "./consent.ts";
+
+export { fixPayload, defineGeofence, fenceCrossings, geohashCentre, speedAnomaly, MASKED_GEOHASH_CHARS } from "./location.ts";
+export type { Fix, FixOptions, FixPayload, Geofence, FenceEvent } from "./location.ts";
+
+export { vitalsPayload, pressure, readVitalsEnvironment } from "./telemetry.ts";
+export type { BrowserVitals, VitalsSource, Pressure as TabPressure, Environment } from "./telemetry.ts";
+
+export { reading, isStuck, rmsToDb, summarise, SensorWindow, SENSOR_RANGES, isSensorKind } from "./sensor.ts";
+export type { SensorKind, SensorRange, Reading } from "./sensor.ts";
+
+export { mediaPayload, captureFacts, bitrate } from "./media.ts";
+export type { Shot, CaptureFacts, MediaPayload } from "./media.ts";
+
+export { AccountRegistry, STALE_AFTER_MS } from "./account.ts";
+export type { ConnectedAccount, AccountProvider, AccountState, ConnectInput } from "./account.ts";
+
+export { scoreQuality, qualityReport, weightsFor, DEFAULT_WEIGHTS } from "./quality.ts";
+export type { Quality, QualityWeights, QualityInput, QualityReport } from "./quality.ts";
+
+export { RateLimiter, rateRule, MIN_INTERVAL_MS, MAX_INTERVAL_MS } from "./rate.ts";
+export type { RateRule, RateDecision } from "./rate.ts";
+
+export { DailyBudget, dayKey, limitsFor, limitText, signReceipt, verifyReceipt, CAPABILITIES } from "./budget.ts";
+export type { Plan, Capability, Budget, BudgetSnapshot, Receipt, ReceiptCheck } from "./budget.ts";
+
+export { DropLog } from "./drop.ts";
+export type { Drop, DropReason, DropSink } from "./drop.ts";
+
+export {
+  BUILTIN_CATCHERS,
+  catcher,
+  matchCatcher,
+  liveLastCatcher,
+  idleLowBatteryCatcher,
+  nearDuplicateCatcher,
+  hiddenTabCatcher,
+  quietMailCatcher,
+  saturatedSensorCatcher,
+} from "./catcher.ts";
+export type { Catcher, CatcherInput, Verdict, CatcherInputSpec } from "./catcher.ts";
+
+export { selectSurvivors, coverage } from "./survivor.ts";
+export type { SurvivorCandidate, Profile, SurvivorPlan } from "./survivor.ts";
+
+export { coach, nextAction, profileCoverage } from "./coach.ts";
+export type { Advice, AdviceKind, CoachPacket, CoachProfile } from "./coach.ts";
+
+export { policy, fieldsFor, activeSources, PolicyError, DEFAULT_MIN_QUALITY, DEFAULT_RETENTION_DAYS } from "./policy.ts";
+export type { CollectionPolicy, PolicyInput } from "./policy.ts";
+export { POLICIES } from "./registry.ts";
+
+export { capture, usableUses } from "./capture.ts";
+export type { CaptureInput, CaptureContext } from "./capture.ts";
+
+export { packetDigest, recordProvenance, verifyProvenance } from "./provenance.ts";
+export type { ProvenanceInput, ProvenanceCheck } from "./provenance.ts";
+
+export { licence, permittedUses, withdraw, isUse, USES, TERMS } from "./licence.ts";
+export type { Licence, LicenceVerdict, LicenceInput, Use, Terms } from "./licence.ts";
+
+export { HttpTransport, SinkTransport, Outbox } from "./push.ts";
+export type { Transport, Reject, RejectKind, HttpTransportOptions, FetchLike, BatchTransport } from "./push.ts";
+
+export { Collector, wire, wireProduct, zoneOffsetMinutes, pointerNow } from "./hub.ts";
+export type { WireOptions, OwnStats, CollectInput, CollectResult, KeepResult } from "./hub.ts";
+
+export { Monitor } from "./monitor.ts";
+export type { MonitorOptions, ScopedMonitor } from "./monitor.ts";
+
+export {
+  WIRE,
+  wireAny,
+  inProcess,
+  http,
+  wireVeil,
+  wireSpectre,
+  wireFabric,
+  wireEon,
+  wireAether,
+  wireArchitect,
+  wireScalvs,
+  wireMetatron,
+  wireCumulus,
+  wireFirm,
+  wireFirmament,
+  wireEidetic,
+  wireExchange,
+  wireOdin,
+} from "./products.ts";
+export type { HeadOptions, WiredProduct } from "./products.ts";

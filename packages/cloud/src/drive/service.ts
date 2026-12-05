@@ -5,12 +5,13 @@ import { FREE_STORAGE_GB, GB } from "../quota.ts";
 import {
   ByteQueue,
   MasterKey,
+  LEGACY_KEY_BYTES,
   capturePrefix,
   chunkPlainLength,
   cipherOffset,
-  decryptChunk,
   decryptPart,
   decryptPlaintext,
+  decryptWindow,
   encryptPlaintext,
   hashTap,
   header,
@@ -19,6 +20,7 @@ import {
   readAll,
   readHeader,
   sha256,
+  tagOverhead,
   type FileKey,
 } from "./crypto.ts";
 import type { BlobStore } from "./driver.ts";
@@ -83,7 +85,7 @@ export interface ShareInfo {
 }
 
 export interface Download {
-  info: FileInfo;
+  info: FileInfo & { fileKey: FileKey };
   stream: Readable;
   start: number;
   end: number;
@@ -292,13 +294,16 @@ export class DriveService {
 
   async download(ownerCid: string, id: string, range: { start: number; end: number } | null): Promise<Download> {
     const file = await this.visibleFile(ownerCid, id);
-    return this.openDownload(file, range);
+    const download = await this.openDownload(file, range);
+    await this.storeWrap(ownerCid, file.id, download.info.fileKey);
+    return download;
   }
 
   async verifyFile(ownerCid: string, id: string): Promise<{ sha256: string; size: number }> {
     const file = await this.visibleFile(ownerCid, id);
     await this.blobs.verify(file.storageKey);
     const download = await this.openDownload(file, null);
+    await this.storeWrap(ownerCid, file.id, download.info.fileKey);
     const hash = createHash("sha256");
     let size = 0;
     for await (const chunk of download.stream) {
@@ -576,51 +581,42 @@ export class DriveService {
 
   private async openDownload(file: FileRecord, range: { start: number; end: number } | null): Promise<Download> {
     const bounds = resolveRange(range, file.size);
-    return { info: fileInfo(file), stream: await this.openBody(file, bounds), start: bounds.start, end: bounds.end, total: file.size };
+    const key = this.fileKey(file);
+    return {
+      info: { ...fileInfo(file), fileKey: key },
+      stream: await this.openBody(file, key, bounds),
+      start: bounds.start,
+      end: bounds.end,
+      total: file.size,
+    };
   }
 
-  private async openBody(file: FileRecord, bounds: { start: number; end: number }): Promise<Readable> {
+  private async openBody(file: FileRecord, key: FileKey | null, bounds: { start: number; end: number }): Promise<Readable> {
     if (file.size === 0) return Readable.from([]);
-    const key = this.fileKey(file);
     if (!key) {
       const full = bounds.start === 0 && bounds.end === file.size - 1;
       return this.blobs.getStream(file.storageKey, full ? undefined : { start: bounds.start, end: bounds.end });
     }
     const head = await readAll(await this.blobs.getStream(file.storageKey, { start: 0, end: 7 }));
     const chunkSize = readHeader(head);
-    if (bounds.start === 0 && bounds.end === file.size - 1) {
+    const full = bounds.start === 0 && bounds.end === file.size - 1;
+    if (full) {
       return decryptPlaintext(await this.blobs.getStream(file.storageKey), key.dek, key.salt, file.size);
     }
+    // A v1 chunk carries one tag, a 512-bit chunk two, so the offsets follow the key length.
+    const overhead = key.dek.length === LEGACY_KEY_BYTES ? tagOverhead(1) : tagOverhead(2);
     const first = Math.floor(bounds.start / chunkSize);
     const last = Math.floor(bounds.end / chunkSize);
-    const cipherStart = cipherOffset(file.size, chunkSize, first);
+    const cipherStart = cipherOffset(file.size, chunkSize, first, overhead);
     const lastLen = chunkPlainLength(file.size, chunkSize, last);
-    const cipherEnd = cipherOffset(file.size, chunkSize, last) + lastLen + 16 - 1;
-    const raw = await this.blobs.getStream(file.storageKey, { start: cipherStart, end: cipherEnd });
-    const dek = key.dek;
-    const salt = key.salt;
-    const plainSize = file.size;
-    const start = bounds.start;
-    const end = bounds.end;
-    return Readable.from(
-      (async function* () {
-        const queue = new ByteQueue();
-        pump(raw, queue);
-        let skip = start - first * chunkSize;
-        let need = end - start + 1;
-        for (let index = first; index <= last && need > 0; index++) {
-          const n = chunkPlainLength(plainSize, chunkSize, index);
-          let slice: Buffer = decryptChunk(dek, salt, index, await queue.take(n + 16));
-          if (skip) {
-            slice = slice.subarray(Math.min(skip, slice.length));
-            skip = 0;
-          }
-          if (slice.length > need) slice = slice.subarray(0, need);
-          need -= slice.length;
-          if (slice.length) yield slice;
-        }
-      })(),
-    );
+    const cipherEnd = cipherOffset(file.size, chunkSize, last, overhead) + lastLen + overhead - 1;
+    const whole = await this.blobs.getStream(file.storageKey, { start: cipherStart, end: Math.min(cipherEnd, cipherStart + 1024 * 1024 - 1) });
+    if (cipherStart + 1024 * 1024 - 1 >= cipherEnd) {
+      return decryptWindow(whole, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: false, cipherStart });
+    }
+    // A wide range: take the whole blob, which also carries the header the window has to skip.
+    const all = await this.blobs.getStream(file.storageKey);
+    return decryptWindow(all, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart });
   }
 
   private async assemble(
@@ -825,7 +821,25 @@ export class DriveService {
     }
     const salt = Buffer.from(contentSalt, "base64");
     if (salt.length !== 4) throw new DriveError(500, "corrupt_blob", "File salt is not valid");
-    return { dek: this.master.unwrap(wrappedDek), salt, wrapped: wrappedDek };
+    return { dek: this.unwrapDek(wrappedDek), salt, wrapped: wrappedDek };
+  }
+
+  /**
+   * Open a wrapped DEK. A file written before the 512-bit roll-out still carries a 32-byte DEK
+   * under the old master key, which the master key still accepts; its bytes decrypt one layer and
+   * open that way. Files written now carry 64 bytes and two layers.
+   */
+  private unwrapDek(wrapped: string): Buffer {
+    if (!this.master) throw new DriveError(500, "kms_config", "This file is encrypted and the master key is not available");
+    return this.master.unwrap(wrapped);
+  }
+
+  /** Persist {@link FileKey}, re-wrapping a v1 DEK under 512 bits when it is still the legacy size. */
+  private async storeWrap(ownerCid: string, fileId: string, key: FileKey): Promise<string | null> {
+    if (!this.master || key.dek.length === LEGACY_KEY_BYTES) return key.wrapped;
+    const rewrapped = this.master.wrap(key.dek);
+    await this.repo.setWrappedDek(ownerCid, fileId, rewrapped);
+    return rewrapped;
   }
 }
 

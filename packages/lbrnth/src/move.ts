@@ -2,11 +2,12 @@ import { hkdfSync } from "node:crypto";
 import { PostgresStorage } from "./postgres.ts";
 import type { SqlDatabase } from "./postgres.ts";
 
-/** Per-organization key, derived exactly as LabyrinthHost derives it. */
+/** Per-organization key, derived exactly as LabyrinthHost derives it: 64 bytes, or 32 for a 32-byte master. */
 export function hostKeyForOrg(masterKey: Uint8Array): (orgId: string) => Uint8Array {
   const master = Buffer.from(masterKey);
-  if (master.length !== 32) throw new Error("Labyrinth master key must be 32 bytes");
-  return org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, 32));
+  if (master.length !== 64 && master.length !== 32) throw new Error("Labyrinth master key must be 64 bytes");
+  const keyBytes = master.length === 64 ? 64 : 32;
+  return org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, keyBytes));
 }
 
 export interface MoveOptions {

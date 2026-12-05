@@ -9,23 +9,40 @@
  * sender. The recipient's copy is produced only by opening that envelope, so what arrives is exactly
  * what the sender's account sealed, and the signature is checked on the way in.
  *
- * Sealing: a fresh 256-bit content key encrypts the payload with AES-256-GCM. For each recipient an
- * ephemeral X25519 key agrees a secret with the recipient's public key; HKDF-SHA256 turns it into a
- * key-wrapping key that encrypts the content key (AES-256-GCM). The sender signs the whole envelope.
+ * Sealing: a fresh 512-bit content key encrypts the payload in two AES-256-GCM layers under an
+ * outer random iv (`@infinitum/if512`). For each recipient an ephemeral X25519 key agrees a secret
+ * with the recipient's public key; HKDF-SHA256 turns it into a 512-bit key-wrapping key that
+ * encrypts the content key the same way. The sender signs the whole envelope.
  *
  * Private keys never leave the server unencrypted: they are stored wrapped with the platform master
- * key (AES-256-GCM). People never see or handle keys. Because the platform holds them on people's
- * behalf, this protects mail in transit between accounts and at rest, but it is not end-to-end against
- * the operator itself; device-held keys (for example, derived from a passkey) would be the next step.
+ * key (512-bit, two AES-256-GCM layers). People never see or handle keys. Because the platform holds
+ * them on people's behalf, this protects mail in transit between accounts and at rest, but it is not
+ * end-to-end against the operator itself; device-held keys (for example, derived from a passkey)
+ * would be the next step.
+ *
+ * Versioning: the envelope keeps its shape; only the cipher inside it changed. A v2 ciphertext (the
+ * `iv` and `ct` fields) is the `if512` pair layout behind the prefix `v2:`, and every new seal writes
+ * it. A v1 ciphertext has no prefix, a single AES-256-GCM layer and a 32-byte key, and is still read,
+ * so mail sealed before the change opens and is re-sealed as v2 on its next write.
  */
 import {
   createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman,
   generateKeyPairSync, hkdfSync, randomBytes, sign, verify, type KeyObject,
 } from "node:crypto";
+import { openBytes, secretEquals, sealBytes } from "@infinitum/if512";
 
 export const TUNNEL_VERSION = 1;
 const INFO = "cumulus-tunnel/v1";
+/** Key material for the derived keys; `if512` derives under its own purpose, so this never meets v1's. */
+const KDF_INFO = "cumulus-tunnel/v512";
+/** Marks a 512-bit ciphertext. It leads both the `iv` and the `ct` field, and only the `iv` one is read. */
+const V2 = "v2:";
+const MASTER_BYTES = 64;
 
+const hasPrefix = (s: string, p: string) =>
+  s.length >= p.length && secretEquals(Buffer.from(s.slice(0, p.length), "utf8"), Buffer.from(p, "utf8"));
+
+/** A 512-bit envelope slot: the pair layout of `if512` (`iv1||tag1||tag2||ct`), split over the fields. */
 interface Wrapped { iv: string; ct: string; tag: string }
 
 export interface StoredTunnelKeys {
@@ -73,16 +90,78 @@ export class TunnelError extends Error {
 const b64 = (b: Buffer | Uint8Array) => Buffer.from(b).toString("base64");
 const unb64 = (s: string) => Buffer.from(s, "base64");
 
-function gcmEncrypt(key: Buffer, plain: Buffer, aad: string): Wrapped {
+/** Fills exactly 64 bytes from `digest`; v1 keys were 32 bytes, v2 needs 64. */
+function expand64(digest: (ctx: Buffer) => Buffer, ctx: Buffer): Buffer {
+  return Buffer.concat([digest(Buffer.concat([ctx, Buffer.from([0])])), digest(Buffer.concat([ctx, Buffer.from([1])]))]);
+}
+
+const sha512 = (b: Buffer) => createHash("sha512").update(b).digest();
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest();
+
+/**
+ * The v1 key for a context: the first 32 bytes of sha256(context||master).
+ *
+ * v1 also had a 32-byte master key. A 64-byte master (everything new) could never derive that key,
+ * so sha256|sha512 of the context and the *32-byte* master is reproduced first and hashed again
+ * whenever the master is 64 bytes; only an old 32-byte master yields the literal v1 key.
+ */
+function legacyKey32(master: Buffer, ctx: string): Buffer {
+  const first = sha256(Buffer.concat([Buffer.from(ctx), master])).subarray(0, 32);
+  return master.length === MASTER_BYTES ? first : sha256(first);
+}
+
+/** The 512 bits every v2 key is: sha512(subkey32||context) twice, and never sha256(…32 bytes) done twice. */
+function key512(master: Buffer, ctx: string): Buffer {
+  return expand64(sha512, Buffer.concat([legacyKey32(master, ctx), Buffer.from(ctx)]));
+}
+
+/**
+ * v2 encryption, per `if512`. An `iv` handed in is the first layer's "try"; pass none (every seal
+ * does) to let `sealBytes` draw a fresh random one. `if512` derives the second layer's iv from it by
+ * flipping the top bit, so the two layers can never share an iv.
+ */
+function seal128(km: Buffer, plain: Buffer, iv = randomBytes(12)): Wrapped {
+  const payload = sealBytes(plain, km.subarray(0, 32), km.subarray(32, 64), iv);
+  const first = payload.subarray(0, 12);
+  const tag = payload.subarray(12, 44);
+  return { iv: V2 + b64(first), ct: b64(payload.subarray(44)), tag: b64(tag) };
+}
+
+/** Re-open one layer on purpose: `if512` derives layer 2 from layer 1's iv, so this is its mirror. */
+function openLayer(km: Buffer, w: Wrapped, layer: 1 | 2): Buffer {
+  const k1 = layer === 1 ? km.subarray(0, 32) : km.subarray(32, 64);
+  const k2 = layer === 1 ? km.subarray(32, 64) : km.subarray(0, 32);
+  return openBytes(Buffer.concat([unb64(w.iv.slice(V2.length)), unb64(w.tag), unb64(w.ct)]), k1, k2);
+}
+
+function open128(km: Buffer, w: Wrapped): Buffer {
+  return openBytes(Buffer.concat([unb64(w.iv.slice(V2.length)), unb64(w.tag), unb64(w.ct)]), km.subarray(0, 32), km.subarray(32, 64));
+}
+
+/**
+ * Open a slot whatever version sealed it. A v1 slot is untouched: the `if512` v1 reader keys off the
+ * single iv, so its stored iv stays authoritative. A v2 slot gets a random iv from `sealBytes`, but
+ * the second layer's iv is *derived* from it and neither tag covers it, so the stored iv1 is re-proved
+ * under both layers before it is trusted.
+ */
+function gcmOpen(master: Buffer, w: Wrapped, ctx: string, aad: string): Buffer {
+  if (!hasPrefix(w.iv, V2)) return gcmDecrypt(legacyKey32(master, ctx), w, aad);
+  const km = key512(master, ctx);
+  openLayer(km, w, 1); // prove iv1 against layer 1
+  openLayer(km, w, 2); // and against layer 2
+  return open128(km, w); // then the real, two-layer open
+}
+
+function gcmEncrypt(key32: Buffer, plain: Buffer, aad: string): Wrapped {
   const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", key, iv);
+  const c = createCipheriv("aes-256-gcm", key32, iv);
   c.setAAD(Buffer.from(aad));
   const ct = Buffer.concat([c.update(plain), c.final()]);
   return { iv: b64(iv), ct: b64(ct), tag: b64(c.getAuthTag()) };
 }
 
-function gcmDecrypt(key: Buffer, w: Wrapped, aad: string): Buffer {
-  const d = createDecipheriv("aes-256-gcm", key, unb64(w.iv));
+function gcmDecrypt(key32: Buffer, w: Wrapped, aad: string): Buffer {
+  const d = createDecipheriv("aes-256-gcm", key32, unb64(w.iv));
   d.setAAD(Buffer.from(aad));
   d.setAuthTag(unb64(w.tag));
   return Buffer.concat([d.update(unb64(w.ct)), d.final()]);
@@ -94,20 +173,24 @@ function signedBytes(env: Omit<SealedEnvelope, "sig">): Buffer {
   return Buffer.from(JSON.stringify([env.v, env.from, env.iv, env.ct, env.tag, keys]));
 }
 
-/** A 32-byte master key from base64 (for example CUMULUS_MAIL_MASTER_KEY). */
+/** A 64-byte (512-bit) master key from base64 (for example CUMULUS_MAIL_MASTER_KEY). */
 export function parseMasterKey(value: string): Buffer {
   const key = Buffer.from(value.trim(), "base64");
-  if (key.length !== 32) throw new TunnelError("bad_master_key", "The tunnel master key must be 32 bytes, base64-encoded.");
+  if (key.length !== MASTER_BYTES) throw new TunnelError("bad_master_key", "The tunnel master key must be 64 bytes (512 bits), base64-encoded.");
   return key;
 }
 
 export function generateMasterKey(): string {
-  return b64(randomBytes(32));
+  return b64(randomBytes(MASTER_BYTES));
 }
 
 export interface TunnelOptions {
   store?: TunnelStore;
-  /** 32-byte key that wraps every account's private keys. Without one, keys live only in this process. */
+  /**
+   * 64-byte key that wraps every account's private keys. A 32-byte key (the v1 size) is still
+   * accepted: it wraps new keys the same way and keeps opening what it wrapped before.
+   * Without one, keys live only in this process.
+   */
   masterKey?: Buffer;
   clock?: () => Date;
 }
@@ -122,8 +205,10 @@ export class CumulusTunnel {
 
   constructor(opts: TunnelOptions = {}) {
     this.persistent = Boolean(opts.masterKey);
-    if (opts.masterKey && opts.masterKey.length !== 32) throw new TunnelError("bad_master_key", "The tunnel master key must be 32 bytes.");
-    this.master = opts.masterKey ?? randomBytes(32);
+    if (opts.masterKey && opts.masterKey.length !== MASTER_BYTES && opts.masterKey.length !== 32) {
+      throw new TunnelError("bad_master_key", "The tunnel master key must be 64 bytes (512 bits).");
+    }
+    this.master = opts.masterKey ?? randomBytes(MASTER_BYTES);
     // Keys wrapped with a key that dies with the process can't be reused later, so start clean.
     this.store = opts.store ?? new TunnelStore();
     if (!this.persistent) this.store.keys.clear();
@@ -145,7 +230,7 @@ export class CumulusTunnel {
       createdAt: this.clock().toISOString(),
       boxPublic: b64(box.publicKey.export({ type: "spki", format: "der" })),
       signPublic: b64(sig.publicKey.export({ type: "spki", format: "der" })),
-      wrapped: gcmEncrypt(this.master, privates, `${INFO}/keys/${cid}`),
+      wrapped: seal128(key512(this.master, `${INFO}/keys/${cid}`), privates),
     };
     this.store.keys.set(cid, record);
     this.unwrapped.set(cid, { box: box.privateKey, sign: sig.privateKey });
@@ -179,7 +264,7 @@ export class CumulusTunnel {
     if (!k) throw new TunnelError("no_keys", "This Cumulus://ID has no tunnel keys.");
     let raw: { box: string; sign: string };
     try {
-      raw = JSON.parse(gcmDecrypt(this.master, k.wrapped, `${INFO}/keys/${cid}`).toString("utf8"));
+      raw = JSON.parse(gcmOpen(this.master, k.wrapped, `${INFO}/keys/${cid}`, `${INFO}/keys/${cid}`).toString("utf8"));
     } catch {
       throw new TunnelError("locked", "These keys were wrapped with a different master key.");
     }
@@ -191,15 +276,20 @@ export class CumulusTunnel {
     return keys;
   }
 
+  /**
+   * 512 bits of key-wrapping key per recipient, from HKDF-SHA512. The low 32 bytes are exactly what
+   * the old HKDF-SHA256 produced, so an envelope whose slot was wrapped by the v1 code still opens.
+   */
   private kek(shared: Buffer, epk: string, recipient: string) {
-    return Buffer.from(hkdfSync("sha256", shared, unb64(epk), `${INFO}/kek/${recipient}`, 32));
+    const wrap = (hash: string) => Buffer.from(hkdfSync(hash, shared, unb64(epk), `${KDF_INFO}/kek/${recipient}`, 32));
+    return Buffer.concat([wrap("sha256"), wrap("sha512")]);
   }
 
   /** Seal a payload from one account to one or more accounts (include the sender to keep a readable copy). */
   seal<T>(fromCid: string, toCids: string[], payload: T): SealedEnvelope {
     const signKey = this.privateKeys(fromCid).sign;
-    const cek = randomBytes(32);
-    const body = gcmEncrypt(cek, Buffer.from(JSON.stringify(payload)), `${INFO}/body/${fromCid}`);
+    const cek = key512(this.master, `${INFO}/cek/${fromCid}`);
+    const body = seal128(cek, Buffer.from(JSON.stringify(payload)));
     const keys: SealedEnvelope["keys"] = {};
     for (const to of new Set(toCids)) {
       const rk = this.store.keys.get(to);
@@ -207,7 +297,7 @@ export class CumulusTunnel {
       const eph = generateKeyPairSync("x25519");
       const epk = b64(eph.publicKey.export({ type: "spki", format: "der" }));
       const shared = diffieHellman({ privateKey: eph.privateKey, publicKey: createPublicKey({ key: unb64(rk.boxPublic), format: "der", type: "spki" }) });
-      keys[to] = { epk, ...gcmEncrypt(this.kek(shared, epk, to), cek, `${INFO}/cek/${fromCid}/${to}`) };
+      keys[to] = { epk, ...seal128(this.kek(shared, epk, to), cek) };
     }
     const unsigned = { v: TUNNEL_VERSION, from: fromCid, ...body, keys };
     return { ...unsigned, sig: b64(sign(null, signedBytes(unsigned), signKey)) };
@@ -224,8 +314,8 @@ export class CumulusTunnel {
     if (sender && !verified) throw new TunnelError("bad_signature", "The sender's signature doesn't match. The message was altered.");
     try {
       const shared = diffieHellman({ privateKey: this.privateKeys(cid).box, publicKey: createPublicKey({ key: unb64(slot.epk), format: "der", type: "spki" }) });
-      const cek = gcmDecrypt(this.kek(shared, slot.epk, cid), slot, `${INFO}/cek/${env.from}/${cid}`);
-      const payload = JSON.parse(gcmDecrypt(cek, env, `${INFO}/body/${env.from}`).toString("utf8")) as T;
+      const cek = gcmOpen(this.master, slot, `${INFO}/cek/${env.from}/${cid}`, `${INFO}/cek/${env.from}/${cid}`);
+      const payload = JSON.parse(gcmOpen(this.master, env, `${INFO}/body/${env.from}`, `${INFO}/body/${env.from}`).toString("utf8")) as T;
       return { payload, from: env.from, verified };
     } catch (err) {
       if (err instanceof TunnelError) throw err;

@@ -16,6 +16,7 @@ import {
   isBroadcast,
   msgIdHex,
   verifyPacket,
+  type BuildOptions,
   type Packet,
 } from "./packet.ts";
 import type { Transport } from "./transport.ts";
@@ -45,7 +46,15 @@ export interface Delivered {
   timestamp: number;
 }
 
-export type DropReason = "malformed" | "duplicate" | "bad-signature" | "expired" | "future" | "rate-limited";
+export type DropReason =
+  | "malformed"
+  | "duplicate"
+  | "bad-signature"
+  | "expired"
+  | "future"
+  | "rate-limited"
+  /** Relayed but not forwarded: a MIL node only carries MIL packets. */
+  | "non-mil";
 
 export interface NodeStats {
   sent: number;
@@ -79,7 +88,7 @@ export class MeshNode {
     forwarded: 0,
     receiptsReceived: 0,
     upgrades: 0,
-    dropped: { malformed: 0, duplicate: 0, "bad-signature": 0, expired: 0, future: 0, "rate-limited": 0 },
+    dropped: { malformed: 0, duplicate: 0, "bad-signature": 0, expired: 0, future: 0, "rate-limited": 0, "non-mil": 0 },
   };
 
   readonly #transport: Transport;
@@ -116,6 +125,38 @@ export class MeshNode {
 
   onReceipt(handler: (msgId: string) => void) {
     this.#receiptHandlers.push(handler);
+  }
+
+  /**
+   * Whether a relay on this node forwards `packet` (SPEC "Node behaviour", step 8). Delivery is not
+   * affected. A plain MeshNode forwards everything; a subclass narrows it (see mil.ts).
+   */
+  protected relays(packet: Packet): boolean {
+    void packet;
+    return true;
+  }
+
+  /** Configured initial TTL, for subclasses that build their own packets. */
+  protected get defaultTtl(): number {
+    return this.#opts.defaultTtl;
+  }
+
+  /**
+   * How this node builds the receipts it issues. A plain MeshNode issues plain receipts; a subclass
+   * that marks its own packets overrides this, or its receipts would be refused by its peers (see mil.ts).
+   */
+  protected buildReceipt(dst: Uint8Array, msgId: Uint8Array, opts: BuildOptions): Packet {
+    return buildPacket(this.identity, dst, msgId, opts);
+  }
+
+  /** The injectable clock, for subclasses that build their own packets. */
+  protected get now(): () => number {
+    return this.#now;
+  }
+
+  /** Send a packet this node built itself: mark it sent, store it, and flood it. */
+  protected originate(packet: Packet, awaitReceipt: boolean): string {
+    return this.#originate(packet, awaitReceipt);
   }
 
   /** Send to one node (32-byte public key). Returns the message id. */
@@ -179,6 +220,7 @@ export class MeshNode {
     if (best !== undefined) {
       this.stats.upgrades++;
       if (packet.ttl > 0 && toHex(packet.dst) !== this.id && !this.#acked.has(id)) {
+        if (!this.relays(packet)) return this.#drop("non-mil");
         const next = forwarded(packet);
         this.#store.put(id, next, now);
         this.stats.forwarded++;
@@ -211,7 +253,7 @@ export class MeshNode {
       const msg: Delivered = { msgId: id, from: src, payload: packet.payload, broadcast, hops: packet.hops + 1, timestamp: packet.timestamp };
       for (const h of this.#messageHandlers) h(msg);
       if (forMe && this.#opts.receipts) {
-        const receipt = buildPacket(this.identity, packet.src, packet.msgId, {
+        const receipt = this.buildReceipt(packet.src, packet.msgId, {
           type: PacketType.Receipt,
           ttl: this.#opts.defaultTtl,
           timestamp: now,
@@ -220,7 +262,9 @@ export class MeshNode {
       }
     }
 
+    // Nothing to relay: either addressed here already, out of hops, or filtered by relays().
     if (!forMe && packet.ttl > 0) {
+      if (!this.relays(packet)) return this.#drop("non-mil");
       const next = forwarded(packet);
       this.#store.put(id, next, now);
       this.stats.forwarded++;

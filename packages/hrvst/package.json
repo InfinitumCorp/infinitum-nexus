@@ -1,7 +1,7 @@
 {
   "name": "@infinitum/hrvst",
-  "version": "0.1.0",
-  "description": "HRVST Harvest Packet and privacy filter.",
+  "version": "0.2.0",
+  "description": "HRVST: permissioned capture, redaction, provenance, Personal Silo and licensing for every Infinitum product.",
   "type": "module",
   "private": true,
   "engines": {
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "typescript": "^7.0.2",
@@ -18,6 +18,8 @@
   "dependencies": {
     "@infinitum/lbrnth-client": "workspace:*",
     "@infinitum/sense": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/firmament": "workspace:*",
+    "@infinitum/if512": "workspace:*"
   }
 }

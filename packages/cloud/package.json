@@ -20,7 +20,8 @@
     "@infinitum/firmament": "workspace:*",
     "@infinitum/lbrnth-client": "workspace:*",
     "pg": "^8.23.1",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/if512": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

@@ -8,6 +8,7 @@
  * Track lifecycle: tentative → confirmed (after `confirmHits` updates)
  * → coasting (missed a scan) → dropped (after `dropAfterMisses` misses).
  */
+import type { Classification } from "./mil.ts";
 import { initState, mahalanobis2, predict, update, type KalmanState } from "./kalman.ts";
 
 export interface Sensor {
@@ -51,6 +52,8 @@ export interface PictureEntry {
   sigmaM: number;
   sensors: string[];
   label: string | null;
+  /** Release level of the entry. Unset means `UNCLASS`. */
+  classification?: Classification;
 }
 
 export interface FusionConfig {
@@ -69,6 +72,7 @@ export class FusionEngine {
   private readonly tracks = new Map<string, Track>();
   private nextId = 1;
   private readonly cfg: FusionConfig;
+  private readonly marks = new Map<string, Classification>();
   readonly dropped: string[] = [];
 
   constructor(sensors: Sensor[], cfg: Partial<FusionConfig> = {}) {
@@ -166,7 +170,7 @@ export class FusionEngine {
       .map((t) => {
         const [x, y, vx, vy] = t.state.x;
         const label = [...t.labels.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-        return {
+        const entry: PictureEntry = {
           id: t.id,
           status: t.status,
           t: t.t,
@@ -177,8 +181,26 @@ export class FusionEngine {
           sigmaM: Math.sqrt((t.state.P[0][0] + t.state.P[1][1]) / 2),
           sensors: [...t.sensors].sort(),
           label,
-        } satisfies PictureEntry;
+        };
+        const mark = this.marks.get(t.id);
+        if (mark) entry.classification = mark;
+        return entry;
       })
       .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  /** Stamp a release level on a known track. Unknown ids throw. */
+  classify(trackId: string, classification: Classification): void {
+    if (!this.tracks.has(trackId)) throw new Error(`unknown track ${trackId}`);
+    this.marks.set(trackId, classification);
+  }
+
+  hasSensor(sensorId: string): boolean {
+    return this.sensors.has(sensorId);
+  }
+
+  /** Sensors this engine can be fed from. */
+  enrolled(): Sensor[] {
+    return [...this.sensors.values()];
   }
 }

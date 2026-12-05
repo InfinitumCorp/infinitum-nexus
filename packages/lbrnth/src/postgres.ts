@@ -1,5 +1,6 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { MAX_SNAPSHOT_FILE_BYTES } from "./limits.ts";
+import { V2, open, seal } from "./envelope.ts";
 import { LabyrinthError } from "./model.ts";
 import type { LabyrinthStorage, Organization } from "./model.ts";
 
@@ -21,15 +22,23 @@ interface Row { org_id: string; revision: string | number; nonce?: Uint8Array; t
 interface Committed { revision: number; digest: string; org: Organization }
 
 const digest = (json: string) => createHash("sha256").update(json).digest("hex");
-const aad = (orgId: string, revision: number) => Buffer.from(`LBRNTH:pg:1:${orgId}:${revision}`);
+/**
+ * Associated data. Records written before 512-bit encryption always bound `LBRNTH:pg:1:`; v2 also
+ * says so, but changes the context to `v2`, so a v2 record can never be replayed as a v1 one (or
+ * the other way round) at the same revision, and each of the two layer tags binds it separately.
+ */
+const aad = (orgId: string, revision: number, layer?: "inner" | "outer") =>
+  Buffer.from(`LBRNTH:pg:${layer ? "v2" : "1"}:${orgId}:${revision}${layer ? `:${layer}` : ""}`);
+const layerAad = (orgId: string, revision: number) => (layer: "inner" | "outer" | "only") =>
+  aad(orgId, revision, layer === "only" ? undefined : layer);
 
 /**
  * Transactional durable Labyrinth storage on Postgres (Supabase), for hosts with several or
  * short-lived instances. Replaces the single-writer EncryptedFileStorage.
  *
- * Every organization is its own AES-256-GCM envelope under its own HKDF-derived key, as in the
- * file adapter. The additional data binds the org id AND the revision, so an old envelope cannot
- * be replayed into a newer row. Keys never reach the database.
+ * Every organization is its own two-layer AES-256-GCM envelope under its own HKDF-derived key, as
+ * in the file adapter. The additional data binds the org id AND the revision, so an old envelope
+ * cannot be replayed into a newer row. Keys never reach the database.
  *
  * The Labyrinth SDK is synchronous, so this adapter is a unit of work:
  *   1. `await refresh()` reads every committed envelope that changed since the last refresh;
@@ -53,22 +62,19 @@ export class PostgresStorage implements LabyrinthStorage {
   }
 
   #getKey(orgId: string) {
-    const key = this.#key(orgId);
-    if (key.byteLength !== 32) throw new Error("Labyrinth requires a 32-byte per-organization key");
-    return key;
+    return this.#key(orgId);
   }
 
   #open(row: Row): Committed {
     const revision = Number(row.revision);
     const nonce = Buffer.from(row.nonce!);
-    const tag = Buffer.from(row.tag!);
-    if (!Number.isSafeInteger(revision) || revision < 1 || nonce.length !== 12 || tag.length !== 16) throw new LabyrinthError("integrity", "Invalid encryption envelope");
+    const tag = row.tag === undefined || row.tag === null ? undefined : Buffer.from(row.tag);
+    if (!Number.isSafeInteger(revision) || revision < 1) throw new LabyrinthError("integrity", "Invalid encryption envelope");
+    // v2 keeps both tags in the nonce field; the tag column is empty for it and kept only for old rows.
+    if (nonce[0] === V2 ? tag !== undefined && tag.length !== 0 : !tag || tag.length !== 16) throw new LabyrinthError("integrity", "Invalid encryption envelope");
     let json: string;
     try {
-      const decipher = createDecipheriv("aes-256-gcm", this.#getKey(row.org_id), nonce);
-      decipher.setAAD(aad(row.org_id, revision));
-      decipher.setAuthTag(tag);
-      json = Buffer.concat([decipher.update(Buffer.from(row.ciphertext!)), decipher.final()]).toString("utf8");
+      json = open({ nonce, tag, ciphertext: Buffer.from(row.ciphertext!) }, this.#getKey(row.org_id), layerAad(row.org_id, revision)).toString("utf8");
     } catch {
       throw new LabyrinthError("integrity", "Labyrinth envelope failed authentication (wrong key or tampered row)");
     }
@@ -78,11 +84,8 @@ export class PostgresStorage implements LabyrinthStorage {
   }
 
   #seal(orgId: string, revision: number, json: string) {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", this.#getKey(orgId), nonce);
-    cipher.setAAD(aad(orgId, revision));
-    const ciphertext = Buffer.concat([cipher.update(json, "utf8"), cipher.final()]);
-    return { nonce, tag: cipher.getAuthTag(), ciphertext };
+    const sealed = seal(Buffer.from(json, "utf8"), this.#getKey(orgId), layerAad(orgId, revision)("outer"));
+    return sealed;
   }
 
   /** Pull committed envelopes that changed elsewhere. Returns true when the state changed. */

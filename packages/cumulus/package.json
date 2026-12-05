@@ -19,9 +19,10 @@
     "@infinitum/cloud": "workspace:*",
     "@infinitum/firm": "workspace:*",
     "@infinitum/firmament": "workspace:*",
-    "@infinitum/mail": "workspace:*",
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/if512": "workspace:*",
     "@infinitum/lbrnth": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/mail": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

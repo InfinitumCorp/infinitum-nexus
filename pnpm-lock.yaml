@@ -758,15 +758,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  packages/if512:
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
   packages/lbrnth:
     dependencies:
       '@infinitum/cid':
@@ -860,13 +851,6 @@ importers:
         version: 7.0.2
 
   packages/mil:
-    dependencies:
-      '@infinitum/data-exchange':
-        specifier: workspace:*
-        version: link:../data-exchange
-      '@infinitum/hardware':
-        specifier: workspace:*
-        version: link:../hardware
     devDependencies:
       '@types/node':
         specifier: ^26.6.11

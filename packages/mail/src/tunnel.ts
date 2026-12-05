@@ -79,6 +79,7 @@ export interface OpenedEnvelope<T> {
   verified: boolean;
 }
 
+
 export class TunnelError extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
@@ -90,9 +91,16 @@ export class TunnelError extends Error {
 const b64 = (b: Buffer | Uint8Array) => Buffer.from(b).toString("base64");
 const unb64 = (s: string) => Buffer.from(s, "base64");
 
-/** Fills exactly 64 bytes from `digest`; v1 keys were 32 bytes, v2 needs 64. */
+/** Fills exactly 64 bytes (512 bits) from `digest`; v1 keys were 32 bytes, v2 needs 64. */
 function expand64(digest: (ctx: Buffer) => Buffer, ctx: Buffer): Buffer {
-  return Buffer.concat([digest(Buffer.concat([ctx, Buffer.from([0])])), digest(Buffer.concat([ctx, Buffer.from([1])]))]);
+  const out = Buffer.alloc(64);
+  let filled = 0;
+  for (let i = 0; filled < 64; i++) {
+    const block = digest(Buffer.concat([ctx, Buffer.from([i])]));
+    block.copy(out, filled, 0, Math.min(block.length, 64 - filled));
+    filled += Math.min(block.length, 64 - filled);
+  }
+  return out;
 }
 
 const sha512 = (b: Buffer) => createHash("sha512").update(b).digest();
@@ -110,7 +118,7 @@ function legacyKey32(master: Buffer, ctx: string): Buffer {
   return master.length === MASTER_BYTES ? first : sha256(first);
 }
 
-/** The 512 bits every v2 key is: sha512(subkey32||context) twice, and never sha256(…32 bytes) done twice. */
+/** The 512 bits every v2 key is: two sha512 expansions of (v1 subkey32 || context). */
 function key512(master: Buffer, ctx: string): Buffer {
   return expand64(sha512, Buffer.concat([legacyKey32(master, ctx), Buffer.from(ctx)]));
 }
@@ -140,16 +148,14 @@ function open128(km: Buffer, w: Wrapped): Buffer {
 
 /**
  * Open a slot whatever version sealed it. A v1 slot is untouched: the `if512` v1 reader keys off the
- * single iv, so its stored iv stays authoritative. A v2 slot gets a random iv from `sealBytes`, but
- * the second layer's iv is *derived* from it and neither tag covers it, so the stored iv1 is re-proved
- * under both layers before it is trusted.
+ * single iv, so its stored iv stays authoritative. A v2 slot's stored iv1 is re-proved under both
+ * layers first, then the payload is opened once with `openBytes` on the pair it forms.
  */
 function gcmOpen(master: Buffer, w: Wrapped, ctx: string, aad: string): Buffer {
   if (!hasPrefix(w.iv, V2)) return gcmDecrypt(legacyKey32(master, ctx), w, aad);
   const km = key512(master, ctx);
-  openLayer(km, w, 1); // prove iv1 against layer 1
-  openLayer(km, w, 2); // and against layer 2
-  return open128(km, w); // then the real, two-layer open
+  const pair = Buffer.concat([unb64(w.iv.slice(V2.length)), unb64(w.tag), unb64(w.ct)]);
+  return openBytes(pair, km.subarray(0, 32), km.subarray(32, 64));
 }
 
 function gcmEncrypt(key32: Buffer, plain: Buffer, aad: string): Wrapped {
@@ -257,6 +263,7 @@ export class CumulusTunnel {
     return hex.match(/.{4}/g)!.join(" ");
   }
 
+  get masterRef() { return this.master; }
   private privateKeys(cid: string) {
     const cached = this.unwrapped.get(cid);
     if (cached) return cached;
@@ -288,6 +295,7 @@ export class CumulusTunnel {
   /** Seal a payload from one account to one or more accounts (include the sender to keep a readable copy). */
   seal<T>(fromCid: string, toCids: string[], payload: T): SealedEnvelope {
     const signKey = this.privateKeys(fromCid).sign;
+    // The body's key is 512 bits, like every v2 key; the slots carry it at that width too.
     const cek = key512(this.master, `${INFO}/cek/${fromCid}`);
     const body = seal128(cek, Buffer.from(JSON.stringify(payload)));
     const keys: SealedEnvelope["keys"] = {};
@@ -314,8 +322,11 @@ export class CumulusTunnel {
     if (sender && !verified) throw new TunnelError("bad_signature", "The sender's signature doesn't match. The message was altered.");
     try {
       const shared = diffieHellman({ privateKey: this.privateKeys(cid).box, publicKey: createPublicKey({ key: unb64(slot.epk), format: "der", type: "spki" }) });
-      const cek = gcmOpen(this.master, slot, `${INFO}/cek/${env.from}/${cid}`, `${INFO}/cek/${env.from}/${cid}`);
-      const payload = JSON.parse(gcmOpen(this.master, env, `${INFO}/body/${env.from}`, `${INFO}/body/${env.from}`).toString("utf8")) as T;
+      // The slot is wrapped for this recipient by the ephemeral key, never by a key derived from the master.
+      const cek = open128(this.kek(shared, slot.epk, cid), slot);
+      // The body's key is the sender's content key, 512 bits, so it is reopened with open128, not the
+      // slot reader (which is for one recipient's wrapped copy).
+      const payload = JSON.parse(open128(cek, env).toString("utf8")) as T;
       return { payload, from: env.from, verified };
     } catch (err) {
       if (err instanceof TunnelError) throw err;

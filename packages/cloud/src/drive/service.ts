@@ -614,8 +614,8 @@ export class DriveService {
     const cipherEnd = chunkBase + lastLen + overhead - 1;
     const whole = await this.blobs.getStream(file.storageKey, { start: chunkBase, end: Math.min(cipherEnd, chunkBase + 1024 * 1024 - 1) });
     if (chunkBase + 1024 * 1024 - 1 >= cipherEnd) {
-      // This source starts at the header, so the window still has to step over it as the first take.
-      return decryptWindow(whole, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart: chunkBase });
+      // The store starts at this chunk already, so the window needs no header step.
+      return decryptWindow(whole, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: false, cipherStart: chunkBase });
     }
     // A wide range: take the whole blob, which also carries the header the window has to skip.
     const all = await this.blobs.getStream(file.storageKey);

@@ -469,9 +469,10 @@ export function decryptWindow(
     pump(source, queue);
     const first = Math.floor(opts.start / opts.chunkSize);
     const last = Math.floor(opts.end / opts.chunkSize);
-    // `cipherStart` is the stored offset of the window's first chunk, so one take lands on it and a
-    // whole chunk, its nonce included, is read from there.
-    await queue.take(opts.cipherStart);
+    // `cipherStart` is the stored, absolute offset of the window's first chunk. A source that starts
+    // at the header takes the whole offset; one already positioned there takes it less the header. A
+    // whole chunk from that point, its nonce included, is read next.
+    await queue.take(opts.cipherStart - (opts.beginBlob ? 0 : 8));
     let skip = opts.start - first * opts.chunkSize;
     let need = opts.end - opts.start + 1;
     for (let index = first; index <= last && need > 0; index++) {

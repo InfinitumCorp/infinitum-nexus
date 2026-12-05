@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { EVENTS, ME, SEED_CONTACTS, SEED_MESSAGES, SEED_TASKS } from "./model.ts";
 import type { Attachment, ArchitectTask, Contact, FolderId, MailMessage, MailRule } from "./model.ts";
 import { applyRules, audienceLabel, isCumulus, parsePeople, planDelivery, quota, validEmail, withSignature } from "./logic.ts";
@@ -108,7 +109,9 @@ export class Mailbox {
     if (!input.subject.trim() && !input.body.trim()) {
       return { ok: false, error: "Write a subject or a message." };
     }
-    const id = input.id ?? `m-${(input.now ?? Date.now().toString(36)).replace(/[^\w-]/g, "").slice(-12)}`;
+    // The time part keeps ids sortable; the random suffix keeps two sends in the same
+    // millisecond (or with the same explicit `now`) from sharing an id.
+    const id = input.id ?? `m-${(input.now ?? Date.now().toString(36)).replace(/[^\w-]/g, "").slice(-12)}-${randomUUID().slice(0, 8)}`;
     if (input.draftId) this.remove(input.draftId);
     const sent: MailMessage = {
       id,
@@ -134,7 +137,7 @@ export class Mailbox {
   }
 
   saveDraft(input: SendInput): { id: string } {
-    const id = input.draftId ?? `d-${Date.now().toString(36)}`;
+    const id = input.draftId ?? `d-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
     const message: MailMessage = {
       id,
       threadId: input.threadId ?? id,

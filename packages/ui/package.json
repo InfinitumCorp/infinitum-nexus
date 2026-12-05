@@ -13,7 +13,7 @@
   },
   "scripts": {
     "sync": "node scripts/sync.mjs",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@infinitum/geo-dat": "workspace:*"

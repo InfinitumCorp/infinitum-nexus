@@ -1,7 +1,7 @@
 {
   "name": "@infinitum/conjure",
   "version": "0.1.0",
-  "description": "Conjure\u2122: swarm prediction built into every Infinitum product. A swarm of AI agents plays out a question so you can read the likely outcome.",
+  "description": "Conjure™: swarm prediction built into every Infinitum product. A swarm of AI agents plays out a question so you can read the likely outcome.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -20,7 +20,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "typescript": "^7.0.2",

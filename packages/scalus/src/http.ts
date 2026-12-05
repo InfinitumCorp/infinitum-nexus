@@ -126,7 +126,8 @@ async function handle(
       || url.pathname === "/firm-suite.css"
       || (url.pathname === "/" && wantsHtml(req))
     );
-    if (!(req.method === "GET" && url.pathname === "/health") && !publicApp) {
+    // A CORS preflight carries no bearer token, so it must get its 204 without auth.
+    if (req.method !== "OPTIONS" && !(req.method === "GET" && url.pathname === "/health") && !publicApp) {
       const authorization = Array.isArray(req.headers.authorization) ? undefined : req.headers.authorization;
       try {
         await deps.auth.authenticate(authorization);

@@ -4,6 +4,11 @@
   "description": "HRVST: permissioned capture, redaction, provenance, Personal Silo and licensing for every Infinitum product.",
   "type": "module",
   "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./service": "./src/service.ts"
+  },
   "engines": {
     "node": ">=22.18"
   },

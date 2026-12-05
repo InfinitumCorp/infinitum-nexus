@@ -4,12 +4,12 @@
  * A silo is per owner; storage is capped and the oldest packet goes first when a cap is reached.
  *
  * At rest a kept packet stores its payload sealed (512-bit, see `atrest.ts`) and the facts around it
- * as JSON. The measured size is the stored (encrypted) size of a whole entry, so the byte cap counts
- * what is really held; entries written before encryption are sized by what is on hand and re-sealed
- * the next time the same id is kept.
+ * as JSON. The measured size is what an entry really occupies: the sealed payload, plus the facts as
+ * written. An entry kept before encryption is still the whole old packet with a plaintext payload and
+ * is re-sealed the next time the same id is kept.
  */
 import { createHash } from "node:crypto";
-import { newSiloSecret, openPayload, ownerKey, sealPayload, shield, storedBytes, unshield } from "./atrest.ts";
+import { isSealed, newSiloSecret, openPayload, ownerKey, sealPayload, sealedBytes, shield, unshield } from "./atrest.ts";
 import type { HarvestPacket } from "./packet.ts";
 
 export interface SiloEntry {
@@ -19,11 +19,14 @@ export interface SiloEntry {
 
 /** A kept packet as it sits in the silo: the payload is ciphertext, not the object. */
 export interface StoredPacket extends Omit<HarvestPacket, "payload"> {
-  /** Sealed payload (`IF512…`), or plaintext JSON for an entry kept before encryption. */
+  /** Sealed payload (`IF512…`). */
   payload: string;
   /** SHA-256 of the facts this entry is bound to. */
   payloadDigest?: string;
 }
+
+/** The pre-encryption entry shape, read but never written now. */
+type LegacyEntry = Omit<HarvestPacket, "payload"> & { payload: Record<string, unknown> };
 
 export const DEFAULT_SILO_CAP_BYTES = 50 * 1024 * 1024;
 
@@ -43,7 +46,7 @@ export class SiloEntryError extends Error {
 }
 
 interface SealedEntry {
-  stored: StoredPacket;
+  stored: StoredPacket | LegacyEntry;
   bytes: number;
 }
 
@@ -71,9 +74,14 @@ function factMaterial(packet: HarvestPacket): string {
   ]);
 }
 
-/** Digest of the facts an entry is bound to; `undefined` for a legacy entry that had none. */
+/** Digest of the facts an entry is bound to. */
 function payloadDigest(packet: HarvestPacket): string {
   return createHash("sha256").update(factMaterial(packet)).digest("hex");
+}
+
+/** True for an entry written before encryption: a whole packet whose payload is still an object. */
+function isLegacy(entry: SealedEntry): boolean {
+  return typeof (entry.stored as { payload?: unknown }).payload !== "string";
 }
 
 export class PersonalSilo {
@@ -101,43 +109,62 @@ export class PersonalSilo {
     return key;
   }
 
-  /** Keep a packet, replacing any earlier keep of the same id. Evicts oldest first at the cap. */
+  /**
+   * Keep a packet, replacing any earlier keep of the same id. At the cap the oldest entry goes.
+   *
+   * An entry that alone is larger than the cap is refused. A re-keep of a packet already held buys
+   * no extra room and never evicts anything, so re-stamping the same packet is always safe.
+   */
   keep(packet: HarvestPacket): HarvestPacket {
     const room = this.byOwner.get(packet.owner) ?? new Map<string, SealedEntry>();
     const kept: HarvestPacket = { ...packet, state: "siloed" };
     const previous = room.get(packet.id);
-    const stored = this.seal(kept, previous);
-    const bytes = storedBytes(JSON.stringify(stored));
-    if (bytes > this.capBytes) {
-      // A re-keep of a packet already held does not have to fit again; a fresh one does.
-      if (previous) room.set(packet.id, previous);
-      throw new SiloFullError();
+    const next = this.measure(this.seal(kept, previous));
+    if (next.bytes > this.capBytes) throw new SiloFullError();
+    if (previous) {
+      room.set(packet.id, next);
+      this.byOwner.set(packet.owner, room);
+      return kept;
     }
-    room.set(packet.id, { stored, bytes });
+    room.set(packet.id, next);
     while (this.usedBytes(packet.owner) > this.capBytes) {
-      const oldest = [...room.entries()].sort((a, b) => a[1].stored.observedAt.localeCompare(b[1].stored.observedAt) || a[0].localeCompare(b[0]))[0];
-      if (!oldest || oldest[0] === packet.id) break;
+      const oldest = [...room.entries()]
+        .filter(([id]) => id !== packet.id)
+        .sort((a, b) => String(a[1].stored.observedAt).localeCompare(String(b[1].stored.observedAt)) || a[0].localeCompare(b[0]))[0];
+      if (!oldest) break;
       room.delete(oldest[0]);
     }
     this.byOwner.set(packet.owner, room);
     return kept;
   }
 
+  private measure(stored: SealedEntry["stored"]): SealedEntry {
+    const { payload, ...facts } = stored;
+    const size = typeof payload === "string" ? sealedBytes(payload) : Buffer.byteLength(JSON.stringify(payload ?? {}));
+    return { stored, bytes: Buffer.byteLength(JSON.stringify(facts)) + size };
+  }
+
   private seal(packet: HarvestPacket, previous: SealedEntry | undefined): StoredPacket {
     const digest = payloadDigest(packet);
     // A legacy entry carries no digest, so re-sealing it from its plaintext must not bind one.
-    const keepDigest = previous === undefined || previous.stored.payloadDigest !== undefined;
+    const keepDigest = previous === undefined || !isLegacy(previous);
     const stored = sealPayload({ payload: shield(packet.payload), ...(keepDigest ? { payloadDigest: digest } : {}) }, this.keyFor(packet.owner));
     const { payload: _payload, ...facts } = packet;
-    return { ...facts, ...(keepDigest ? { payloadDigest: digest } : {}), payload: stored } as unknown as StoredPacket;
+    return { ...facts, state: "siloed", ...(keepDigest ? { payloadDigest: digest } : {}), payload: stored };
   }
 
   /** Open one entry for its owner. Throws {@link SiloEntryError} rather than hand back history. */
   private open(owner: string, entry: SealedEntry): HarvestPacket {
-    const { payload: stored, payloadDigest: digest, ...facts } = entry.stored;
+    // A legacy entry is the whole old packet, payload included: nothing to decrypt.
+    if (isLegacy(entry)) {
+      const legacy = entry.stored as LegacyEntry;
+      const { payload, ...facts } = legacy;
+      return { ...facts, payload: unshield(payload) } as HarvestPacket;
+    }
+    const { payload: sealed, payloadDigest: digest, ...facts } = entry.stored as StoredPacket;
     let doc;
     try {
-      doc = openPayload(stored, this.keyFor(owner));
+      doc = openPayload(sealed, this.keyFor(owner));
     } catch (err) {
       throw new SiloEntryError(facts.id, err instanceof Error ? err.message : String(err));
     }
@@ -158,13 +185,13 @@ export class PersonalSilo {
     return [...room.values()].map((e) => this.open(owner, e)).filter((p) => source === undefined || p.source === source);
   }
 
-  /** The entry as stored, payload still sealed. */
-  stored(owner: string, id: string): StoredPacket | undefined {
+  /** The entry as stored, payload still sealed (or plaintext if it predates encryption). */
+  stored(owner: string, id: string): (StoredPacket | LegacyEntry) | undefined {
     const entry = this.byOwner.get(owner)?.get(id);
     return entry ? structuredClone(entry.stored) : undefined;
   }
 
-  /** Bytes one entry occupies at rest (the stored, encrypted form). */
+  /** Bytes one entry occupies at rest. */
   sizeOf(owner: string, id: string): number | undefined {
     return this.byOwner.get(owner)?.get(id)?.bytes;
   }
@@ -187,5 +214,10 @@ export class PersonalSilo {
 
   count(owner: string): number {
     return this.byOwner.get(owner)?.size ?? 0;
+  }
+
+  /** True when this entry is still the plaintext form from before encryption. */
+  static isLegacyEntry(stored: StoredPacket | LegacyEntry | undefined): boolean {
+    return stored !== undefined && !isSealed(String(stored.payload));
   }
 }

@@ -124,3 +124,29 @@ export {
   wireOdin,
 } from "./products.ts";
 export type { HeadOptions, WiredProduct } from "./products.ts";
+
+// The service, its credentials, receipts and the product-side window API.
+export { SurveillanceService, ExpiredError, serviceHead } from "./service.ts";
+export type { ServiceOptions, Stats, Desk } from "./service.ts";
+export { SHARED_SILO } from "./monitor.ts";
+export { createGuard, ROUTES } from "./guard.ts";
+export type { Guard, RouteMethod } from "./guard.ts";
+export { createAgent, watchPresence } from "./agent.ts";
+export type { Agent, AgentOptions } from "./agent.ts";
+export { accept, dropCab, CoinBook } from "./coin.ts";
+export type { Coin } from "./coin.ts";
+export { Pipeline, password, DEFAULT_TICK_MS } from "./collect.ts";
+export type { Collection, PipelineSource, PipelineOptions } from "./collect.ts";
+export { saveState, loadState, vaultPath } from "./persist.ts";
+export type { PersistedState } from "./persist.ts";
+export { readVitalsFile, ingestVitalsFile, writeVitals, clearVitals, vitalsPath, liveMarker } from "./vitals.ts";
+export type { VitalsFile } from "./vitals.ts";
+export { locationSource, browserSource, sensorSource, geofenceSource, activitySource, mediaSource, defaultPipeline } from "./source-live.ts";
+export type { Props } from "./source-live.ts";
+export { mintWatcher, watcherValid, Receiver, WATCHER_TTL_MS } from "./livesync.ts";
+export type { Watcher } from "./livesync.ts";
+export { sealPayload, openPayload, isSealed, ownerKey, newSiloSecret, shield, unshield, sealedBytes } from "./atrest.ts";
+export type { DocumentedPayload } from "./atrest.ts";
+export { SiloFullError, SiloEntryError, DEFAULT_SILO_CAP_BYTES } from "./silo.ts";
+export type { SiloEntry, StoredPacket } from "./silo.ts";
+export * as api from "./api.ts";

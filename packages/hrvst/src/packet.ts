@@ -11,6 +11,7 @@ import type { Use } from "./licence.ts";
 import { redactString } from "./redact.ts";
 
 export interface HarvestPacket {
+  /** A packet id that is already unique stays so; a fresh one also records a mint counter. */
   /** `hrv_` prefixed and unique. */
   id: string;
   owner: string;

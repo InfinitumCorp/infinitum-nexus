@@ -16,7 +16,8 @@ export interface Dossier {
   queryType: "mail" | "domain" | "handle";
   subjectKey: string;
   matches: number;
-  authorized: true;
+  /** Every ei·det·ic query is authorized use; the flag is carried so a caller can prove it. */
+  authorized: boolean;
 }
 
 /** Record a dossier lookup, which is authorized use by construction. */

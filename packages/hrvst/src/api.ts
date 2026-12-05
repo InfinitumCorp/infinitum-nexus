@@ -82,7 +82,7 @@ export function desk(o: OpenOptions): Desk {
 
 /** The window's own collector: the same instance its capture path uses, so counts and drops are shared. */
 export function collector(o: OpenOptions): Collector {
-  return get(o).monitor.collector(o.product, o.owner);
+  return get(o).collector();
 }
 
 export function service(o: OpenOptions): SurveillanceService {

@@ -77,9 +77,12 @@ async function stop(child: ChildProcess | undefined) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   child.kill("SIGTERM");
   const killer = setTimeout(() => child.kill("SIGKILL"), 2_000);
-  const [code] = (await once(child, "exit")) as [number | null, NodeJS.Signals | null];
+  const [code, signal] = (await once(child, "exit")) as [number | null, NodeJS.Signals | null];
   clearTimeout(killer);
-  assert.equal(code, 0);
+  // Windows does not deliver signals child processes can trap: `kill` ends the process outright and
+  // it reports the signal instead of the exit code the shutdown hook would have used.
+  if (process.platform === "win32") assert.equal(signal, "SIGTERM");
+  else assert.equal(code, 0);
 }
 
 async function runToExit(args: string[], overrides: Record<string, string | undefined>) {

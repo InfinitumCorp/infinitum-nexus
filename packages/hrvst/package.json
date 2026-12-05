@@ -11,7 +11,8 @@
     "./spectre": "./src/spectre.ts",
     "./veil": "./src/veil.ts",
     "./eon": "./src/eon.ts",
-    "./fabric": "./src/fabric.ts"
+    "./fabric": "./src/fabric.ts",
+    "./eidetic": "./src/eidetic.ts"
   },
   "engines": {
     "node": ">=22.18"

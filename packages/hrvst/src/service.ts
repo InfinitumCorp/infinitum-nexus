@@ -32,6 +32,7 @@ import { WIRE, type WiredProduct } from "./products.ts";
 import { POLICIES } from "./registry.ts";
 import type { Plan } from "./budget.ts";
 import type { HarvestPacket } from "./packet.ts";
+import type { Collector } from "./hub.ts";
 import { readVitalsFile } from "./vitals.ts";
 import { mintWatcher } from "./livesync.ts";
 void ROUTES;
@@ -99,6 +100,7 @@ export class SurveillanceService {
   private readonly guard = createGuard();
   private readonly q: unknown[] = [];
   private readonly counters: Record<string, number> = {};
+  private tracked = false;
   private readonly startedAt: number;
   private readonly permitted = new Set<SourceId>(SOURCE_IDS);
   private watcher?: Agent;
@@ -309,6 +311,21 @@ export class SurveillanceService {
   async forecast(features: Record<string, number>, target: string, product = this.product): Promise<Collection> {
     this.ensure(product);
     return this.run("forecast_feature", { features, target });
+  }
+
+  /** The window's own collector, with every capture counted even when called directly. */
+  collector(): Collector {
+    const c = this.monitor.collector(this.product, this.owner);
+    if (this.tracked) return c;
+    this.tracked = true;
+    const collect = c.collect.bind(c);
+    c.collect = async (input) => {
+      const r = await collect(input);
+      if (r.ok) this.counters[r.packet.source] = (this.counters[r.packet.source] ?? 0) + 1;
+      else this.drops.record({ owner: this.owner, product: this.product, source: String(input?.source ?? ""), reason: r.reason, detail: r.detail, at: this.clock() });
+      return r;
+    };
+    return c;
   }
 
   private async run(source: SourceId, payload: Record<string, unknown>): Promise<Collection> {

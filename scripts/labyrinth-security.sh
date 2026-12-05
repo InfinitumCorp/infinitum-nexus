@@ -67,6 +67,8 @@ import { join, relative } from "node:path";
 const root = process.argv[2];
 const out = process.argv[3];
 const skip = new Set(["node_modules", "artifacts", ".git", "dist"]);
+// A fixture that spells EXAMPLE (in either case) is not a real credential; test data uses that.
+const example = /example/i;
 const patterns = [
   { name: "private-key", re: new RegExp("-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----") },
   { name: "aws-access-key", re: /AKIA[0-9A-Z]{16}/ },
@@ -91,7 +93,10 @@ function walk(dir) {
     const lines = text.split("\n");
     for (const pattern of patterns) {
       lines.forEach((line, index) => {
-        if (pattern.re.test(line)) hits.push(`${rel}:${index + 1}:${pattern.name}`);
+        if (!pattern.re.test(line)) return;
+        // The matched token itself says EXAMPLE: a fixture, not a live credential.
+        if (example.test((pattern.re.exec(line) ?? [""])[0])) return;
+        hits.push(`${rel}:${index + 1}:${pattern.name}`);
       });
     }
   }

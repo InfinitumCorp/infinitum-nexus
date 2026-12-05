@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPacket } from "./packet.ts";
-import { licensePacket, keepInSilo } from "./license.ts";
+import { licensePacket, keepInSilo } from "./compat.ts";
 
 test("license and silo", () => {
   const p = createPacket("cid:user", "image/jpeg", "abc");

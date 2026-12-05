@@ -6,7 +6,8 @@
   "private": true,
   "exports": {
     ".": "./server/index.ts",
-    "./server": "./server/index.ts"
+    "./server": "./server/index.ts",
+    "./hrvst": "./server/hrvst.ts"
   },
   "engines": {
     "node": ">=22.18"
@@ -19,7 +20,8 @@
     "icons": "node scripts/make-icons.js"
   },
   "dependencies": {
-    "@infinitum/cid": "workspace:*"
+    "@infinitum/cid": "workspace:*",
+    "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
     "@infinitum/firmament": "workspace:*",

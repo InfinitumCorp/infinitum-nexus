@@ -283,8 +283,9 @@ export interface CidConfig {
    */
   addressTaken?: (address: string) => Promise<boolean>;
   /**
-   * 32-byte key that seals authenticator-app seeds at rest (AES-256-GCM, bound to the account).
-   * Without it they are stored as they are, as before. See secret-box.ts.
+   * Master key that seals authenticator-app seeds at rest: 64 bytes (512-bit, two AES-256-GCM
+   * layers, bound to the account), or 32 bytes for the legacy one-layer format. Without it they are
+   * stored as they are, as before. See secret-box.ts.
    */
   secretKey?: Buffer;
   clock?: () => Date;

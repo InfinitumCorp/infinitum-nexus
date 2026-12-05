@@ -529,6 +529,34 @@ export class DriveRepo {
     return this.getFile(ownerCid, id);
   }
 
+  /**
+   * Replace the wrapped DEK of a file's current version. `wrapped_dek` lives on `cloud_files`, but
+   * every read resolves it through the joined current version, so the version row is updated too
+   * and the two can never disagree.
+   */
+  async setWrappedDek(ownerCid: string, id: string, wrappedDek: string): Promise<void> {
+    await this.pool
+      .query(
+        `UPDATE cloud_files f SET wrapped_dek = $3
+         FROM cloud_file_versions v
+         WHERE f.id = $1 AND f.owner_cid = $2 AND v.id = f.current_version_id`,
+        [id, ownerCid, wrappedDek],
+      )
+      .catch((err: unknown) => {
+        throw mapDb(err);
+      });
+    await this.pool
+      .query(
+        `UPDATE cloud_file_versions v SET wrapped_dek = $3
+         FROM cloud_files f
+         WHERE f.id = $1 AND f.owner_cid = $2 AND v.id = f.current_version_id`,
+        [id, ownerCid, wrappedDek],
+      )
+      .catch((err: unknown) => {
+        throw mapDb(err);
+      });
+  }
+
   async trashFile(ownerCid: string, id: string): Promise<boolean> {
     const res = await this.pool.query(
       `UPDATE cloud_files SET trashed_at = now(), updated_at = now()

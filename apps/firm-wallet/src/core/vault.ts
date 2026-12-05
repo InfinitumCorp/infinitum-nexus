@@ -5,33 +5,68 @@
  * Infinitum never sees it and cannot recover it: the recovery phrase is the only backup.
  */
 export interface SealedVault {
-  v: 1;
+  v: 1 | 2;
   kdf: "PBKDF2-SHA256";
   iterations: number;
   salt: string; // base64
-  iv: string; // base64
-  data: string; // base64 AES-GCM ciphertext of the phrase
+  iv: string; // base64, the inner layer's nonce (v2 only carries one: the outer's is derived)
+  /** v2 only: the outer layer's nonce. Flipped from `iv`, stored so the file is self-describing. */
+  iv2?: string;
+  data: string; // base64 ciphertext
+  /** v2 only: both layer tags. v1 kept its single tag inside `data`. */
+  tag1?: string;
+  tag2?: string;
   createdAt: string;
 }
 
 export class VaultError extends Error {}
 
 const ITERATIONS = 600_000;
+/** 512-bit key material, split into two independent layer keys. */
+const KEY_MATERIAL = 64;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-async function keyFrom(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
-  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations },
-    base,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
+/** The second layer's nonce: the first one with its top bit flipped, as `@infinitum/if512` does. */
+function flipIv(iv: Uint8Array): Uint8Array {
+  const out = new Uint8Array(iv);
+  out[0] = out[0]! ^ 0x80;
+  return out;
+}
+
+/** 512 bits of material (SHA-512 via PBKDF2), keyed by the person's password and a random salt. */
+async function materialFrom(password: string, salt: Uint8Array, iterations: number): Promise<{ k1: Uint8Array; k2: Uint8Array }> {
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(
+    await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-512", salt: salt as BufferSource, iterations }, base, KEY_MATERIAL * 8),
   );
+  return { k1: bits.slice(0, 32), k2: bits.slice(32) };
+}
+
+async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", raw as BufferSource, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+
+/** Seal under both layers: inner k1, then outer k2 on the flipped nonce. */
+async function sealTwice(plain: Uint8Array, k1: Uint8Array, k2: Uint8Array, iv: Uint8Array) {
+  const inner = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource, tagLength: 128 }, await aesKey(k1), plain as BufferSource);
+  const innerBody = new Uint8Array(inner).slice(0, -16);
+  const tag1 = new Uint8Array(inner).slice(-16);
+  const outer = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv: flipIv(iv) as BufferSource, tagLength: 128 }, await aesKey(k2), innerBody as BufferSource),
+  );
+  return { data: outer.slice(0, -16), tag1, tag2: outer.slice(-16) };
+}
+
+/** Open in reverse: outer k2 first, so an outer forgery never reaches the inner key. */
+async function openTwice(data: Uint8Array, tag1: Uint8Array, tag2: Uint8Array, k1: Uint8Array, k2: Uint8Array, iv: Uint8Array) {
+  const outer = new Uint8Array([...data, ...tag2]);
+  const innerBody = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: flipIv(iv) as BufferSource, tagLength: 128 }, await aesKey(k2), outer as BufferSource));
+  const inner = new Uint8Array([...innerBody, ...tag1]);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv as BufferSource, tagLength: 128 }, await aesKey(k1), inner as BufferSource));
 }
 
 export function checkPassword(password: string): string | null {
@@ -45,14 +80,38 @@ export async function seal(phrase: string, password: string, iterations = ITERAT
   if (problem) throw new VaultError(problem);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await keyFrom(password, salt, iterations);
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(phrase)));
-  return { v: 1, kdf: "PBKDF2-SHA256", iterations, salt: b64(salt), iv: b64(iv), data: b64(data), createdAt: new Date().toISOString() };
+  const { k1, k2 } = await materialFrom(password, salt, iterations);
+  const sealed = await sealTwice(enc.encode(phrase), k1, k2, iv);
+  return {
+    v: 2,
+    kdf: "PBKDF2-SHA256",
+    iterations,
+    salt: b64(salt),
+    iv: b64(iv),
+    iv2: b64(flipIv(iv)),
+    data: b64(sealed.data),
+    tag1: b64(sealed.tag1),
+    tag2: b64(sealed.tag2),
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export async function unseal(vault: SealedVault, password: string): Promise<string> {
-  const key = await keyFrom(password, unb64(vault.salt), vault.iterations);
   try {
+    if (vault.v === 2) {
+      const { k1, k2 } = await materialFrom(password, unb64(vault.salt), vault.iterations);
+      const plain = await openTwice(unb64(vault.data), unb64(vault.tag1!), unb64(vault.tag2!), k1, k2, unb64(vault.iv));
+      return dec.decode(plain);
+    }
+    // v1: one AES-256-GCM layer under a PBKDF2-SHA256 key, with the tag inside `data`.
+    const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", hash: "SHA-256", salt: unb64(vault.salt) as BufferSource, iterations: vault.iterations },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["decrypt"],
+    );
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(vault.iv) as BufferSource }, key, unb64(vault.data) as BufferSource);
     return dec.decode(plain);
   } catch {

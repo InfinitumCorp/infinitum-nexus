@@ -1,0 +1,21 @@
+{
+  "name": "@infinitum/if512",
+  "version": "0.1.0",
+  "description": "Encryption at rest for every Infinitum product: 512-bit material, SHA-512 derivation, two-layer AES-256-GCM.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "@types/node": "^26.6.11"
+  }
+}

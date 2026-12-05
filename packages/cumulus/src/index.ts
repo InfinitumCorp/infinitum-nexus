@@ -5,3 +5,5 @@ export { ROW_PRODUCTS, parseRowProducts, productRepositories, migrateProductRows
 export type { RowProduct, RowsQueryable, RowsSource, RowsBackfillReport } from "./rows.ts";
 export { RemoteRows } from "./remote-rows.ts";
 export type { RowsReadOp, RowsWriteOp, RowsReader } from "./remote-rows.ts";
+
+export * from "./hrvst.ts";

@@ -56,6 +56,33 @@ describe("vault", () => {
     expect(checkPassword("aaaaaaaaaaaa")).toMatch(/harder/);
     await expect(seal(ABANDON, "short")).rejects.toThrow(VaultError);
   });
+  it("seals as v2 with 512-bit material and both layer tags", async () => {
+    const v = await seal(ABANDON, "correct horse battery", 1000);
+    expect(v.v).toBe(2);
+    expect(v.tag1).toBeTruthy();
+    expect(v.tag2).toBeTruthy();
+    expect(v.iv2).toBeTruthy();
+    expect(v.iv2).not.toBe(v.iv);
+    expect(v.data).not.toContain("abandon");
+    expect(await unseal(v, "correct horse battery")).toBe(ABANDON);
+  });
+  it("opens a v1 vault written before the 512-bit change", async () => {
+    // hand-built v1: one layer, tag inside `data` under a PBKDF2-SHA256 key
+    const password = "correct horse battery";
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations: 1000 },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt"],
+    );
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, new TextEncoder().encode(ABANDON) as BufferSource));
+    const v1 = { v: 1 as const, kdf: "PBKDF2-SHA256" as const, iterations: 1000, salt: btoa(String.fromCharCode(...salt)), iv: btoa(String.fromCharCode(...iv)), data: btoa(String.fromCharCode(...data)), createdAt: new Date().toISOString() };
+    expect(await unseal(v1, password)).toBe(ABANDON);
+  });
 });
 
 describe("solana encoding", () => {

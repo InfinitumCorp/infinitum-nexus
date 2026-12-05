@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readDriveConfig } from "./config.ts";
-import { MasterKey, decryptPlaintext, encryptPlaintext, readAll, sha256 } from "./crypto.ts";
+import { MasterKey, KEY_BYTES, decryptPlaintext, encryptPlaintext, readAll, sha256 } from "./crypto.ts";
 import { DriveError } from "./errors.ts";
 import { LocalFsBlobStore } from "./local-driver.ts";
 import { cleanName } from "./names.ts";
@@ -67,13 +67,13 @@ test("local driver writes atomically and keeps the previous bytes when a write f
 
 test("chunked encryption round-trips and the master key is read by env name", async () => {
   const plain = Buffer.from("hello cloud ".repeat(200));
-  const dek = randomBytes(32);
+  const dek = randomBytes(KEY_BYTES);
   const salt = randomBytes(4);
   const encrypted = await readAll(encryptPlaintext(Readable.from([plain]), dek, salt, 1024, 0, true));
   assert.equal(encrypted.includes(Buffer.from("hello cloud ")), false);
   const out = await readAll(decryptPlaintext(Readable.from(encrypted), dek, salt, plain.length));
   assert.equal(out.equals(plain), true);
-  const secret = randomBytes(32).toString("base64");
+  const secret = randomBytes(KEY_BYTES).toString("base64");
   const master = MasterKey.fromEnv({ CUMULUS_CLOUD_KMS_KEY_NAME: "CUMULUS_CLOUD_TEST_KEY", CUMULUS_CLOUD_TEST_KEY: secret });
   assert.ok(master);
   assert.equal(master.unwrap(master.wrap(dek)).equals(dek), true);

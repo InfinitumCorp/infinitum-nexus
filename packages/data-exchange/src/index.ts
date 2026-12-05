@@ -16,6 +16,8 @@ import { readSnapshot, writeSnapshot } from "./store.ts";
 import type { Ledger, Signer } from "@infinitum/firmament";
 import type { ProductId } from "./types.ts";
 import type { Payout } from "./revshare.ts";
+import { createOffer, preview as previewOffer, revokeOffer as revokeOfferRows, type OfferInput, type OfferResult } from "./hrvst.ts";
+import type { HarvestPacket } from "@infinitum/hrvst";
 
 /**
  * Main Data Exchange service.
@@ -95,6 +97,30 @@ export class DataExchange {
 
     await this.flush();
     return { dataset: ds, consent };
+  }
+
+  /**
+   * Package an owner's catalogue after HRVST has checked it, and write a licence for every row.
+   *
+   * Same consent rule as `packageDataset`, plus the gate: a dataset that cannot say who consented,
+   * what backs it and what a buyer gets is refused rather than listed.
+   */
+  async packageVerified(input: OfferInput): Promise<OfferResult> {
+    const result = await createOffer(this, input);
+    await this.flush();
+    return result;
+  }
+
+  /** What a catalogue would list as, before anything is created. */
+  previewOffer(input: Parameters<typeof previewOffer>[1]) {
+    return previewOffer(this, input);
+  }
+
+  /** Take a listing down and withdraw its licences in the same step. */
+  async revokeOffer(datasetId: string, licences: readonly import("@infinitum/hrvst").Licence[]): Promise<{ delisted: boolean; withdrawn: number }> {
+    const result = revokeOfferRows(this, datasetId, licences);
+    await this.flush();
+    return result;
   }
 
   /** Revoke a consent and delist every dataset that relied on it. */
@@ -221,3 +247,6 @@ export class DataExchange {
 }
 
 export { createCumulusExchangeLabyrinth } from "./labyrinth.ts";
+export * from "./lifecycle.ts";
+export * from "./products.ts";
+export type { HarvestPacket } from "@infinitum/hrvst";

@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@infinitum/sense": ["../sense/src/index.ts"]
+      "@infinitum/sense": ["../sense/src/index.ts"],
+      "@infinitum/firmament": ["../firmament/src/index.ts"]
     }
   },
   "include": ["src"]

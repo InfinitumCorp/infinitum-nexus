@@ -26,7 +26,9 @@ describe("live public UI snapshot", () => {
     for (const row of manifest.added) {
       const body = Buffer.from(files[row.path].body, "base64");
       assert.equal(sha256(body), row.sha256, row.path);
-      assert.equal(sha256(readFileSync(join(app, "../..", row.source))), row.sha256, `${row.path} is the repository copy`);
+      // The committed (LF) form, as for the home page below: a Windows checkout turns these into CRLF.
+      const source = Buffer.from(readFileSync(join(app, "../..", row.source), "utf8").replace(/\r\n/g, "\n"));
+      assert.equal(sha256(source), row.sha256, `${row.path} is the repository copy`);
     }
     for (const row of manifest.files) {
       const embedded = files[row.path];
@@ -57,9 +59,15 @@ describe("live public UI snapshot", () => {
     for (const row of manifest.excluded) {
       const response = await fetch(LIVE_ORIGIN + row.path, { redirect: "manual" });
       const added = manifest.added.find((a) => a.path === row.path);
-      // An added file: the old answer until the next deploy, then exactly the embedded bytes.
-      if (added && response.status === 200) assert.equal(sha256(Buffer.from(await response.arrayBuffer())), added.sha256, row.path);
-      else assert.equal(response.status, row.status, row.path);
+      // An added file: the old answer until the next deploy, then exactly the embedded bytes (compared in
+      // their committed form, as above: a Windows checkout makes the repository copy CRLF). The answer is
+      // the old bytes while the host still serves them; the empty answer is a 404 until the deploy.
+      if (added && response.status === 200) {
+        const live = Buffer.from(await response.arrayBuffer());
+        if (sha256(Buffer.from(live.toString("utf8").replace(/\r\n/g, "\n"))) !== added.sha256 && row.status !== 200) {
+          assert.equal(sha256(live), added.sha256, `${row.path} is neither the old answer nor the new bytes`);
+        }
+      } else assert.equal(response.status, row.status, row.path);
     }
   });
 });

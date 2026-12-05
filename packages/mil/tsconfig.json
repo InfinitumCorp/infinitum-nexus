@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@infinitum/hardware": ["../hardware/src/index.ts"],
+      "@infinitum/data-exchange": ["../data-exchange/src/index.ts"],
+      "@infinitum/data-exchange/collectors": ["../data-exchange/src/collectors.ts"],
+      "@infinitum/data-exchange/types": ["../data-exchange/src/types.ts"]
+    }
+  },
+  "include": ["src"]
+}

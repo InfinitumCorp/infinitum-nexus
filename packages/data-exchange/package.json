@@ -4,20 +4,26 @@
   "description": "Cumulus Data Exchange: opt-in dataset licensing, data broker marketplace, 85% user rev-share, Firmament-backed consent.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./collectors": "./src/collectors.ts",
+    "./types": "./src/types.ts",
+    "./hrvst": "./src/hrvst.ts",
+    "./lifecycle": "./src/lifecycle.ts",
+    "./products": "./src/products.ts"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@infinitum/cid": "workspace:*",
     "@infinitum/firmament": "workspace:*",
     "@infinitum/lbrnth-client": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

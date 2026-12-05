@@ -15,7 +15,7 @@ import { Labyrinth } from "./service.ts";
 export interface LabyrinthHostOptions {
   /** Postgres (Supabase) with supabase/migrations/20261111_lbrnth_store.sql applied. */
   db: SqlDatabase;
-  /** 32-byte root secret. Per-organization keys are HKDF-derived exactly as in the file adapter. */
+  /** Root secret: 64 bytes (512-bit). Per-organization keys are derived exactly as in the file adapter. */
   masterKey: Uint8Array;
   /** The authoritative Cumulus://ID directory (RemoteCidDirectory in production). */
   directory: CidDirectory;
@@ -84,10 +84,12 @@ export class LabyrinthHost {
 
   constructor(options: LabyrinthHostOptions) {
     const master = Buffer.from(options.masterKey);
-    if (master.length !== 32) throw new Error("Labyrinth host requires a 32-byte master key");
+    if (master.length !== 64 && master.length !== 32) throw new Error("Labyrinth host requires a 64-byte (512-bit) master key");
     this.#opts = options;
     this.#clock = options.clock ?? (() => new Date());
-    this.#storage = new PostgresStorage(options.db, org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, 32)));
+    // A v2 org key is 64 bytes; a 32-byte master still yields 32-byte keys, which the store expands.
+    const keyBytes = master.length === 64 ? 64 : 32;
+    this.#storage = new PostgresStorage(options.db, org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, keyBytes)));
   }
 
   #build(): Labyrinth {

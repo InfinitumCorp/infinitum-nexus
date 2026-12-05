@@ -11,7 +11,7 @@ function safeNext(value) {
   try {
     if (!value || value.length > 3500 || /[\u0000-\u001f\]/.test(value) || value.startsWith("//")) return "";
     const u = new URL(value, location.origin);
-    if (u.origin !== location.origin || !u.pathname.startsWith(OIDC_PREFIX) || u.pathname.includes("..")) return "";
+    if (u.origin !== location.origin || !(u.pathname.startsWith(OIDC_PREFIX) || u.pathname === "/api/id/authorize") || u.pathname.includes("..")) return "";
     return u.pathname + u.search;
   } catch { return ""; }
 }

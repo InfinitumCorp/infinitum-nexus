@@ -1,0 +1,22 @@
+{
+  "name": "@infinitum/mil",
+  "version": "0.1.0",
+  "description": "MIL edition contract: edition registry, MIL rules and public-exchange offload.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@infinitum/data-exchange": "workspace:*",
+    "@infinitum/hardware": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "@types/node": "^26.6.11"
+  }
+}

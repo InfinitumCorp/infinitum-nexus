@@ -36,7 +36,7 @@ describe("Cumulus://Cloud Drive against local PostgreSQL", {
   let plain: { port: number; server: Server };
   let quota: { port: number; server: Server };
   let encrypted: { port: number; server: Server };
-  const masterMaterial = randomBytes(32).toString("base64");
+  const masterMaterial = randomBytes(64).toString("base64");
 
   before(async () => {
     if (!dbUrl) throw new Error("CUMULUS_CLOUD_DATABASE_URL is required");

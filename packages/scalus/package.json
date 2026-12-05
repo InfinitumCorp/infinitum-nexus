@@ -1,7 +1,7 @@
 {
   "name": "@infinitum/scalus",
   "version": "0.1.0",
-  "description": "SCALVS.ai: AI workforce platform \u2014 agents that research, write, code and operate.",
+  "description": "SCALVS.ai: AI workforce platform — agents that research, write, code and operate.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -15,13 +15,14 @@
     "build": "node --experimental-strip-types scripts/build.ts",
     "start:prod": "node dist/server.js",
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "typescript": "^7.0.2",
     "@types/node": "^26.6.11"
   },
   "dependencies": {
+    "@infinitum/if512": "workspace:*",
     "@infinitum/ai": "workspace:*",
     "@infinitum/lbrnth-client": "workspace:*",
     "@infinitum/geo-dat": "workspace:*"

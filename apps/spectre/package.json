@@ -27,7 +27,8 @@
     "@infinitum/scalus": "workspace:*",
     "@infinitum/veil": "workspace:*",
     "pg": "^8.23.1",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",

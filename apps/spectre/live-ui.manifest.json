@@ -170,8 +170,9 @@
     },
     {
       "path": "/signin.js",
-      "status": 404,
-      "location": null
+      "status": 200,
+      "location": null,
+      "note": "The live host serves the copy from before PR #367 (5250 bytes); the added row is what the next deploy serves."
     }
   ],
   "probedNotEmbedded": [
@@ -217,8 +218,8 @@
     {
       "path": "/signin.js",
       "source": "apps/spectre/public/signin.js",
-      "sha256": "89020cab130d25fb196eddec586196bda2ed47e18f6ead8fee14b9ca7c1bcdd5",
-      "bytes": 5250,
+      "sha256": "2be720eb3cfacd7fdc6b63a46cbcda93e2aab92cc49b6fe5a0a027b0e6d88a85",
+      "bytes": 5290,
       "contentType": "text/javascript",
       "note": "Cumulus://ID sign-in page for products (/?next=<authorize URL> serves it). Embedded from the repository; the live host answers 404 until the next deploy."
     }

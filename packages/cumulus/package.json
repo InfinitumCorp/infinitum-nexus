@@ -5,23 +5,26 @@
   "type": "module",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hrvst": "./src/hrvst.ts"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@infinitum/cid": "workspace:*",
     "@infinitum/cloud": "workspace:*",
     "@infinitum/firm": "workspace:*",
     "@infinitum/firmament": "workspace:*",
-    "@infinitum/mail": "workspace:*",
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/if512": "workspace:*",
     "@infinitum/lbrnth": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/mail": "workspace:*",
+    "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

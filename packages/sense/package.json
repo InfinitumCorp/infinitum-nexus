@@ -12,7 +12,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types src/*.test.ts"
+    "test": "node --test --experimental-strip-types \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "typescript": "^7.0.2",

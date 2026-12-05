@@ -1,7 +1,7 @@
 {
   "name": "@infinitum/lbrnth-host",
   "version": "0.1.0",
-  "description": "Labyrinth *LBRNTH hosted service: Cumulus ID authenticated, Postgres-backed. By Infinitum Corporation®",
+  "description": "Labyrinth *LBRNTH hosted service: Cumulus ID authenticated, Postgres-backed. By Infinitum CorporationР’В®",
   "type": "module",
   "private": true,
   "engines": {
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node --experimental-strip-types src/main.ts",
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types src/*.test.ts"
+    "test": "node --test --experimental-strip-types \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@infinitum/lbrnth": "workspace:*",

@@ -29,6 +29,8 @@ const digest = (json: string) => createHash("sha256").update(json).digest("hex")
  */
 const aad = (orgId: string, revision: number, layer?: "inner" | "outer") =>
   Buffer.from(`LBRNTH:pg:${layer ? "v2" : "1"}:${orgId}:${revision}${layer ? `:${layer}` : ""}`);
+/** Prefix(1) + iv(12) + both 16-byte tags. */
+const V2_NONCE_BYTES = 45;
 const layerAad = (orgId: string, revision: number) => (layer: "inner" | "outer" | "only") =>
   aad(orgId, revision, layer === "only" ? undefined : layer);
 
@@ -67,14 +69,22 @@ export class PostgresStorage implements LabyrinthStorage {
 
   #open(row: Row): Committed {
     const revision = Number(row.revision);
-    const nonce = Buffer.from(row.nonce!);
-    const tag = row.tag === undefined || row.tag === null ? undefined : Buffer.from(row.tag);
     if (!Number.isSafeInteger(revision) || revision < 1) throw new LabyrinthError("integrity", "Invalid encryption envelope");
-    // v2 keeps both tags in the nonce field; the tag column is empty for it and kept only for old rows.
-    if (nonce[0] === V2 ? tag !== undefined && tag.length !== 0 : !tag || tag.length !== 16) throw new LabyrinthError("integrity", "Invalid encryption envelope");
+    const nonce = Buffer.from(row.nonce!);
+    const tag = row.tag === undefined || row.tag === null ? Buffer.alloc(0) : Buffer.from(row.tag);
+    // A v2 envelope keeps the prefix, iv and both tags in the nonce and leaves the column empty;
+    // only a row from before it has a 12-byte nonce and a tag in the column.
+    const v2Row = nonce.length === V2_NONCE_BYTES;
+    if (v2Row ? tag.length !== 0 : nonce.length !== 12 || tag.length !== 16) {
+      throw new LabyrinthError("integrity", "Invalid encryption envelope");
+    }
     let json: string;
     try {
-      json = open({ nonce, tag, ciphertext: Buffer.from(row.ciphertext!) }, this.#getKey(row.org_id), layerAad(row.org_id, revision)).toString("utf8");
+      // The stored row is exactly the envelope shape `seal` writes, so it is handed over untouched.
+      // A v2 row is bound per layer; a row from before it only had the version-1 aad.
+      const layerAadFor = (layer: "inner" | "outer") =>
+        v2Row ? aad(row.org_id, revision, layer) : aad(row.org_id, revision);
+            json = open({ nonce, tag, ciphertext: Buffer.from(row.ciphertext!) }, this.#getKey(row.org_id), layerAadFor).toString("utf8");
     } catch {
       throw new LabyrinthError("integrity", "Labyrinth envelope failed authentication (wrong key or tampered row)");
     }
@@ -84,8 +94,9 @@ export class PostgresStorage implements LabyrinthStorage {
   }
 
   #seal(orgId: string, revision: number, json: string) {
-    const sealed = seal(Buffer.from(json, "utf8"), this.#getKey(orgId), layerAad(orgId, revision)("outer"));
-    return sealed;
+    // `envelope.seal` already produces the stored layout: 13-byte nonce carrying the version byte,
+    // empty tag column, and both tags inside the ciphertext.
+    return seal(Buffer.from(json, "utf8"), this.#getKey(orgId), layerAad(orgId, revision));
   }
 
   /** Pull committed envelopes that changed elsewhere. Returns true when the state changed. */

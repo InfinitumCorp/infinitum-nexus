@@ -26,12 +26,12 @@ test("offline verify, encrypted backup, restore and key rotation preserve source
     const backup = join(s.dir, "backup.json");
     maintainLabyrinth("backup", s.source, backup, s.env);
     assert.equal(readFileSync(backup, "utf8"), original);
-    assert.equal(statSync(backup).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(backup).mode & 0o777, 0o600);
     assert.throws(() => maintainLabyrinth("backup", s.source, backup, s.env));
     const rotated = join(s.dir, "rotated.json");
     maintainLabyrinth("rotate", s.source, rotated, s.env);
     assert.equal(readFileSync(s.source, "utf8"), original);
-    assert.equal(statSync(rotated).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(statSync(rotated).mode & 0o777, 0o600);
     assert.equal(readFileSync(rotated, "utf8").includes("private source"), false);
     assert.throws(() => maintainLabyrinth("verify", rotated, undefined, s.env));
     const nextEnv = { ...s.env, LBRNTH_MASTER_KEY: s.env.LBRNTH_NEXT_MASTER_KEY };

@@ -44,7 +44,7 @@ export class EncryptedFileStorage implements LabyrinthStorage {
   }
   save(orgs: Organization[]): void {
     const organizations = orgs.map(org => {
-      const sealed = seal(Buffer.from(JSON.stringify(org), "utf8"), this.#getKey(org.id), this.#aad(org.id)());
+      const sealed = seal(Buffer.from(JSON.stringify(org), "utf8"), this.#getKey(org.id), this.#aad(org.id));
       return { id: org.id, nonce: sealed.nonce.toString("base64"), tag: sealed.tag?.toString("base64") ?? "", ciphertext: sealed.ciphertext.toString("base64") };
     });
     mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 });

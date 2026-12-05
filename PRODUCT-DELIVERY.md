@@ -92,6 +92,7 @@ See **DEPLOY.md**, **apps/spectre/src/server/RESTORE-APP.md**, **packages/firm/s
 - SCALVS: agent with tools and memory.  
 - Data Exchange: opt-in packaging, listing, sale with 85% rev-share, Firmament consent audit, collectors for all software products.  
 - All new code type-checks and has tests.  
+- Encryption at rest: every product stores content under 512-bit material in two AES-256-GCM layers, and data written before the change still opens. See `docs/ENCRYPTION.md` and `packages/if512`.  
 - No product is claimed production-complete until deployed.
 
 ## Labyrinth *LBRNTH

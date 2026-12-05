@@ -44,6 +44,6 @@ for (const rel of barCopies) {
   test(`vendored Cumulus://ID account bar is identical: ${rel}`, () => {
     const path = join(root, rel);
     assert.ok(existsSync(path), `${rel} is missing; run the sync script`);
-    assert.equal(readFileSync(path, "utf8"), bar, `${rel} drifted; run the sync script`);
+    assert.equal(readFileSync(path, "utf8"), bar.replace(/\r\n/g, "\n"), `${rel} drifted; run the sync script`);
   });
 }

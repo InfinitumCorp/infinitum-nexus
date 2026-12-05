@@ -1,176 +1,161 @@
 # [HRVST]™ — surveillance and data collection
 
-HRVST turns what a person (or their device, or their account) observes into **Harvest Packets** the
-person owns. Capture → privacy filter → provenance on Firmament → Personal Silo or licence on
-Cumulus Exchange.
+HRVST turns what a person, their device or their account observes into **Harvest Packets** the person
+owns: capture → redact → quality → hold in the Personal Silo → provenance on Firmament → licence on
+Exchange, or keep.
 
-This document is the product specification. It covers what is collected, how a single packet is
-built, every gate that can drop it, and the contract every other Infinitum product uses to feed
-HRVST. Delivery status is tracked in [PRODUCT-DELIVERY.md](../PRODUCT-DELIVERY.md); this file says
-what the product must do.
+This document is the product specification. Delivery status is tracked in
+[PRODUCT-DELIVERY.md](../PRODUCT-DELIVERY.md); this file says what the product must do and where each
+rule lives.
 
-**HRVST is opt-in only.** Nothing exists for an owner until they have consented, and a withdrawn
-consent drops new packets from that owner immediately.
+**HRVST is opt-in only.** Nothing exists for an owner until they consent, and a withdrawal drops the
+next packet at once.
+
+## How much HRVST watches
+
+HRVST watches as much as a person's own devices and accounts produce, and nothing outside them:
+
+| Watched | By | What the record keeps | What never crosses |
+|---|---|---|---|
+| Where the device is | the handset | a 4.9 km cell, a plus-code area, accuracy in metres | the precise fix (unless `maskPrecise` is off) |
+| What the browser costs | the tab | tab and visible-tab counts, heap, battery, connection class | which pages are open |
+| Which features are used | the app | feature, action, duration | what was typed or shown |
+| Mail | the mailbox | sender domain, recipient count, size, subject length, attachments | body, addresses, subject text |
+| The room | the handset | one ambient reading validated against its range | audio, images |
+| Camera and microphone | the handset | shot type, frames, size, face counts | the pixels and the audio |
+| Crossing a zone | the handset | zone label and the direction | the coordinates of the crossing |
+| A forecast's inputs | the product | the feature vector, target and horizon | the raw series |
+| A dossier | ei·det·ic | match count and source classes | the subject's real handle |
+
+Every Infinitum product contributes one of these. The per-product policy is in
+[src/registry.ts](../packages/hrvst/src/registry.ts); the survey of what each product may collect is
+`wiring.ts`.
 
 ## Two sides
 
 | Side | Package | What it does |
 |---|---|---|
-| Collection core | `packages/hrvst` | Consent, capture adapters, redaction, quality scoring, provenance, silo, licensing, budget, survivor selection, profile coaching, push to the gateway, the product registry |
-| Surveillance service | `apps/hrvst` | Runner over live sources (device location, browser vitals, mail, sensors, media), the opt-in REST API, the collector API other products push into |
+| Collection core | `packages/hrvst` | Consent, source adapters, redaction, quality, provenance, silo, licensing, budget, survivor selection, coaching, the product registry |
+| Surveillance service | `apps/hrvst` | Live ticket over device, browser, mail, sensor and media sources; the opt-in window API |
 
-Products never depend on the service. They depend on the core's `wire()` factory, which gives them a
-scoped collector backed by a transport (the service in production, an in-process sink in tests).
+Products depend on the core's `wire()` factory, not on the service: the service is a transport, a
+sink is equally valid.
 
-## Collected sources
+## Consent
 
-Each source is tagged with how it is captured and what it carries.
+A grant is per owner and product (`src/consent.ts`). Its scopes are `capture`, `store`, `license`,
+`train`, `export`, plus one scope per source. `capture` and `store` always come with a grant;
+`export` is the one an owner has to ask for. A grant can be paused, resumed, withdrawn or given a
+lifetime; a source scope that is not there means that source is refused.
 
-| Source | Capture | Carries | Default record interval |
-|---|---|---|---|
-| `location` | device | own position, geohash, plus code, accuracy | 15 s |
-| `browser_vitals` | browser | tab counts, page visibility, memory pressure, battery, connection type | 60 s |
-| `app_activity` | account | feature opens, active duration, session end | event |
-| `mail_metadata` | account | sender domain, recipient count, size, subject length; never the body | event |
-| `sensor` | device | ambient light, pressure, noise dB, motion, temperature | 5 s |
-| `media` | device | capture type, byte size, redaction counts; never the pixels | event |
-| `geofence` | device | entering/leaving a named zone | event |
-| `forecast_feature` | account | the aggregates a model consumes | batch |
+## The gates, in order
 
-Sources are declared in `src/registry.ts`. A collector may only submit a source its product owns.
+`src/hub.ts` applies them in this fixed order. Every gate records a drop with a reason.
 
-## Packet anatomy
-
-`src/capture.ts` builds a packet from a `Capture`:
-
-- `source`, `capture` (device/account/browser), `mediaType`, `byteSize`
-- `payload` — already redacted by the source adapter
-- `redactions` — what the filter removed and why
-- `consentId` + `consentScopes` — the grant that permitted the packet
-- `quality` — `completeness · freshness · accuracy`, each 0–1, aggregated with weights from the
-  product's `CollectionPolicy` (`src/quality.ts`)
-- `permittedUses` — the intersection of the consent scopes, the product's policy and the owner's
-  own permitted uses (`src/license.ts`)
-- `expiresAt` — from the shortest of the product retention (policy) and the consent expiry
-- `observedAt`, `device`, `appVersion`
-- `provenanceRef` after `recordProvenance()`, `gatewayEventId` after `pushPacket()`
-
-## Gates — every one can drop a packet
-
-In the order the hub applies them (`src/hub.ts`):
-
-1. **Unknown source** — the product does not own the source.
-2. **No consent** — no active grant for (owner, product), or the source scope is not granted.
-3. **Expired consent** — the longest-lived grant is past its expiry.
-4. **Sampling** — the product's rate is above target; the packet is dropped at the rate interval
-   and the drop is counted.
-5. **Catcher** — an owner-registered catcher for the source wants the raw value first.
-6. **Redactor** — every source adapter's redactor runs and rewrites the payload.
-7. **Classification** — `restricted` and `sensitive` sources carry precise location and are masked by
-   default; masking is logged as a redaction.
-8. **Quality** — below `CollectionPolicy.minQuality`.
-9. **Daily entitlement** — the product's plan gates capabilities (`365` location, `30` telemetry,
-   `3` live cameras, `1` export per day on the free tier, `Infinity` on paid).
-10. **Push** — the transport accepts or rejects; a rejection is retried with backoff, then parked in
-    the outbox (`push.ts`).
-
-An owner can also **pause** collection entirely, and a product switch-off does the same per product.
+1. **Unknown source** — not a source HRVST knows.
+2. **Not owned** — the product does not collect it.
+3. **Source off** — the owner switched it off.
+4. **No grant / paused / withdrawn / expired / missing scope** — from `checkConsent`.
+5. **Rate** — inside the source's interval. A queued packet is judged on its real age, not on the wait.
+6. **Catcher** — an interceptor (`src/catcher.ts`): live media while a live session runs, idle fixes
+   below 15 % battery, stationary near-duplicates, hidden tabs.
+7. **Budget** — the day's allowance for location, cameras or telemetry once it is used up.
+8. **Build** — field restriction to the source's declared fields, then the redactor, then precision
+   masking (`src/capture.ts`, `src/redact.ts`).
+9. **Quality** — below `minQuality` for the product after a **flag** catcher has annotated the packet.
+10. **Hold and push** — the packet enters the silo first, then the outbox and the gateway. A full silo
+    never loses the packet; the push failure is retried and parked, and a `4xx` reject is recorded.
 
 ## Redaction
 
-`src/redact.ts` is applied by every source adapter:
-
-- email → `[email]`; phone → `[phone]`; IP → `[ip]`
-- JWT, AWS access keys, `sk_`/`ghp_`/`xoxb-`/`AKIA`-shaped tokens → `[token]`
-- `Bearer` tokens and `password=`/`secret=`/`token=` assignments → `[secret]`
-- coordinates in free text → `[lat,lon]`
-- precise location: a geohash is truncated to cell precision (5 chars ≈ 4.9 km) and a plus code to
-  its area code; with `maskPrecise` on, the numeric lat/lon is replaced by `[precise]`
-
-Every replacement is returned as a `Redaction { field, kind, sample }`, so the owner can see what
-left.
+`src/redact.ts` runs on every source: email, phone, IPv4/IPv6, JWTs, `AKIA`/`sk_`/`ghp_`/`xoxb-`
+tokens, `Bearer` and `password=` forms, and free-text coordinates. Precise location is degraded —
+geohash cut to 5 characters (≈ 4.9 km), plus code to its area code, lat/lon replaced by `[precise]`
+while masking is on. Each replacement is a `Redaction { field, kind, sample }` so the owner can see
+what left; the sample is the redacted match, never the raw one.
 
 ## Quality
 
-`scoreQuality` rewards a full payload, a fresh observation and a tight accuracy figure, weighted per
-product. `qualityReport` explains the score field by field. Low scores drop the packet; they are
-never silently pushed.
+`scoreQuality` blends completeness, freshness and accuracy with weights from the product's policy
+(`src/quality.ts`). `qualityReport` explains it field by field. A low score drops the packet.
 
-## Licensing and the silo
+## Holding and licensing
 
-A packet can be **kept** in the Personal Silo or **licensed** (`src/license.ts`). A licence takes
-only the permitted uses the owner granted, records `licensePacket` facts, and can be **withdrawn**,
-which purges the packet from the silo and from the gateway (`packet.deleted`).
+A packet is held in the Personal Silo on capture (`src/silo.ts`), sealed with if512 (512-bit, two
+AES-256-GCM layers) under a per-owner key; an index digest binds the payload to its facts. The silo is
+capped and evicts the oldest first.
 
-## Survivor selection
-
-An owner with a storage cap keeps the most valuable packets: `selectSurvivors` ranks by coverage of
-the owner's target profile dimensions, collecting sources, quality, storage cost and recency, then
-returns the packets to keep and the ones to drop (`src/survivor.ts`).
-
-## Profile coaching
-
-`src/coach.ts` compares what the owner has captured with their own target profile (the things they
-want in their data) and returns what to capture more of, in plain language. It never reads packet
-payloads outside the profile dimensions.
-
-## Budget
-
-`src/budget.ts` is the daily entitlement per plan. Free tier: `365` location captures, `30` telemetry
-samples, `3` live cameras, `1` export. Paid (`pro`) lifts every limit. An over-budget capability
-returns `{ allowed: false }` and the reason; the hub drops the packet.
-
-## Drop explanations
-
-Every gate result is recorded with the packet id and a reason string. `src/drop.ts` keeps a bounded
-ring per owner so a UI can answer "why was this not collected?".
+`src/licence.ts` writes a licence for the uses the owner granted. A licence needs the `license` scope,
+and a licence for a third party needs `export`. A hard product additionally needs the source scope
+itself. A licence can be **withdrawn**; `permittedUses()` then reports what a later licence may still
+take. Withdrawing a licence does not delete the packet — that is a release.
 
 ## Provenance
 
-`recordProvenance` appends a Firmament `provenance` record with the packet digest, the consent id and
-the redaction counts. The ledger keeps hashes; payload contents stay in the silo.
+`recordProvenance` appends a Firmament `provenance` record carrying the packet digest, the consent id
+and the redaction count. `verifyProvenance` fails if the payload changed since. The ledger keeps
+hashes; contents stay in the silo.
+
+## Survivor selection
+
+`selectSurvivors` keeps the most valuable packets under a storage cap: profile coverage first, then
+quality, non-location source diversity and recency. It returns keep, drop and the reason each kept
+packet earned its place.
+
+## Coaching
+
+`src/coach.ts` compares what the owner holds with their target profile. Sources are measured per day,
+categories as counts; it also flags a source whose packets are weak and a gap of three days. It reads
+counts, not payloads.
+
+## Budget
+
+`src/budget.ts` is the daily entitlement. Free: 365 locations, 30 telemetry samples, 3 live cameras,
+1 export. `pro` lifts each. The day rolls at 00:00 UTC. A bought capability stops costing the
+allowance; `usage()` reports used, limit and paid per capability.
+
+## Drop reasons
+
+`src/drop.ts` keeps a bounded ring per owner with the packet id and the reason, so "why was this not
+collected" always has an answer.
 
 ## Push
 
-`push.ts` sends the packet to the gateway (`POST /v1/collect`) with the collector key, retries
-`429`/`5xx` with exponential backoff, and parks anything still failing in the outbox. A `4xx` reject
-is dropped and recorded with its reason.
+`push.ts` seals each queued payload with its own 512-bit key and posts to the collector API, retrying
+`429`/`5xx` with backoff. A permanent reject is dropped and recorded; a transient failure stays parked.
 
 ## The product contract
 
 ```ts
-import { wire } from "@infinitum/hrvst";
+import { wireVeil, Monitor } from "@infinitum/hrvst";
 
-const hrvst = wire({
-  product: "spectre",
-  userId: "cid:acme:alice",
-  workspaceId: "org_acme",
-  consent: await grants.store(owner),      // the owner's HRVST grants
-  transport: serviceTransport(env),        // or a sink for tests
-  now: () => new Date(),                   // optional clock for tests
-});
+const monitor = new Monitor();
+monitor.consent.grant({ owner: "cid:alice", product: "veil", scopes: ["browser_vitals"] });
+const veil = wireVeil("cid:alice", monitor.transport, { consent: monitor.consent, silo: monitor.silo });
 
-await hrvst.collect({ source: "mail_metadata", payload: { senderDomain: "acme.com" } });
-await hrvst.keep(id);      // or hrvst.license(id, terms)
+await veil.collect({ source: "browser_vitals", tabCount: 7, visibleTabs: 2 });
+const kept = veil.keep(packet);                       // a store+scope check first
+await veil.licensePacket(packet, "cid:broker", "CDAT-research-1y", ["research"]);
 ```
 
-`wire()` returns the product's collector with `capture` aliased to `collect`, `license` to `licensePacket`,
-plus `keep`, `pause`, `resume`, `stats`, `qualityReport`, `selectSurvivors`, `coach`, `budget`,
-`recordProvenance`, `pushPacket`, `flush` and `drops`.
+A collector exposes `collect`, `keep`, `licensePacket`, `withdraw`, `off_`/`on`, `stats`, `drops_`,
+`qualityReport`, `selectSurvivors`, `coach`, `budget`/`purchase`/`usage`, `recordProvenance` and
+`flush`. Heads for every product sit next to the registry (`veil.ts`, `spectre.ts`, `fabric.ts`,
+`eon.ts`, `aether.ts`, `architect.ts`, `scalvs.ts`, `metatron.ts`, `cumulus.ts`, `firm.ts`,
+`firmament.ts`, `eidetic.ts`, `odin.ts`, `exchange.ts`) and `wiring.ts` lists them.
 
-Each product has its own minimal collector so a product only sees the sources it owns:
-`spectre.ts`, `veil.ts`, `fabric.ts`, `eon.ts`, `aether.ts`, `architect.ts`, `scalvs.ts`,
-`metatron.ts`, `cumulus.ts`, `firm.ts`, `firmament.ts`, `eidetic.ts`, `odin.ts` (registry-only) and
-`cumulusExchange.ts`.
+The service layers on top: `Monitor` (consent, silo, transport per process), `SurveillanceService`
+(one live window per owner and product), `api.ts` (what an app window calls, answering with receipts)
+and `guard.ts` (single-use collector keys). `apps/hrvst` runs the service over HTTP.
 
 ## Service API (`apps/hrvst`)
 
-Opt-in REST, plus the collector API. `HRVST_TOKEN` is required for the collector API;
-`HRVST_READ_TOKEN` for reads. See [apps/hrvst/README.md](../apps/hrvst/README.md).
+`/healthz`, `/v1/consent`, `/v1/push` (collector key), `/v1/watcher`, `/v1/coin`. See
+[apps/hrvst/README.md](../apps/hrvst/README.md).
 
 ## Gateway contracts
 
-`@infinitum/data-platform` holds the ingest contract. Every HRVST event is metadata only: media,
-text, coordinates and location are refused by the gateway's forbidden-field list, packets carry
-`filtered: true`, and `packet.deleted` purges the packet from every zone, the ontology and the search
-index.
+`@infinitum/data-platform` holds the ingest contract. Every HRVST event is metadata only: media, text
+and coordinates are refused by the gateway's forbidden-field list, packets must carry `filtered: true`,
+and `packet.deleted` purges the packet from every zone, the ontology and the search index. Military
+editions (ÆTHER, E(O)N, ODIN°) are refused by the gateway and held only by HRVST.

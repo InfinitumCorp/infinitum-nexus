@@ -115,3 +115,22 @@ This is administrative/retrospective software, not flight control or mission
 planning, and does not integrate military editions or change existing autonomy.
 No hardware compatibility, deployment or operational readiness is claimed.
 [API, provenance and remaining gaps](packages/drone-backend/README.md).
+
+
+### Every product feed, and what HRVST keeps
+
+HRVST has a collector head for every software product, in packages/hrvst/src/*.ts next to the
+registry that says what each one may collect. Wiring is a two-line job per product (wire() with a
+transport and the owner's consent store); the heads that are already called from a product's own code
+are +SPCTR (pps/spectre/src/server/hrvst-routes.ts), VEIL (pps/veil/server/hrvst.ts),
+ei·det·ic (packages/eidetic/src/hrvst.ts), FABRIC, Cumulus and METATRON. The rest have a head, a
+test and no caller yet.
+
+What crosses is metadata per product: deal outcomes and mailbox volume (+SPCTR), tab and memory load
+(VEIL), source class and match counts (ei·det·ic), thread counts and call lengths (FABRIC), vault path
+and action (Cumulus), forecast feature vectors (METATRON). Content never crosses — FABRIC's message
+bodies, Cumulus file bytes and HRVST packet payloads stay where they are.
+
+Military editions (?THER, E(O)N, ODIN°) are military: true: HRVST holds their data for the owner and
+the platform gateway refuses it. packages/hrvst/src/wiring.ts reports which products are wired and
+which are military, so the survey cannot drift from the registry.

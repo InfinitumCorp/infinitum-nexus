@@ -213,6 +213,15 @@ describe("+SPCTR self-cleaning data", () => {
     assert.equal(merged.title, "CFO");
   });
 
+  it("keeps an opt-out and combines segmentation when contacts merge", () => {
+    const keep = { id: "a", workspace: WS, name: "José", tags: ["vip"], fields: { region: "EMEA" }, createdAt: "2026-01-01", updatedAt: "2026-01-01" };
+    const dup = { id: "b", workspace: WS, name: "Jose", optedOut: true, tags: ["webinar"], fields: { region: "AMER", budget: "50k" }, createdAt: "2026-01-02", updatedAt: "2026-01-02" };
+    const merged = mergeContactFields(keep, [dup]);
+    assert.equal(merged.optedOut, true);
+    assert.deepEqual(merged.tags, ["vip", "webinar"]);
+    assert.deepEqual(merged.fields, { region: "EMEA", budget: "50k" });
+  });
+
   it("flags stale contacts and missing fields", async () => {
     const { crm, advance, now } = setup();
     await crm.addContact(WS, ME, { name: "Quiet Person", email: "q@x.example" });

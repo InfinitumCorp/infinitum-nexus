@@ -84,8 +84,8 @@ export class RevenueClient {
     this.headers = opts.headers ?? {};
   }
 
-  /** The same client acting for another org. */
-  withApiKey(apiKey: string) { return new RevenueClient({ apiKey, baseUrl: this.baseUrl, fetch: this.fetchFn, cidPartnerKey: this.cidPartnerKey }); }
+  /** The same client acting for another org, keeping the extra headers (e.g. an acting CID). */
+  withApiKey(apiKey: string) { return new RevenueClient({ apiKey, baseUrl: this.baseUrl, fetch: this.fetchFn, cidPartnerKey: this.cidPartnerKey, headers: this.headers }); }
 
   /** The same client acting for one Cumulus ID (needs cidPartnerKey). */
   asCid(cid: string) {

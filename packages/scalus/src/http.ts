@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { runAgent, type Agent, type Tool } from "./agent.ts";
 import { runAndRecord } from "./architect.ts";
 import { createCumulusAuth, isKeysUnavailable, type CumulusAuth } from "./cumulus-auth.ts";
-import { sharedRouter } from "@infinitum/ai";
+import { sharedRouter, type AiRouter } from "@infinitum/ai";
 import { LlmError, runLlmAgent, type LlmTool } from "./llm.ts";
 import { FirmamentVault } from "./memory-firmament.ts";
 import { Team } from "./team.ts";
@@ -70,6 +70,8 @@ export interface ScalvsServerOptions {
   now?: () => Date;
   /** Infinitum Search for POST /v1/search. Defaults to the environment's engines; null turns it off. */
   search?: Search | null;
+  /** AI router for POST /v1/llm/run. Defaults to the environment's providers; null turns it off. */
+  router?: AiRouter | null;
 }
 
 class HttpError extends Error {
@@ -90,9 +92,10 @@ export function createScalvsServer(options: ScalvsServerOptions) {
   const teams = new Map<string, SavedTeam>();
 
   const search = options.search === undefined ? searchFromProcessEnv() : options.search;
+  const router = options.router === undefined ? sharedRouter() : options.router;
   const searchTimes = new Map<string, number[]>();
   return createServer((req, res) => {
-    void handle(req, res, { origin, vault, auth, agents, teams, search, searchTimes }).catch((err: unknown) => {
+    void handle(req, res, { origin, vault, auth, agents, teams, search, searchTimes, router }).catch((err: unknown) => {
       if (!res.headersSent) send(res, 500, { error: "internal error" }, origin);
       console.error(JSON.stringify({ event: "error", message: err instanceof Error ? err.message : "error" }));
     });
@@ -110,6 +113,7 @@ async function handle(
     teams: Map<string, SavedTeam>;
     search: Search | null;
     searchTimes: Map<string, number[]>;
+    router: AiRouter | null;
   },
 ) {
   const { origin, vault } = deps;
@@ -122,7 +126,8 @@ async function handle(
       || url.pathname === "/firm-suite.css"
       || (url.pathname === "/" && wantsHtml(req))
     );
-    if (!(req.method === "GET" && url.pathname === "/health") && !publicApp) {
+    // A CORS preflight carries no bearer token, so it must get its 204 without auth.
+    if (req.method !== "OPTIONS" && !(req.method === "GET" && url.pathname === "/health") && !publicApp) {
       const authorization = Array.isArray(req.headers.authorization) ? undefined : req.headers.authorization;
       try {
         await deps.auth.authenticate(authorization);
@@ -284,8 +289,8 @@ async function handle(
 
     if (url.pathname === "/v1/llm/run") {
       if (req.method !== "POST") throw new HttpError(405, "method not allowed", { allow: "POST" });
-      const router = sharedRouter();
-      if (!router.connected) throw new HttpError(503, "Set OMNIROUTE_BASE_URL or OMNIROUTE_API_KEY to turn on SCALVS.");
+      const router = deps.router;
+      if (!router?.connected) throw new HttpError(503, "Set OMNIROUTE_BASE_URL or OMNIROUTE_API_KEY to turn on SCALVS.");
       const body = asRecord(await readJson(req));
       try {
         const result = await runLlmAgent(

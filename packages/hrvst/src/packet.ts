@@ -1,15 +1,17 @@
 /**
- * A Harvest Packet: one redacted observation with the consent that allowed it, its quality, the uses
- * a licence may take and an expiry.
+ * A Harvest Packet: the facts of one redacted observation, with the consent that allowed it, its
+ * quality, the uses a licence may take and an expiry.
  *
- * `owner` and `payload` were called `ownerCid` and `observation` before the collection core; both old
- * names are still accepted by `createPacket`.
+ * `owner` and `payload` were called `ownerCid` and `observation` before the collection core.
  */
+import { randomUUID } from "node:crypto";
 import type { SourceId } from "./source.ts";
 import type { Redaction } from "./redact.ts";
 import type { Use } from "./licence.ts";
+import { redactString } from "./redact.ts";
+
 export interface HarvestPacket {
-  /** `hrv_` prefixed, unique while the collector and the gateway are alive. */
+  /** `hrv_` prefixed and unique. */
   id: string;
   owner: string;
   product: string;
@@ -46,11 +48,16 @@ export interface PacketInput {
   permittedUses?: Use[];
 }
 
+/** A packet id that stays unique and starts with `hrv_`. */
+export function newPacketId(): string {
+  return `hrv_${randomUUID()}`;
+}
+
 /** The packet the pre-collection API builds: owner, media type and a provenance digest. */
 export function createPacket(owner: string, mediaType: string, provenanceHash: string): HarvestPacket {
   const now = new Date().toISOString();
   return {
-    id: `hrv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: newPacketId(),
     owner,
     product: "hrvst",
     source: "media",
@@ -68,19 +75,9 @@ export function createPacket(owner: string, mediaType: string, provenanceHash: s
   };
 }
 
-let counter = 0;
-
-/** A packet id that stays unique inside one process and starts with `hrv_`. */
-export function newPacketId(): string {
-  counter = (counter + 1) % 1_000_000;
-  return `hrv_${Date.now().toString(36)}_${counter.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
 /**
  * The pre-collection privacy filter: redact one string. Redaction rules live in `redact.ts`.
  */
-import { redactString } from "./redact.ts";
-
 export function privacyFilter(field: string, input: string): { value: string; redactions: Redaction[] } {
   return redactString(field, input);
 }

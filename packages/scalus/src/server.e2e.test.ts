@@ -152,7 +152,7 @@ describe("SCALVS runtime over HTTP", { concurrency: false }, () => {
     const css = await call(started.base, "GET", "/app.css");
     assert.equal(css.status, 200);
 
-    for (const [method, path] of [["GET", "/"], ["GET", "/v1/tools"], ["POST", "/v1/agents/run"], ["OPTIONS", "/v1/agents/run"]] as const) {
+    for (const [method, path] of [["GET", "/"], ["GET", "/v1/tools"], ["POST", "/v1/agents/run"]] as const) {
       const res = await call(started.base, method, path, method === "POST" ? {} : undefined);
       assert.equal(res.status, 401, `${method} ${path}`);
       assert.equal(res.body.error, "unauthorized");

@@ -117,13 +117,20 @@ export function findDuplicateContacts(contacts: Contact[], threshold = 0.9): Dup
   return groups;
 }
 
-/** Fill the kept contact's empty fields from its duplicates. */
+/**
+ * Fill the kept contact's empty fields from its duplicates. Suppression and
+ * segmentation never merge away: if any duplicate opted out the merged person
+ * is opted out, and tags and custom fields are combined.
+ */
 export function mergeContactFields(keep: Contact, dups: Contact[]): Contact {
   const merged = { ...keep };
   for (const d of dups) {
     for (const k of ["title", "email", "phone", "companyId", "influence"] as const) {
       if (merged[k] === undefined && d[k] !== undefined) (merged as Record<string, unknown>)[k] = d[k];
     }
+    if (d.optedOut) merged.optedOut = true;
+    if (d.tags?.length) merged.tags = [...new Set([...(merged.tags ?? []), ...d.tags])];
+    if (d.fields) merged.fields = { ...d.fields, ...merged.fields };
   }
   return merged;
 }

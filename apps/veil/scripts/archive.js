@@ -18,9 +18,21 @@ const ZIP_UTF8_FLAG = 0;
 const DOS_EPOCH_MIN = Date.UTC(1980, 0, 1) / 1000;
 const DOS_EPOCH_MAX = Date.UTC(2107, 11, 31, 23, 59, 58) / 1000;
 
+/** Compare dotted numeric versions, returning -1, 0, or 1. */
+export function compareVersions(a, b) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return Math.sign(diff);
+  }
+  return 0;
+}
 export function assertNodeToolchain() {
-  if (process.versions.node !== NODE_VERSION) {
-    throw new Error(`VEIL reproducible builds require Node ${NODE_VERSION} (running ${process.versions.node})`);
+  // Pinned or newer: a newer Node can still scan, pack, and verify; the release
+  // workflow and scripts/repro-check.sh keep enforcing the exact pin.
+  if (compareVersions(process.versions.node, NODE_VERSION) < 0) {
+    throw new Error(`VEIL reproducible builds require Node ${NODE_VERSION} or newer (running ${process.versions.node})`);
   }
 }
 

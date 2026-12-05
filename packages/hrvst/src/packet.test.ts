@@ -3,11 +3,21 @@ import assert from "node:assert/strict";
 import { createPacket, privacyFilter } from "./packet.ts";
 import { recordProvenance, verifyProvenance, packetDigest } from "./provenance.ts";
 import { Ledger, generateSigner } from "@infinitum/firmament";
+import { PersonalSilo } from "./silo.ts";
 
 test("packet starts captured with no redactions", () => {
   const p = createPacket("cid:user", "image/jpeg", "abc");
   assert.deepEqual(p.redactions, []);
   assert.equal(p.state, "captured");
+});
+test("two packets made in the same millisecond get distinct ids", () => {
+  const a = createPacket("cid:user", "image/jpeg", "abc");
+  const b = createPacket("cid:user", "image/jpeg", "abc");
+  assert.notEqual(a.id, b.id);
+  const silo = new PersonalSilo();
+  silo.keep(a);
+  silo.keep(b);
+  assert.equal(silo.list("cid:user").length, 2);
 });
 
 test("privacy filter redacts email", () => {

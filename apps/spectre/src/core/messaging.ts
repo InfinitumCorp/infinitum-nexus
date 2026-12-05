@@ -81,7 +81,8 @@ export function providersFromEnv(env: Record<string, string | undefined> = proce
 /** Fill {{first_name}}, {{name}}, {{company}}, {{email}} and {{field.key}} from the contact. */
 export function personalize(text: string, contact: Contact, companyName?: string) {
   const first = contact.name.trim().split(/\s+/)[0] ?? "";
-  return text.replace(/\{\{\s*([a-z_.]+)\s*\}\}/gi, (_, key: string) => {
+  // Field keys may start with a digit (normalizeFields allows it), so digits belong in the match.
+  return text.replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/gi, (_, key: string) => {
     const k = key.toLowerCase();
     if (k === "first_name") return first;
     if (k === "name") return contact.name;

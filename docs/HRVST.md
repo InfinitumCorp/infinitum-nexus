@@ -138,7 +138,8 @@ const kept = veil.keep(packet);                       // a store+scope check fir
 await veil.licensePacket(packet, "cid:broker", "CDAT-research-1y", ["research"]);
 ```
 
-A collector exposes `collect`, `keep`, `licensePacket`, `withdraw`, `off_`/`on`, `stats`, `drops_`,
+A collector exposes `collect`, `keep`, `licensePacket`, `withdraw`, `off_`/`on` (switch one source
+off and back on), `stats`, `drops_`,
 `qualityReport`, `selectSurvivors`, `coach`, `budget`/`purchase`/`usage`, `recordProvenance` and
 `flush`. Heads for every product sit next to the registry (`veil.ts`, `spectre.ts`, `fabric.ts`,
 `eon.ts`, `aether.ts`, `architect.ts`, `scalvs.ts`, `metatron.ts`, `cumulus.ts`, `firm.ts`,

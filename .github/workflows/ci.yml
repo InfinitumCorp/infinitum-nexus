@@ -31,11 +31,9 @@ jobs:
           cache: pnpm
 
       - name: Lockfile matches the manifests
-        env:
-          BASE: origin/${{ github.base_ref || 'main' }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
-          node scripts/check-lockfile.mjs "$BASE"
+          git fetch --no-tags --deepen=50 origin
+          node scripts/check-lockfile.mjs "$(git merge-base HEAD FETCH_HEAD)"
 
       - name: Install from the lockfile
         run: pnpm install --frozen-lockfile

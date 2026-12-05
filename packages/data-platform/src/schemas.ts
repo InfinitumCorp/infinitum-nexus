@@ -308,6 +308,78 @@ export const CONTRACTS: Record<string, ProductContract> = {
         requiresObject: true,
         requiresSubject: true,
       },
+      "packet.provenance": {
+        description: "A packet recorded its provenance on Firmament. Only the fact of the record is sent.",
+        fields: { record_hash: { type: "string", required: true, max: 64 } },
+        purposes: ["service_operation", "exchange_licensing", "product_analytics"],
+        classification: "internal",
+        retentionDays: 3650,
+        requiresObject: true,
+        requiresSubject: true,
+      },
+    },
+  },
+  "spectre-crm": {
+    product: "spectre-crm",
+    // The owner decides whether their CRM activity reaches the platform.
+    optInOnly: true,
+    events: {
+      "deal.closed": {
+        description: "A deal reached a closed state. No company name or contact crosses the gateway.",
+        fields: {
+          industry: { type: "string", required: true, max: 48 },
+          stage: { type: "string", required: true, max: 32 },
+          outcome: { type: "string", required: true, max: 8 },
+          value_usd: { type: "integer", max: 1e9 },
+          cycle_days: { type: "integer", max: 3650 },
+        },
+        purposes: ["service_operation", "product_analytics", "exchange_licensing"],
+        classification: "confidential",
+        retentionDays: 730,
+        requiresObject: true,
+        requiresSubject: true,
+      },
+      "mail.volume": {
+        description: "A mailbox polled: direction, sender domain and how many messages arrived.",
+        fields: { direction: { type: "string", required: true, max: 8 }, count: { type: "integer", max: 10000 } },
+        purposes: ["product_analytics"],
+        classification: "internal",
+        retentionDays: 90,
+      },
+    },
+  },
+  eidetic: {
+    product: "eidetic",
+    // Identity intelligence is authorized-use only, so nothing is read before an explicit opt-in.
+    optInOnly: true,
+    events: {
+      "dossier.built": {
+        description: "A dossier was assembled from an authorized source.",
+        fields: {
+          query_type: { type: "string", required: true, max: 16 },
+          matches: { type: "integer", max: 10000 },
+          source_class: { type: "string", max: 32 },
+        },
+        purposes: ["service_operation", "exchange_licensing", "product_analytics"],
+        classification: "confidential",
+        retentionDays: 365,
+        requiresObject: true,
+        requiresSubject: true,
+      },
+    },
+  },
+  "data-exchange": {
+    product: "data-exchange",
+    events: {
+      "listing.changed": {
+        description: "A dataset changed listing state. Money stays on FIRM.",
+        fields: { state: { type: "string", required: true, max: 16 }, privacy_level: { type: "string", max: 16 } },
+        purposes: ["service_operation", "exchange_licensing", "product_analytics"],
+        classification: "internal",
+        retentionDays: 730,
+        requiresObject: true,
+        requiresSubject: true,
+      },
     },
   },
   metatron: {

@@ -249,6 +249,21 @@ export class SurveillanceService {
     return this.accounts.list(this.owner);
   }
 
+  /** Captures this window has accepted, by source. */
+  counts(): Record<string, number> {
+    return Object.fromEntries(this.counters);
+  }
+
+  /** The sources still switched on for this window. */
+  permittedSources(): ReadonlySet<SourceId> {
+    return this.permitted;
+  }
+
+  /** True when this product collects that source at all. */
+  ownsSource(source: string): boolean {
+    return (POLICIES[this.product].sources as readonly string[]).includes(source);
+  }
+
   // ── capture ────────────────────────────────────────────────────────────────────────────────
 
   ensure(product: string): void {
@@ -300,14 +315,8 @@ export class SurveillanceService {
     const r = await this.monitor.capture(this.product, this.owner, { source, ...payload });
     if (r.ok) {
       this.counters.set(source, (this.counters.get(source) ?? 0) + 1);
-      // The service holds what it captured; the silo is where keep/release/licence act on it. A
-      // full silo does not undo the capture, it only marks the packet as not held.
-      let held = true;
-      try {
-        this.monitor.silo.keep(r.packet);
-      } catch {
-        held = false;
-      }
+      // The collector held the packet already; report whether the silo really has it.
+      const held = this.monitor.silo.get(this.owner, r.packet.id) !== undefined;
       return { ok: true, packetId: r.packet.id, quality: r.packet.quality, held };
     }
     this.drops.record({ owner: this.owner, product: this.product, source, reason: r.reason, detail: r.detail, at: this.clock() });
@@ -355,11 +364,6 @@ export class SurveillanceService {
 
   drops_(): ReturnType<DropLog["list"]> {
     return this.drops.list(this.owner);
-  }
-
-  /** Captures accepted per source since the window opened. */
-  counts(): Record<string, number> {
-    return Object.fromEntries(this.counters);
   }
 
   plan(): Plan {

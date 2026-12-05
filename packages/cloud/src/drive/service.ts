@@ -85,7 +85,7 @@ export interface ShareInfo {
 }
 
 export interface Download {
-  info: FileInfo & { fileKey: FileKey };
+  info: FileInfo & { fileKey: FileKey | null };
   stream: Readable;
   start: number;
   end: number;
@@ -607,16 +607,19 @@ export class DriveService {
     const overhead = key.dek.length === LEGACY_KEY_BYTES ? tagOverhead(1) : tagOverhead(2);
     const first = Math.floor(bounds.start / chunkSize);
     const last = Math.floor(bounds.end / chunkSize);
-    const cipherStart = cipherOffset(file.size, chunkSize, first, overhead);
+    // Offsets are absolute in the blob: the narrow source starts at the chunk it needs, the wide one
+    // at the header, which the window skips itself.
+    const chunkBase = cipherOffset(file.size, chunkSize, first, overhead);
+    const cipherStart = chunkBase - 8; // the store's own offset, measured after the header
     const lastLen = chunkPlainLength(file.size, chunkSize, last);
-    const cipherEnd = cipherOffset(file.size, chunkSize, last, overhead) + lastLen + overhead - 1;
+    const cipherEnd = chunkBase + lastLen + overhead - 1;
     const whole = await this.blobs.getStream(file.storageKey, { start: cipherStart, end: Math.min(cipherEnd, cipherStart + 1024 * 1024 - 1) });
     if (cipherStart + 1024 * 1024 - 1 >= cipherEnd) {
       return decryptWindow(whole, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: false, cipherStart });
     }
     // A wide range: take the whole blob, which also carries the header the window has to skip.
     const all = await this.blobs.getStream(file.storageKey);
-    return decryptWindow(all, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart });
+    return decryptWindow(all, key.dek, key.salt, { plainSize: file.size, start: bounds.start, end: bounds.end, chunkSize, beginBlob: true, cipherStart: cipherOffset(file.size, chunkSize, first, overhead) });
   }
 
   private async assemble(
@@ -835,8 +838,9 @@ export class DriveService {
   }
 
   /** Persist {@link FileKey}, re-wrapping a v1 DEK under 512 bits when it is still the legacy size. */
-  private async storeWrap(ownerCid: string, fileId: string, key: FileKey): Promise<string | null> {
-    if (!this.master || key.dek.length === LEGACY_KEY_BYTES) return key.wrapped;
+  private async storeWrap(ownerCid: string, fileId: string, key: FileKey | null): Promise<string | null> {
+    // No key at all means the file predates at-rest keys: there is nothing to rewrap.
+    if (!this.master || !key || key.dek.length === LEGACY_KEY_BYTES) return key?.wrapped ?? null;
     const rewrapped = this.master.wrap(key.dek);
     await this.repo.setWrappedDek(ownerCid, fileId, rewrapped);
     return rewrapped;

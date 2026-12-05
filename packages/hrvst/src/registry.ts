@@ -33,7 +33,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["mail_metadata", "app_activity", "location"],
           rate: { mail_metadata: 0, app_activity: 0, location: 120_000 },
-          extraFields: { mail_metadata: ["workspaceId", "dealId"], app_activity: ["workspaceId"] },
+          extraFields: { mail_metadata: ["workspaceId", "dealId", "direction", "count"], app_activity: ["workspaceId", "feature", "action", "industry", "stage", "outcome", "valueUsd", "cycleDays"] },
         }),
         base({
           product: "fabric",
@@ -42,7 +42,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity", "mail_metadata"],
           rate: { app_activity: 0, mail_metadata: 0 },
-          extraFields: { app_activity: ["threadId", "callSeconds"] },
+          extraFields: { app_activity: ["threadId", "callSeconds", "feature", "action", "messages"] },
         }),
         base({
           product: "eon",
@@ -52,7 +52,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["sensor", "app_activity", "location"],
           rate: { sensor: 5_000, app_activity: 0, location: 10_000 },
-          extraFields: { sensor: ["deviceSerialIndex"] },
+          extraFields: { sensor: ["deviceSerialIndex", "feature", "action", "sessionId"] },
         }),
         base({
           product: "aether",
@@ -62,7 +62,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["location", "sensor"],
           rate: { location: 30_000, sensor: 10_000 },
-          extraFields: { sensor: ["nodeHops"] },
+          extraFields: { sensor: ["nodeHops", "latencyMs"] },
         }),
         base({
           product: "architect",
@@ -71,7 +71,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity"],
           rate: { app_activity: 0 },
-          extraFields: { app_activity: ["scoreId"] },
+          extraFields: { app_activity: ["scoreId", "stage"] },
         }),
         base({
           product: "scalvs",
@@ -80,7 +80,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity"],
           rate: { app_activity: 0 },
-          extraFields: { app_activity: ["agentType"] },
+          extraFields: { app_activity: ["agentType", "success"] },
         }),
         base({
           product: "metatron",
@@ -97,7 +97,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity", "media"],
           rate: { app_activity: 0, media: 0 },
-          extraFields: { media: ["vaultPath", "version"] },
+          extraFields: { app_activity: ["feature", "action", "vaultPath", "version"], media: ["vaultPath", "version", "frames"] },
         }),
         base({
           product: "firm",
@@ -106,7 +106,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity"],
           rate: { app_activity: 0 },
-          extraFields: { app_activity: ["tokenSymbol"] },
+          extraFields: { app_activity: ["tokenSymbol", "feature", "action", "amountBucket"] },
         }),
         base({
           product: "firmament",
@@ -115,7 +115,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity"],
           rate: { app_activity: 0 },
-          extraFields: { app_activity: ["recordType"] },
+          extraFields: { app_activity: ["recordType", "feature", "action", "seq"] },
         }),
         base({
           product: "eidetic",
@@ -126,6 +126,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           rate: { mail_metadata: 0, app_activity: 0, location: 300_000 },
           minQuality: 0.5,
           retentionDays: 30,
+          extraFields: { app_activity: ["feature", "action", "subjectKey", "matches"] },
         }),
         base({
           product: "cumulus-exchange",
@@ -134,7 +135,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           licence: "standard",
           sources: ["app_activity", "mail_metadata"],
           rate: { app_activity: 0, mail_metadata: 0 },
-          extraFields: { app_activity: ["datasetId"] },
+          extraFields: { app_activity: ["datasetId", "feature", "action"] },
         }),
         base({
           product: "odin",
@@ -145,7 +146,7 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           sources: ["location", "sensor", "media"],
           rate: { location: 5_000, sensor: 1_000, media: 0 },
           minQuality: 0.5,
-          extraFields: { media: ["missionId"] },
+          extraFields: { media: ["missionId"], sensor: ["missionId"], location: ["missionId"] },
         }),
       ] satisfies PolicyInput[]
     ).map((p) => [p.product, policy(p)]),

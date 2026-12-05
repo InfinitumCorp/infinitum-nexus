@@ -9,7 +9,7 @@ import type { BrowserVitals } from "./telemetry.ts";
 import type { Fix } from "./location.ts";
 import type { SensorKind } from "./sensor.ts";
 import { SOURCE_IDS, type SourceId } from "./source.ts";
-import { ExpiredError, SurveillanceService, serviceHead, type Desk, type Stats } from "./service.ts";
+import { ExpiredError, SurveillanceService, type Desk, type Stats } from "./service.ts";
 import { CoinBook, accept, dropCab, type Coin } from "./coin.ts";
 import type { Agent } from "./agent.ts";
 import type { Collector } from "./hub.ts";
@@ -25,6 +25,7 @@ export interface OpenOptions {
 
 /** Windows kept per process, so a reopened window finds its service again. */
 const SERVICES = new Map<string, SurveillanceService>();
+const NOTED = new Map<string, string[]>();
 const COINS = new CoinBook();
 
 const key = (owner: string, product: string) => `${product}|${owner}`;
@@ -79,8 +80,9 @@ export function desk(o: OpenOptions): Desk {
   return service ? service.desk() : { product: o.product, owners: o.owner, windows: "" };
 }
 
+/** The window's own collector: the same instance its capture path uses, so counts and drops are shared. */
 export function collector(o: OpenOptions): Collector {
-  return serviceHead(get(o));
+  return get(o).monitor.collector(o.product, o.owner);
 }
 
 export function service(o: OpenOptions): SurveillanceService {
@@ -134,11 +136,74 @@ export function flip(o: OpenOptions, source: SourceId, on: boolean): void {
   else service.pause(source);
 }
 
-/** Switch every source off, or back on. */
 export function pauseAll(o: OpenOptions): void {
   get(o).pause();
 }
 
 export function resumeAll(o: OpenOptions): void {
   get(o).resume();
+}
+
+/* ---------------- snake-suffixed names for hosts that expose the module as an object ---------------- */
+
+export const stats_ = stats;
+export const desk_ = desk;
+export const collectorOf = collector;
+
+/** Captures this window has accepted, by source, exactly as its collector counts them. */
+export function counts_(o: OpenOptions): Record<string, number> {
+  return get(o).counts();
+}
+export const list_ = (o: OpenOptions): ReturnType<SurveillanceService["list"]> => get(o).list();
+export const grant_ = (o: OpenOptions, scopes?: string[]): ReturnType<SurveillanceService["consent"]> => {
+  const service = get(o);
+  return scopes && scopes.length > 0 ? service.consent(o.product, scopes) : service.consent();
+};
+export const withdraw_ = (o: OpenOptions): boolean => get(o).withdrawConsent();
+export const keep_ = (o: OpenOptions, id: string): Promise<boolean> => get(o).keep(id);
+export const release_ = (o: OpenOptions, id: string): boolean => get(o).release(id);
+export const license_ = (o: OpenOptions, id: string, licensee: string, terms: string, uses: string[]): ReturnType<SurveillanceService["license"]> => get(o).license(id, licensee, terms, uses);
+export const report_ = (o: OpenOptions): ReturnType<SurveillanceService["report"]> => get(o).report();
+export const tick_ = (o: OpenOptions): ReturnType<SurveillanceService["tick"]> => get(o).tick();
+
+export interface ConsentState {
+  granted: boolean;
+  scopes: string[];
+  state: string;
+  grantedAt?: string;
+}
+
+/** The consent facts a screen shows. */
+export function consentState(o: OpenOptions): ConsentState {
+  const grant = get(o).monitor.consent.get(o.owner, o.product);
+  return { granted: grant?.state === "active", scopes: [...(grant?.scopes ?? [])], state: grant?.state ?? "none", ...(grant?.grantedAt ? { grantedAt: grant.grantedAt } : {}) };
+}
+
+/** The last few receipts, newest first. */
+export function receipts(o: OpenOptions): Coin[] {
+  return coins(o);
+}
+
+/** Add a note the window shows (a failed capture, a warning). */
+export function note(o: OpenOptions, line: string): void {
+  const k = key(o.owner, o.product);
+  const list = NOTED.get(k) ?? [];
+  list.push(line);
+  if (list.length > 20) list.shift();
+  NOTED.set(k, list);
+}
+
+/** Plain notes about what is and is not running. */
+export function notes(o: OpenOptions): string[] {
+  const service = get(o);
+  const notes: string[] = [];
+  if (!service.isStarted()) notes.push("The window is not open; capture the first reading to start it.");
+  const mine = service.permittedSources();
+  for (const source of SOURCE_IDS) {
+    if (!service.ownsSource(source)) continue;
+    if (!mine.has(source)) notes.push(`${source} is switched off.`);
+  }
+  if (service.stats().paused > 0) notes.push("Collection is paused.");
+  notes.push(...(NOTED.get(key(o.owner, o.product)) ?? []));
+  return notes;
 }

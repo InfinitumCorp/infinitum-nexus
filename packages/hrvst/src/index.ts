@@ -75,7 +75,7 @@ export {
 } from "./catcher.ts";
 export type { Catcher, CatcherInput, Verdict, CatcherInputSpec } from "./catcher.ts";
 
-export { selectSurvivors, coverage } from "./survivor.ts";
+export { selectSurvivors, coverage as survivorCoverage } from "./survivor.ts";
 export type { SurvivorCandidate, Profile, SurvivorPlan } from "./survivor.ts";
 
 export { coach, nextAction, profileCoverage } from "./coach.ts";
@@ -150,3 +150,23 @@ export type { DocumentedPayload } from "./atrest.ts";
 export { SiloFullError, SiloEntryError, DEFAULT_SILO_CAP_BYTES } from "./silo.ts";
 export type { SiloEntry, StoredPacket } from "./silo.ts";
 export * as api from "./api.ts";
+
+// The per-product heads and the survey over them.
+export { veilCollector, captureBrowserWorkload } from "./veil.ts";
+export { spectreCollector, captureDealOutcome, captureMailVolume, captureWorkspaceAction } from "./spectre.ts";
+export { fabricCollector, captureCall, captureThread } from "./fabric.ts";
+export { eonCollector, captureReading, captureIntent, captureWearableFix } from "./eon.ts";
+export { aetherCollector, captureHopPath, captureNodeFix, captureNodeReading } from "./aether.ts";
+export { architectCollector, captureRun } from "./architect.ts";
+export { scalvsCollector, captureAgentTask } from "./scalvs.ts";
+export { metatronCollector, captureForecast, scoreAgainst } from "./metatron.ts";
+export { cumulusCollector, captureVaultChange, captureVaultMedia } from "./cumulus.ts";
+export { firmCollector, captureWalletAction } from "./firm.ts";
+export { firmamentCollector, captureAppend } from "./firmament.ts";
+export { eideticCollector, captureDossier, licenseDossier } from "./eidetic.ts";
+export { exchangeCollector, captureListing, exchangeable } from "./exchange.ts";
+export { odinCollector, captureMissionFix, captureMissionReading, captureOptic } from "./odin.ts";
+export { inWire, inSink, inHttp } from "./inwire.ts";
+export type { InWireOptions, ProductTransport } from "./inwire.ts";
+export { PRODUCT_HEADS, coverage, militaryProducts } from "./wiring.ts";
+export type { ProductWiring, WiredProductId } from "./wiring.ts";

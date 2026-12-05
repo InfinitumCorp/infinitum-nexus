@@ -6,7 +6,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./collectors": "./src/collectors.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./hrvst": "./src/hrvst.ts",
+    "./lifecycle": "./src/lifecycle.ts",
+    "./products": "./src/products.ts"
   },
   "engines": {
     "node": ">=22.18"
@@ -19,7 +22,8 @@
     "@infinitum/cid": "workspace:*",
     "@infinitum/firmament": "workspace:*",
     "@infinitum/lbrnth-client": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

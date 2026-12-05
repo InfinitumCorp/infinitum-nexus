@@ -1,20 +1,21 @@
 {
-  "name": "@infinitum/hrvst",
+  "name": "@infinitum/hrvst-app",
   "version": "0.1.0",
-  "description": "HRVST: permissioned observations into user-controlled data assets.",
+  "description": "HRVST surveillance service: the opt-in collector API and the product a window runs on.",
   "type": "module",
   "private": true,
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
+    "start": "node --experimental-strip-types src/server.ts",
+    "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
     "@infinitum/firmament": "workspace:*",
-    "@infinitum/lbrnth-client": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/hrvst": "workspace:*",
+    "@infinitum/lbrnth-client": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

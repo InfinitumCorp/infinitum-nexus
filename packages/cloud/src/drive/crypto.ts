@@ -78,9 +78,14 @@ function openLegacy(key: Buffer, packed: Buffer, iv: Buffer): Buffer {
   return Buffer.concat([decipher.update(packed.subarray(0, packed.length - TAG_BYTES)), decipher.final()]);
 }
 
-/** How many trailing tag bytes a packed value of this version carries. */
+/** How many tag bytes a packed value of this version carries. */
 export function tagOverhead(version: number): number {
   return version === SEALED_VERSION ? V2_TAG_BYTES : TAG_BYTES;
+}
+
+/** Bytes one stored chunk adds to its plaintext: both tags, and for a v2 chunk the nonce in front. */
+export function storedOverhead(dekLength: number): number {
+  return tagOverhead(dekLength === KEY_BYTES ? SEALED_VERSION : 1) + (dekLength === KEY_BYTES ? IV_BYTES : 0);
 }
 
 /**
@@ -175,7 +180,8 @@ export class AesGcm {
   private readonly key: Buffer;
 
   constructor(material: Buffer) {
-    if (material.length !== KEY_BYTES) throw invalidKey(material, "Record key");
+    // 64 bytes for the two-layer format; a 32-byte key still opens records written before it.
+    if (material.length !== KEY_BYTES && material.length !== LEGACY_KEY_BYTES) throw invalidKey(material, "Record key");
     this.key = material;
   }
 
@@ -184,6 +190,8 @@ export class AesGcm {
    * bytes that carry a longer seal's overhead and would otherwise be cut short on the way back.
    */
   seal(plain: Buffer): Buffer {
+    // A legacy 32-byte key has no second half to wrap in, so it seals in the v1 layout.
+    if (this.key.length !== KEY_BYTES) return sealLegacy(this.key, plain, randomBytes(IV_BYTES));
     return Buffer.concat([MAGIC, Buffer.from([SEALED_VERSION]), sealUnder(this.key, plain)]);
   }
 
@@ -234,10 +242,17 @@ export function chunkNonce(salt: Buffer, index: number): Buffer {
   return nonce;
 }
 
-/** Seal one file chunk. A 64-byte DEK gets both layers, a legacy 32-byte DEK the single one. */
+/**
+ * Seal one file chunk. A 64-byte DEK gets both layers, a legacy 32-byte DEK the single one. A v2
+ * chunk is exactly what `sealBytes` writes (nonce, both tags, body), which `storedOverhead` counts,
+ * so a range can step over whole stored chunks.
+ */
 export function encryptChunk(dek: Buffer, salt: Buffer, index: number, plain: Buffer): Buffer {
   const iv = chunkNonce(salt, index);
-  if (dek.length === KEY_BYTES) return sealUnder(dek, plain, iv);
+  if (dek.length === KEY_BYTES) {
+    const { k1, k2 } = splitKey(dek, "Key material");
+    return sealBytes(plain, k1, k2, iv);
+  }
   return sealLegacy(dek, plain, iv);
 }
 
@@ -245,8 +260,9 @@ export function decryptChunk(dek: Buffer, salt: Buffer, index: number, packed: B
   const iv = chunkNonce(salt, index);
   try {
     if (dek.length === KEY_BYTES) {
-      if (packed.length < IV_BYTES + V2_TAG_BYTES) throw new DriveError(500, "corrupt_blob", "Encrypted chunk is truncated");
-      return openSealed(dek, packed);
+      if (packed.length < storedOverhead(dek.length)) throw new DriveError(500, "corrupt_blob", "Encrypted chunk is truncated");
+      const { k1, k2 } = splitKey(dek, "Key material");
+      return openBytes(packed, k1, k2);
     }
     return openLegacy(dek, packed, iv);
   } catch {
@@ -398,7 +414,7 @@ export function decryptPlaintext(source: Readable, dek: Buffer, salt: Buffer, pl
   return Readable.from(generate());
 
   async function* generate(): AsyncGenerator<Buffer> {
-    const overhead = tagOverhead(2);
+    const overhead = storedOverhead(dek.length);
     const queue = new ByteQueue();
     pump(source, queue);
     const head = await queue.take(8);
@@ -419,7 +435,7 @@ export function decryptPart(source: Readable, dek: Buffer, salt: Buffer, plainSi
   return Readable.from(generate());
 
   async function* generate(): AsyncGenerator<Buffer> {
-    const overhead = tagOverhead(2);
+    const overhead = storedOverhead(dek.length);
     const queue = new ByteQueue();
     pump(source, queue);
     let remaining = plainSize;
@@ -447,13 +463,16 @@ export function decryptWindow(
   return Readable.from(generate());
 
   async function* generate(): AsyncGenerator<Buffer> {
-    const overhead = tagOverhead(2);
+    const overhead = storedOverhead(dek.length);
     const queue = new ByteQueue();
     pump(source, queue);
     if (opts.beginBlob) await queue.take(8);
     const first = Math.floor(opts.start / opts.chunkSize);
     const last = Math.floor(opts.end / opts.chunkSize);
-    await queue.take(opts.cipherStart - cipherOffset(opts.plainSize, opts.chunkSize, first, overhead));
+    // `cipherStart` is the stored start of the first chunk, counted from the blob start. Cover the
+    // way from the header to that chunk in one step (the header included when it is still present);
+    // a whole chunk, its nonce included, is then read from there.
+    await queue.take(opts.cipherStart - cipherOffset(opts.plainSize, opts.chunkSize, first, overhead) + (opts.beginBlob ? 0 : 8));
     let skip = opts.start - first * opts.chunkSize;
     let need = opts.end - opts.start + 1;
     for (let index = first; index <= last && need > 0; index++) {

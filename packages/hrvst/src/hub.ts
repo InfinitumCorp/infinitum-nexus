@@ -237,7 +237,21 @@ export class Collector {
   }
 
   /** Push now, and retry what the outbox holds. Returns a reject when the packet did not go. */
+  /**
+   * Hold a captured packet, then send it. Holding comes first and on every record: a packet enters
+   * the silo therefore on every capture, before the outbox or the gateway can be involved.
+   */
   private async push(packets: HarvestPacket[]): Promise<Reject | undefined> {
+    for (const packet of packets) {
+      try {
+        const silo = this.silo ?? this.localStore();
+        silo.keep(packet);
+        packet.state = "siloed";
+      } catch (err) {
+        // A full or unreadable silo never loses the capture: the packet still goes to the gateway.
+        this.drops.record({ owner: this.owner, product: this.product, source: packet.source, reason: "budget", detail: `not held: ${err instanceof Error ? err.message : String(err)}` });
+      }
+    }
     this.outbox.enqueue(packets);
     const rejects = await this.outbox.drain();
     for (const r of rejects) this.drops.record({ owner: this.owner, product: this.product, source: packets[0]?.source ?? "", reason: "invalid", detail: `${r.kind}: ${r.detail}` });

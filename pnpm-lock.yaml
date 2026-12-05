@@ -226,6 +226,9 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../../packages/geo-dat
+      '@infinitum/hrvst':
+        specifier: workspace:*
+        version: link:../../packages/hrvst
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../../packages/lbrnth-client
@@ -282,6 +285,9 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../../packages/geo-dat
+      '@infinitum/hrvst':
+        specifier: workspace:*
+        version: link:../../packages/hrvst
       '@infinitum/lbrnth':
         specifier: workspace:*
         version: link:../../packages/lbrnth
@@ -580,6 +586,9 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
+      '@infinitum/hrvst':
+        specifier: workspace:*
+        version: link:../hrvst
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client
@@ -907,6 +916,9 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
+      '@infinitum/if512':
+        specifier: workspace:*
+        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client

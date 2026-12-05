@@ -18,8 +18,10 @@ revoke all on schema lbrnth from anon, authenticated;
 create table if not exists lbrnth.org_snapshots (
   org_id text primary key check (char_length(org_id) between 1 and 120),
   revision bigint not null check (revision >= 1),
-  nonce bytea not null check (octet_length(nonce) = 12),
-  tag bytea not null check (octet_length(tag) = 16),
+-- The nonce is the 12-byte iv of the original layout, or iv1(12) + the version byte for 512-bit
+-- envelopes (the tag column is empty for that layout and always has been 16 bytes otherwise).
+  nonce bytea not null check (octet_length(nonce) in (12, 45)),
+  tag bytea not null check (octet_length(tag) in (0, 16)),
   ciphertext bytea not null check (octet_length(ciphertext) <= 201326592),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

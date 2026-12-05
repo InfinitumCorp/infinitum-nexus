@@ -7,7 +7,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
-    "./service": "./src/service.ts"
+    "./service": "./src/service.ts",
+    "./spectre": "./src/spectre.ts",
+    "./veil": "./src/veil.ts",
+    "./eon": "./src/eon.ts",
+    "./fabric": "./src/fabric.ts"
   },
   "engines": {
     "node": ">=22.18"

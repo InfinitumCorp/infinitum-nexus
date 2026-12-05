@@ -456,9 +456,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -484,9 +481,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client
@@ -546,9 +540,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth':
         specifier: workspace:*
         version: link:../lbrnth
@@ -643,9 +634,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client
@@ -662,9 +650,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client
@@ -744,15 +729,9 @@ importers:
 
   packages/hrvst:
     dependencies:
-      '@infinitum/firmament':
-        specifier: workspace:*
-        version: link:../firmament
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client
@@ -796,9 +775,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client
@@ -847,9 +823,6 @@ importers:
       '@infinitum/geo-dat':
         specifier: workspace:*
         version: link:../geo-dat
-      '@infinitum/if512':
-        specifier: workspace:*
-        version: link:../if512
       '@infinitum/lbrnth-client':
         specifier: workspace:*
         version: link:../lbrnth-client

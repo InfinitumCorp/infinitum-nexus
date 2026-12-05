@@ -224,9 +224,32 @@ export function quota(messages: MailMessage[]): { label: string; pct: number } {
   return { label: `${gb.toFixed(2)} GB of ${ME.quotaGb} GB`, pct };
 }
 
+/**
+ * Split an address list on commas and semicolons that are outside quotes and angle brackets,
+ * so a display name like `"Doe, Jane" <jane@example.com>` stays one person.
+ */
+function splitPeople(value: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let quoted = false;
+  let angled = false;
+  for (const ch of value) {
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted && ch === "<") angled = true;
+    else if (!quoted && ch === ">") angled = false;
+    if ((ch === "," || ch === ";") && !quoted && !angled) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  return parts;
+}
+
 export function parsePeople(value: string): Person[] {
-  return value
-    .split(/[,;]/)
+  return splitPeople(value)
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) => {

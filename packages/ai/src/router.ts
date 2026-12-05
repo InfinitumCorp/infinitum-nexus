@@ -32,6 +32,12 @@ export interface Provider {
   headers?: Record<string, string>;
   /** Transport for this host only (e.g. the Workers AI binding); defaults to the router's fetch. */
   fetch?: typeof fetch;
+  /** Hosts whose model list is discovered at runtime (Google): load or refresh it before a request. */
+  prepare?: () => Promise<void>;
+  /** Ranked host model names for a tier, from the discovered list. Read synchronously after prepare(). */
+  dynamicModels?: (tier: Tier) => string[];
+  /** Host-specific failure handling; return undefined to use the default rules. */
+  classify?: (status: number, detail: string) => { scope: "candidate" | "provider"; cooldownMs?: number } | undefined;
 }
 
 export interface ToolCall {
@@ -98,7 +104,7 @@ export class AiError extends Error {
 
 export class AiNotConfigured extends AiError {
   constructor() {
-    super("AI isn't connected yet. Set OMNIROUTE_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, TOGETHER_API_KEY, FIREWORKS_API_KEY, DEEPINFRA_API_KEY, OPENROUTER_API_KEY, CLOUDFLARE_ACCOUNT_ID with CLOUDFLARE_AI_TOKEN, OLLAMA_BASE_URL or AI_BASE_URL on the server.", [], 503);
+    super("AI isn't connected yet. Set GEMINI_API_KEY, OMNIROUTE_API_KEY, GROQ_API_KEY, CEREBRAS_API_KEY, TOGETHER_API_KEY, FIREWORKS_API_KEY, DEEPINFRA_API_KEY, OPENROUTER_API_KEY, CLOUDFLARE_ACCOUNT_ID with CLOUDFLARE_AI_TOKEN, OLLAMA_BASE_URL or AI_BASE_URL on the server.", [], 503);
   }
 }
 
@@ -153,6 +159,8 @@ class AttemptError extends Error {
 }
 
 const THINK = /<think>[\s\S]*?<\/think>/g;
+/** Gemma 4 opens its reply with a <thought> block. This router does not stream, so the whole reply is stripped at once. */
+const LEAD_THOUGHT = /^\s*<thought>[\s\S]*?<\/thought>/;
 
 function tierOrder(tier: Tier): string[] {
   const own = MODELS.filter((m) => m.tier === tier).map((m) => m.id);
@@ -188,6 +196,7 @@ export function createRouter(opts: RouterOptions): AiRouter {
     if (!req.models?.length) {
       const tier = req.tier ?? "smart";
       for (const provider of providers) {
+        for (const hostModel of provider.dynamicModels?.(tier) ?? []) list.push({ provider, model: `${provider.name}:${hostModel}`, hostModel });
         const hostModel = provider.tierModels?.[tier];
         if (hostModel) list.push({ provider, model: `${provider.name}:${tier}`, hostModel });
       }
@@ -259,13 +268,15 @@ export function createRouter(opts: RouterOptions): AiRouter {
       throw new AttemptError(signal.aborted ? "timed out" : `network: ${(err as Error).message}`);
     }
     if (!res.ok) {
-      const detail = (await res.text().catch(() => "")).slice(0, 200);
+      const detail = (await res.text().catch(() => "")).slice(0, 600);
       const retryAfter = Number(res.headers.get("retry-after"));
-      const scope = res.status === 401 || res.status === 403 || res.status === 429 ? "provider" : "candidate";
+      const custom = c.provider.classify?.(res.status, detail);
+      const scope = custom?.scope ?? (res.status === 401 || res.status === 403 || res.status === 429 ? "provider" : "candidate");
+      const headerMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 600) * 1000 : undefined;
       throw new AttemptError(`HTTP ${res.status}${detail ? `: ${detail}` : ""}`, {
         status: res.status,
         scope,
-        retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 600) * 1000 : undefined,
+        retryAfterMs: custom?.cooldownMs ?? headerMs,
       });
     }
     const payload = (await res.json().catch(() => null)) as {
@@ -274,7 +285,7 @@ export function createRouter(opts: RouterOptions): AiRouter {
     } | null;
     const choice = payload?.choices?.[0];
     if (!choice?.message) throw new AttemptError("no reply");
-    const text = (choice.message.content ?? "").replace(THINK, "").trim();
+    const text = (choice.message.content ?? "").replace(THINK, "").replace(LEAD_THOUGHT, "").trim();
     const toolCalls: ToolCall[] = [];
     for (const [i, t] of (choice.message.tool_calls ?? []).entries()) {
       if (!t.function?.name) throw new AttemptError("malformed tool call");
@@ -297,10 +308,13 @@ export function createRouter(opts: RouterOptions): AiRouter {
     };
   }
 
-  function chat(req: ChatRequest): Promise<ChatResult> {
+  async function chat(req: ChatRequest): Promise<ChatResult> {
+    await Promise.all(providers.map((p) => p.prepare?.().catch(() => {})));
     const list = candidates(req);
-    if (list.length === 0) return Promise.reject(providers.length ? new AiError("No configured host serves the requested models.", [], 503) : new AiNotConfigured());
+    if (list.length === 0) throw providers.length ? new AiError("No configured host serves the requested models.", [], 503) : new AiNotConfigured();
     const attempts: Attempt[] = [];
+    const wasHealthy = new Set(list.filter((c) => !coolingProvider(c.provider.name)));
+    const parkedMidRequest = (c: (typeof list)[number]) => wasHealthy.has(c) && (providerHealth.get(c.provider.name)?.until ?? 0) - now() >= 10 * 60_000;
 
     return new Promise<ChatResult>((resolve, reject) => {
       let next = 0;
@@ -333,6 +347,9 @@ export function createRouter(opts: RouterOptions): AiRouter {
           }
           return;
         }
+        // A host parked for 10+ minutes by an earlier failure in this request (bad key, geo-block) is skipped, not retried per model.
+        while (next < list.length && parkedMidRequest(list[next]!)) next++;
+        if (next >= list.length) return launch();
         const c = list[next++]!;
         const ac = new AbortController();
         running.add(ac);

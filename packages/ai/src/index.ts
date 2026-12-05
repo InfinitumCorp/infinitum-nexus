@@ -7,3 +7,5 @@ export type {
 export { providersFromEnv, routerFromEnv, sharedRouter } from "./env.ts";
 export { workersAiProvider, workersAiFetch, toChatCompletion, WORKERS_AI_MODELS } from "./workers-ai.ts";
 export type { WorkersAiBinding } from "./workers-ai.ts";
+export { customProvidersFromEnv, validateEntry, loadEntries } from "./registry.ts";
+export { googleProvider, googleFromEnv, rankModels, parseModelId, GOOGLE_BASE_URL } from "./google.ts";

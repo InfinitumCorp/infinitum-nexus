@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createRouter } from "@infinitum/ai";
 import { CUMULUS_ISSUER, createCumulusAuth } from "./cumulus-auth.ts";
 import { createScalvsServer } from "./http.ts";
 
@@ -86,6 +87,8 @@ describe("Cumulus ID JWT on the SCALVS server", { concurrency: false }, () => {
     origin: "http://localhost:3020",
     fetchImpl: jwks.fetchImpl,
     now: () => NOW,
+    // No providers, so POST /v1/llm/run answers 503 and never reaches the network.
+    router: createRouter({ providers: [] }),
   });
   let base = "";
 

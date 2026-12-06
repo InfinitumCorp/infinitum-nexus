@@ -1,11 +1,12 @@
 /**
- * Cumulus://Mail on PostgreSQL (relational storage plan, phase 5): one row per mailbox (mail_mailboxes:
+  version bigint NOT NULL DEFAULT 1,
  * owner, aliases, tasks, contacts, Clean state), per message (mail_messages), per address or alias
+ALTER TABLE ${s}.mail_mailboxes ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
  * (mail_addresses) and per outbound job (mail_outbound). A write touches only the messages that changed.
  *
- * - A mailbox read takes a row lock (SELECT … FOR UPDATE), so inside a request's transaction two
+ * - A mailbox read takes a row lock (SELECT Р Р†Р вЂљР’В¦ FOR UPDATE), so inside a request's transaction two
  *   deliveries to the same person are applied one after the other and neither is lost.
- * - Addresses are claimed with INSERT … ON CONFLICT, so two people can't take the same one.
+ * - Addresses are claimed with INSERT Р Р†Р вЂљР’В¦ ON CONFLICT, so two people can't take the same one.
  * - Due outbound jobs are read with FOR UPDATE SKIP LOCKED, only as many as a sender takes: two
  *   senders running at once take different jobs, and none is sent twice.
  * - With a tunnel, message subjects, bodies and attachments are sealed to the owner before they're
@@ -32,12 +33,13 @@ export function mailSchemaSql(schema = "public"): string {
   if (!IDENT.test(schema)) throw new Error(`Bad schema name: ${schema}`);
   const s = `"${schema}"`;
   return `
-CREATE SCHEMA IF NOT EXISTS ${s};
 CREATE TABLE IF NOT EXISTS ${s}.mail_mailboxes (
   cid text PRIMARY KEY,
   seq bigserial,
-  data jsonb NOT NULL
+  data jsonb NOT NULL,
+  version bigint NOT NULL DEFAULT 1
 );
+ALTER TABLE ${s}.mail_mailboxes ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
 CREATE TABLE IF NOT EXISTS ${s}.mail_addresses (
   address text PRIMARY KEY CHECK (address = lower(address)),
   cid text NOT NULL

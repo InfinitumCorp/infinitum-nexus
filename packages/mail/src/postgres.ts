@@ -153,7 +153,8 @@ export class PgMailRepository implements MailRepository {
     await this.#syncKeys(box.cid);
     const { messages, ...meta } = box;
     await this.#db.query(
-      `INSERT INTO ${this.#s}.mail_mailboxes (cid, data) VALUES ($1, $2) ON CONFLICT (cid) DO UPDATE SET data = EXCLUDED.data`,
+      `INSERT INTO ${this.#s}.mail_mailboxes (cid, version, data) VALUES ($1, 1, $2)
+       ON CONFLICT (cid) DO UPDATE SET version = EXCLUDED.version, data = EXCLUDED.data`,
       [box.cid, JSON.stringify(meta)],
     );
     // A mailbox not read here (new, or a copy) replaces all of the account's message rows.

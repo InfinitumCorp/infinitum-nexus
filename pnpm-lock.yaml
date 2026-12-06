@@ -806,6 +806,15 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/inf512:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   packages/lbrnth:
     dependencies:
       '@infinitum/cid':

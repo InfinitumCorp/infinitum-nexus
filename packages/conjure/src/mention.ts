@@ -31,6 +31,8 @@ export interface LivePrediction {
   poles?: { for: string; against: string };
   stats: { round: number; meanStance: number; split: { for: number; against: number; undecided: number } }[];
   report?: Omit<Report, "steps">;
+  /** Modeling layer read-out (conjure-model-v2), attached by the service once a report exists. */
+  model?: Report["model"];
   error?: string;
   mode?: "live" | "mock";
   createdAt: string;
@@ -87,6 +89,10 @@ export function formatForecast(p: Partial<LivePrediction> | null | undefined): s
     `Conjure™ forecast: ${r.outcome}`,
     `${Math.round(r.probability * 100)}% likely that ${p?.poles?.for || "it happens"} (${r.confidence} confidence, ${p?.agents} agents over ${p?.rounds} rounds).`,
   ];
+  // The swarm's own aggregate, when the modeling layer rode along: where the agents
+  // themselves land and how fragile that is to who was in the room.
+  const m = r.model ?? (p as { model?: Report["model"] })?.model;
+  if (m) lines.push(`Swarm ensemble: ${Math.round(m.probability.ensemble * 100)}% (10–90% band ${Math.round(m.probability.band.p10 * 100)}–${Math.round(m.probability.band.p90 * 100)}%, ${m.dynamics.polarization}).`);
   if (r.drivers?.length) lines.push(`Drivers: ${r.drivers.slice(0, 3).join("; ")}.`);
   if (r.signals?.length) lines.push(`Watch: ${r.signals.slice(0, 3).join("; ")}.`);
   lines.push("A simulation is evidence, not proof.");

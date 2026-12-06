@@ -73,17 +73,14 @@ export function sealRow(value: unknown, material: Buffer): string {
 /** Open {@link sealRow}. Plaintext rows (no magic) come back as they are. */
 export function openRow<T>(value: unknown, material: Buffer, what: string): T {
   if (typeof value !== "string" || !isSealedRow(value)) return value as T;
-  if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `OR head=${JSON.stringify((value as string).slice(0, 8))}\n`);
   // Both forms are written: the raw `IF512` text and its base64.
   const raw = value.startsWith(MAGIC.toString("ascii")) ? Buffer.from(value, "latin1") : Buffer.from(value, "base64");
-  if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `ORV version=${raw[5]} len=${raw.length}\n`);
   const version = raw[5];
   if (version === VERSION) {
     const salt = raw.subarray(6, 6 + SALT_BYTES);
     const { k1, k2 } = layerKeys(material, salt);
     try {
       const openedJson = openBytes(raw.subarray(6 + SALT_BYTES), k1, k2).toString("utf8");
-      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `ORJSON ${openedJson.slice(0, 60)}\n`);
       return JSON.parse(openedJson) as T;
     } catch {
       throw new Error(`${what} couldn't be opened: altered, or sealed with another master key`);

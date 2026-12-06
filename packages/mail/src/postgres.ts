@@ -171,10 +171,8 @@ export class PgMailRepository implements MailRepository {
     if (!tunnel || !envelope?.v) return null;
     try {
       const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
-      if (process.env.PROBE) console.log("OPENED ENV", JSON.stringify(payload.subject));
       return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
     } catch (e) {
-      if (process.env.PROBE) console.log("ENV FAILED", (e as Error).message);
       return null;
     }
   }
@@ -188,12 +186,10 @@ export class PgMailRepository implements MailRepository {
     let envelope: SealedEnvelope | null = null;
     try {
       envelope = JSON.parse(stored) as SealedEnvelope;
-      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `parsed ${Object.keys(envelope as object).slice(0, 6).join(",")}\n`);
     } catch {
       try {
         envelope = JSON.parse(Buffer.from(stored, "base64").toString("utf8")) as SealedEnvelope;
       } catch {
-        if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `unparseable head=${JSON.stringify(stored.slice(0, 16))}\n`);
         return null;
       }
     }
@@ -223,7 +219,6 @@ export class PgMailRepository implements MailRepository {
     const entries: unknown[] = Array.isArray(raw)
       ? raw
       : raw instanceof Map ? [...raw.values()] : Object.values(raw as Record<string, unknown>);
-    if (process.env.PROBE) { const e = entries[0] as Record<string, unknown> | undefined; console.log("ENTRY typeof=", typeof e, "n=", entries.length, "id=", JSON.stringify(e?.id), "subject=", JSON.stringify(e?.subject), "sealed=", typeof e?.sealed); }
     // Each entry is a message, a message shape with its content sealed, or the bare envelope; all
     // three are reduced to a message here. An envelope is recognised by its own fields, not by `id`,
     // so an index-keyed envelope (a spread of one) can't pass itself off as a message.
@@ -236,7 +231,6 @@ export class PgMailRepository implements MailRepository {
       }
       if (!v || typeof v !== "object") return this.#bareMessage(box, JSON.stringify(v));
       const record = v as Record<string, unknown>;
-      if (process.env.PROBE && typeof record.id !== "string") console.log("NOT A MESSAGE", Object.keys(record).slice(0, 8).join(","), "v=", typeof record.v, "from=", typeof record.from, "ct=", typeof record.ct);
       if (this.#isEnvelope(record)) {
         const opened = this.#decodeEnvelope(record as unknown as SealedEnvelope);
         return opened ?? this.#bareMessage(box, JSON.stringify(v));
@@ -270,11 +264,9 @@ export class PgMailRepository implements MailRepository {
       if (!known || known.ord !== ord || known.json !== json) writes.push({ id: m.id, ord, m });
     }
     for (const w of writes) {
-      if (process.env.PROBE) console.log("WRITE", JSON.stringify(w.id), w.m.folder, JSON.stringify(w.m.subject), "sameAsEntry=", entries.includes(w.m as never));
       // A caller-sealed row is already the payload; anything else is sealed here when a tunnel exists.
       const bare = { ...(w.m as unknown as Record<string, unknown>) };
       const callerSealed = typeof bare.row === "string";
-      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `WM keys=${Object.keys(bare).join(",")}\n`);
       const stored = callerSealed ? bare : (() => {
         delete bare.row;
         return this.#tunnel ? sealMailbox({ ...box, messages: [bare as never] }, this.#tunnel).messages[0] : bare;
@@ -300,12 +292,12 @@ export class PgMailRepository implements MailRepository {
    */
   async attachmentInUse(id: string): Promise<boolean> {
     if (this.#tunnel) return true;
-    const probe = JSON.stringify([{ id }]);
+
     const { rows } = await this.#db.query(
       `SELECT EXISTS (SELECT 1 FROM ${this.#s}.mail_messages WHERE data->'attachments' @> $1::jsonb)
            OR EXISTS (SELECT 1 FROM ${this.#s}.mail_mailboxes b, jsonb_array_elements(coalesce(b.data->'messages', '[]')) m WHERE m->'attachments' @> $1::jsonb)
            OR EXISTS (SELECT 1 FROM ${this.#s}.mail_outbound WHERE status IN ('queued', 'sending') AND data->'attachments' @> $1::jsonb) AS used`,
-      [probe],
+
     );
     return rows[0].used === true;
   }
@@ -389,7 +381,6 @@ export class PgMailRepository implements MailRepository {
   async putOutbound(job: OutboundMail): Promise<void> {
     // A row-sealed job arrives as ciphertext text where the columns live; the id travels beside it.
     const sealedJob = typeof job === "string";
-    if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `putOutbound sealed=${sealedJob} id=${JSON.stringify((job as { id?: string })?.id)} keys=${Object.keys(job as object).slice(0, 6).join(",")}\n`);
     const id = sealedJob ? (job as unknown as { id?: string }).id : job.id;
     const status = sealedJob ? (job as unknown as { status?: string }).status : job.status;
     await this.#syncKeys((sealedJob ? (job as unknown as { fromCid?: string }).fromCid : job.fromCid)!);
@@ -401,8 +392,9 @@ export class PgMailRepository implements MailRepository {
   }
 
   async openOutbound(): Promise<OutboundMail[]> {
-    const { rows } = await this.#db.query(`SELECT data FROM ${this.#s}.mail_outbound WHERE status IN ('queued', 'sending') ORDER BY seq`);
-    return Promise.all(rows.map((r) => this.#openJob(r.data)));
+    const { rows } = await this.#db.query(`SELECT id, status, data FROM ${this.#s}.mail_outbound WHERE status IN ('queued', 'sending') ORDER BY seq`);
+    // The id and status columns ride along, so a caller that seals whole rows keeps both.
+    return Promise.all(rows.map((r) => ({ ...(this.#openJob(r.data) as object), id: r.id, status: r.status }) as OutboundMail));
   }
 
   async dueOutbound(now: string, staleBefore: string, limit: number): Promise<OutboundMail[]> {

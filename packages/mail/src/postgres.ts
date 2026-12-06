@@ -292,12 +292,13 @@ export class PgMailRepository implements MailRepository {
    */
   async attachmentInUse(id: string): Promise<boolean> {
     if (this.#tunnel) return true;
+    const probe = JSON.stringify([{ id }]);
 
     const { rows } = await this.#db.query(
       `SELECT EXISTS (SELECT 1 FROM ${this.#s}.mail_messages WHERE data->'attachments' @> $1::jsonb)
            OR EXISTS (SELECT 1 FROM ${this.#s}.mail_mailboxes b, jsonb_array_elements(coalesce(b.data->'messages', '[]')) m WHERE m->'attachments' @> $1::jsonb)
            OR EXISTS (SELECT 1 FROM ${this.#s}.mail_outbound WHERE status IN ('queued', 'sending') AND data->'attachments' @> $1::jsonb) AS used`,
-
+      [probe],
     );
     return rows[0].used === true;
   }

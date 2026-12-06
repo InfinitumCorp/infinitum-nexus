@@ -72,10 +72,10 @@ export class PostgresStorage implements LabyrinthStorage {
     if (!Number.isSafeInteger(revision) || revision < 1) throw new LabyrinthError("integrity", "Invalid encryption envelope");
     const nonce = Buffer.from(row.nonce!);
     const tag = row.tag === undefined || row.tag === null ? Buffer.alloc(0) : Buffer.from(row.tag);
-    // A v2 envelope keeps the prefix, iv and both tags in the nonce and leaves the column empty;
-    // only a row from before it has a 12-byte nonce and a tag in the column.
+    // A v2 envelope keeps the prefix, iv and both tags in the nonce and leaves the column empty; only a
+    // row from before it has a 12-byte nonce and a tag in the column.
     const v2Row = nonce.length === V2_NONCE_BYTES;
-    if (v2Row ? tag.length !== 0 : nonce.length !== 12 || tag.length !== 16) {
+    if (v2Row ? nonce.length !== V2_NONCE_BYTES : nonce.length !== 12 || tag.length !== 16) {
       throw new LabyrinthError("integrity", "Invalid encryption envelope");
     }
     let json: string;

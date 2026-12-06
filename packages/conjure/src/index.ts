@@ -22,6 +22,13 @@ export {
 } from "./conjure.ts";
 export type { BranchSuggestion, EchoChambers, SwarmStory } from "./conjure.ts";
 
+/** Tarot layer (conjure-tarot-v1): the swarm's own data dealt as earned archetypes. */
+export {
+  TAROT_ID as CONJURE_TAROT_ID, TAROT_DISCLAIMER as CONJURE_TAROT_DISCLAIMER,
+  drawTarot as conjureTarot, renderCardFace as conjureCardFace,
+} from "./conjure.ts";
+export type { TarotReading, TarotCard } from "./conjure.ts";
+
 export { createConjureLabyrinth } from "./labyrinth.ts";
 
 /** Seed a forecast from the web with Infinitum Search when no material was given. */

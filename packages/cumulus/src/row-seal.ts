@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 /**
  * Row payloads sealed with 512-bit keys (the relational rows of rows.ts and remote-rows.ts).
  *
@@ -34,9 +35,11 @@ const MASTER_BYTES = 64;
 /** Mixed into every derivation, so a row key never doubles as a key used elsewhere. */
 const PURPOSE = "infinitum/cumulus/row";
 
-/** True when `value` is a sealed row (rather than row JSON written before sealing). */
+/** True when `value` is a sealed row: the `IF512` text itself, or its base64 (both are written). */
 export function isSealedRow(value: unknown): boolean {
-  return typeof value === "string" && value.startsWith(MAGIC.toString("ascii"));
+  if (typeof value !== "string") return false;
+  if (value.startsWith(MAGIC.toString("ascii"))) return true;
+  return Buffer.from(value.slice(0, 12), "base64").subarray(0, MAGIC.length).toString("ascii") === MAGIC.toString("ascii");
 }
 
 /**
@@ -70,13 +73,18 @@ export function sealRow(value: unknown, material: Buffer): string {
 /** Open {@link sealRow}. Plaintext rows (no magic) come back as they are. */
 export function openRow<T>(value: unknown, material: Buffer, what: string): T {
   if (typeof value !== "string" || !isSealedRow(value)) return value as T;
-  const raw = Buffer.from(value, "base64");
+  if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `OR head=${JSON.stringify((value as string).slice(0, 8))}\n`);
+  // Both forms are written: the raw `IF512` text and its base64.
+  const raw = value.startsWith(MAGIC.toString("ascii")) ? Buffer.from(value, "latin1") : Buffer.from(value, "base64");
+  if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `ORV version=${raw[5]} len=${raw.length}\n`);
   const version = raw[5];
   if (version === VERSION) {
     const salt = raw.subarray(6, 6 + SALT_BYTES);
     const { k1, k2 } = layerKeys(material, salt);
     try {
-      return JSON.parse(openBytes(raw.subarray(6 + SALT_BYTES), k1, k2).toString("utf8")) as T;
+      const openedJson = openBytes(raw.subarray(6 + SALT_BYTES), k1, k2).toString("utf8");
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `ORJSON ${openedJson.slice(0, 60)}\n`);
+      return JSON.parse(openedJson) as T;
     } catch {
       throw new Error(`${what} couldn't be opened: altered, or sealed with another master key`);
     }

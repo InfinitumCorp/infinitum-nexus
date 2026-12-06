@@ -46,6 +46,7 @@ const docs = { mail: "cumulus-mail", wallet: "firm-wallet", quota: "cumulus-quot
 const files = { mail: "mail.json", wallet: "wallet.json", quota: "quota.json" } as const;
 const fresh = { mail: () => new PostOfficeStore(), wallet: () => new WalletStore(), quota: () => new QuotaStore() } as const;
 let tunnel: CumulusTunnel | undefined;
+let masterKey: Buffer | undefined;
 
 if (values["from-nexus-docs"]) {
   const url = process.env.NEXUS_DATABASE_URL;
@@ -65,7 +66,10 @@ if (values["from-nexus-docs"]) {
   } finally {
     await client.end();
   }
-  if (process.env.CUMULUS_MAIL_MASTER_KEY) tunnel = new CumulusTunnel({ masterKey: parseMasterKey(process.env.CUMULUS_MAIL_MASTER_KEY) });
+  if (process.env.CUMULUS_MAIL_MASTER_KEY) {
+    masterKey = parseMasterKey(process.env.CUMULUS_MAIL_MASTER_KEY);
+    tunnel = new CumulusTunnel({ masterKey });
+  }
 } else if (values.dir) {
   for (const p of products) {
     const path = join(values.dir, files[p]);
@@ -77,7 +81,8 @@ if (values["from-nexus-docs"]) {
   const keyFile = join(values.dir, "tunnel-master.key");
   const key = process.env.CUMULUS_MAIL_MASTER_KEY ?? (existsSync(keyFile) ? readFileSync(keyFile, "utf8") : undefined);
   if (!key) throw new Error(`No master key: set CUMULUS_MAIL_MASTER_KEY or put it in ${keyFile}`);
-  tunnel = new CumulusTunnel({ store: tunnelStore, masterKey: parseMasterKey(key) });
+  masterKey = parseMasterKey(key);
+  tunnel = new CumulusTunnel({ store: tunnelStore, masterKey });
   if (source.mail) {
     const locked = openMailStore(source.mail, tunnel);
     if (locked) throw new Error(`${locked} message(s) couldn't be opened with this master key; not copying`);
@@ -103,7 +108,7 @@ const url = process.env.CID_DATABASE_URL;
 if (!url) throw new Error("--write needs CID_DATABASE_URL");
 const pool = new pg.Pool({ connectionString: url, max: 4 });
 try {
-  const report = await backfillProductRows(source, pool, { schema: values.schema, tunnel, onProgress: (l) => console.log(l) });
+  const report = await backfillProductRows(source, pool, { schema: values.schema, tunnel, masterKey, onProgress: (l) => console.log(l) });
   console.log(JSON.stringify({ step: "verify", counts: report.counts, mismatches: report.mismatches.length }));
   for (const m of report.mismatches.slice(0, 50)) console.log(`mismatch: ${m}`);
   process.exitCode = report.mismatches.length ? 3 : 0;

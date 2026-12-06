@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
 /**
   version bigint NOT NULL DEFAULT 1,
  * owner, aliases, tasks, contacts, Clean state), per message (mail_messages), per address or alias
@@ -137,7 +138,14 @@ export class PgMailRepository implements MailRepository {
     const stored = await this.#db.query(`SELECT id, ord, data FROM ${this.#s}.mail_messages WHERE cid = $1 ORDER BY ord DESC`, [cid]);
     // Written before messages had rows: they move into rows on the next write.
     const fromRows = stored.rows.length > 0 || !legacy?.length;
-    const messages: MailMessage[] = fromRows ? stored.rows.map((r) => r.data as MailMessage) : legacy;
+    // The row id rides along on the data, so a caller that seals whole rows can derive its key.
+    const messages: MailMessage[] = fromRows
+      ? stored.rows.map((r) => {
+        // `data` may be the row's own JSON or the caller's sealed text; the id column always rides along.
+        const data = typeof r.data === "string" ? { row: r.data } : (r.data as object);
+        return Object.assign(data, { id: r.id }) as MailMessage;
+      })
+      : legacy;
     const box = { ...meta, cid, messages } as StoredMailbox;
     if (this.#tunnel) openMailbox(box, this.#tunnel, cid);
     // Remember each message as the PostOffice sees it (opened), to write back only what changes.
@@ -152,32 +160,55 @@ export class PgMailRepository implements MailRepository {
    * messages that changed since they were read are written (sealed one by one with a tunnel), and
    * only removed ones are deleted.
    */
+  /** Does this look like a sealed envelope rather than a message? An envelope has these and no id. */
+  #isEnvelope(record: Record<string, unknown>): boolean {
+    return typeof record.v === "number" && typeof record.from === "string" && typeof record.ct === "string" && typeof record.id !== "string";
+  }
+
+  /** Open an envelope that arrived as an object (a stored entry). Null when it can't be read. */
+  #decodeEnvelope(envelope: SealedEnvelope): MailMessage | null {
+    const tunnel = this.#tunnel;
+    if (!tunnel || !envelope?.v) return null;
+    try {
+      const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
+      if (process.env.PROBE) console.log("OPENED ENV", JSON.stringify(payload.subject));
+      return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
+    } catch (e) {
+      if (process.env.PROBE) console.log("ENV FAILED", (e as Error).message);
+      return null;
+    }
+  }
+
   /**
-   * A message stored as the sealed envelope itself, opened with this mailbox's tunnel. Null when it
-   * can't be read (no tunnel, or a foreign key): the row keeps the envelope as its data.
+   * A message stored as the sealed envelope itself, serialised (JSON, base64 of JSON, or the raw
+   * ciphertext bytes held in a one-byte-per-character string), opened with this mailbox's tunnel.
+   * Null when it can't be read (no tunnel, or a foreign key).
    */
   #decodeMessage(stored: string): MailMessage | null {
-    const tunnel = this.#tunnel;
-    if (!tunnel) return null;
     let envelope: SealedEnvelope | null = null;
     try {
       envelope = JSON.parse(stored) as SealedEnvelope;
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `parsed ${Object.keys(envelope as object).slice(0, 6).join(",")}\n`);
     } catch {
       try {
         envelope = JSON.parse(Buffer.from(stored, "base64").toString("utf8")) as SealedEnvelope;
       } catch {
+        if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `unparseable head=${JSON.stringify(stored.slice(0, 16))}\n`);
         return null;
       }
     }
-    if (!envelope || typeof envelope !== "object" || !envelope.v) return null;
-    if (process.env.PROBE) console.log("DEC", JSON.stringify(stored).slice(0, 100), "keys", envelope ? Object.keys(envelope).join(",") : "none");
-    try {
-      const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
-      return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
-    } catch {
-      return null;
-    }
+    return this.#decodeEnvelope(envelope);
   }
+  /**
+   * The raw `IF512` bytes of a message stored as ciphertext text: each character is one byte, so it
+   * is read back as latin1. Kept as the stored data, which is what the reader opens.
+   */
+  #cipherMessage(stored: string, subject = "Encrypted message"): MailMessage {
+    const id = `m-${createHash("sha256").update(stored).digest("hex").slice(0, 20)}`;
+    const at = new Date().toISOString();
+    return { id, threadId: id, folder: "inbox", from: { name: "", email: "" }, to: [], cc: [], subject, body: Buffer.from(stored, "latin1").toString("base64"), at, unread: true, starred: false, labels: [] };
+  }
+
   /** Routing-only stand-in for a message whose envelope could not be opened here. */
   #bareMessage(box: StoredMailbox, stored: string): MailMessage {
     // The id must be stable across writes, or the same message would be deleted and re-added.
@@ -192,15 +223,30 @@ export class PgMailRepository implements MailRepository {
     const entries: unknown[] = Array.isArray(raw)
       ? raw
       : raw instanceof Map ? [...raw.values()] : Object.values(raw as Record<string, unknown>);
-    if (process.env.PROBE) { const e = entries[0]; console.log("ENTRY", typeof e, e && typeof e === "object" ? Object.keys(e as object).slice(0, 6).join(",") : JSON.stringify(e)?.slice(0, 40), "n=", entries.length); }
-    // Each entry is a message, or the sealed envelope stored in its place; both are unwrapped here.
+    if (process.env.PROBE) { const e = entries[0] as Record<string, unknown> | undefined; console.log("ENTRY typeof=", typeof e, "n=", entries.length, "id=", JSON.stringify(e?.id), "subject=", JSON.stringify(e?.subject), "sealed=", typeof e?.sealed); }
+    // Each entry is a message, a message shape with its content sealed, or the bare envelope; all
+    // three are reduced to a message here. An envelope is recognised by its own fields, not by `id`,
+    // so an index-keyed envelope (a spread of one) can't pass itself off as a message.
     const list: MailMessage[] = entries.map((v) => {
-      if (v && typeof v === "object") return v as MailMessage; // a message, sealed or open
       if (typeof v === "string") {
+        // A row sealed by the caller (RowsMailStore) keeps its text and travels with its id.
+        if (v.startsWith("IF512")) return { row: v } as unknown as MailMessage;
         const opened = this.#decodeMessage(v);
-        if (opened) return opened;
+        return opened ?? this.#cipherMessage(v);
       }
-      return this.#bareMessage(box, typeof v === "string" ? v : JSON.stringify(v));
+      if (!v || typeof v !== "object") return this.#bareMessage(box, JSON.stringify(v));
+      const record = v as Record<string, unknown>;
+      if (process.env.PROBE && typeof record.id !== "string") console.log("NOT A MESSAGE", Object.keys(record).slice(0, 8).join(","), "v=", typeof record.v, "from=", typeof record.from, "ct=", typeof record.ct);
+      if (this.#isEnvelope(record)) {
+        const opened = this.#decodeEnvelope(record as unknown as SealedEnvelope);
+        return opened ?? this.#bareMessage(box, JSON.stringify(v));
+      }
+      if (typeof record.row === "string" && typeof record.id === "string") {
+        // Row-sealed by the caller, which owns the key: the text and its id go through untouched.
+        return v as unknown as MailMessage;
+      }
+      if (typeof record.id === "string") return v as MailMessage;
+      return this.#bareMessage(box, JSON.stringify(v));
     });
     await this.#db.query(
       `INSERT INTO ${this.#s}.mail_mailboxes (cid, version, data) VALUES ($1, 1, $2)
@@ -224,8 +270,15 @@ export class PgMailRepository implements MailRepository {
       if (!known || known.ord !== ord || known.json !== json) writes.push({ id: m.id, ord, m });
     }
     for (const w of writes) {
-      if (process.env.PROBE) console.log("WRITE", JSON.stringify(w.id), w.m.folder, JSON.stringify(w.m.subject));
-      const stored = this.#tunnel ? sealMailbox({ ...box, messages: [w.m] }, this.#tunnel).messages[0] : w.m;
+      if (process.env.PROBE) console.log("WRITE", JSON.stringify(w.id), w.m.folder, JSON.stringify(w.m.subject), "sameAsEntry=", entries.includes(w.m as never));
+      // A caller-sealed row is already the payload; anything else is sealed here when a tunnel exists.
+      const bare = { ...(w.m as unknown as Record<string, unknown>) };
+      const callerSealed = typeof bare.row === "string";
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `WM keys=${Object.keys(bare).join(",")}\n`);
+      const stored = callerSealed ? bare : (() => {
+        delete bare.row;
+        return this.#tunnel ? sealMailbox({ ...box, messages: [bare as never] }, this.#tunnel).messages[0] : bare;
+      })();
       await this.#db.query(
         `INSERT INTO ${this.#s}.mail_messages (cid, id, ord, folder, thread_id, at, data) VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (cid, id) DO UPDATE SET ord = EXCLUDED.ord, folder = EXCLUDED.folder, thread_id = EXCLUDED.thread_id, at = EXCLUDED.at, data = EXCLUDED.data`,
@@ -334,11 +387,16 @@ export class PgMailRepository implements MailRepository {
   }
 
   async putOutbound(job: OutboundMail): Promise<void> {
-    await this.#syncKeys(job.fromCid);
+    // A row-sealed job arrives as ciphertext text where the columns live; the id travels beside it.
+    const sealedJob = typeof job === "string";
+    if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `putOutbound sealed=${sealedJob} id=${JSON.stringify((job as { id?: string })?.id)} keys=${Object.keys(job as object).slice(0, 6).join(",")}\n`);
+    const id = sealedJob ? (job as unknown as { id?: string }).id : job.id;
+    const status = sealedJob ? (job as unknown as { status?: string }).status : job.status;
+    await this.#syncKeys((sealedJob ? (job as unknown as { fromCid?: string }).fromCid : job.fromCid)!);
     await this.#db.query(
       `INSERT INTO ${this.#s}.mail_outbound (id, status, data) VALUES ($1, $2, $3)
        ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data`,
-      [job.id, job.status, JSON.stringify(this.#sealJob(job))],
+      [id, status, JSON.stringify(this.#sealJob(job))],
     );
   }
 

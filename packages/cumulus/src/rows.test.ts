@@ -50,12 +50,12 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
     await before.mail.send(alex.cid, { to: "sam@cumuluscloud.app, priya@example.com", subject: "Plans", body: "3pm?" });
     await before.cloud.put("notes.txt", alex.cid, 1_000_000);
 
-    const report = await backfillProductRows({ mail: before.stores.mail, wallet: before.stores.wallet, quota: before.stores.quota }, pool!, { schema, tunnel: before.tunnel });
+    const report = await backfillProductRows({ mail: before.stores.mail, wallet: before.stores.wallet, quota: before.stores.quota }, pool!, { schema, tunnel: before.tunnel, masterKey });
     assert.deepEqual(report.mismatches, []);
     assert.equal(report.counts.mailboxes, 2);
     assert.equal(report.counts.wallets, 2);
     assert.equal(report.counts.outbound, 1);
-    const again = await backfillProductRows({ mail: before.stores.mail, wallet: before.stores.wallet, quota: before.stores.quota }, pool!, { schema, tunnel: before.tunnel });
+    const again = await backfillProductRows({ mail: before.stores.mail, wallet: before.stores.wallet, quota: before.stores.quota }, pool!, { schema, tunnel: before.tunnel, masterKey });
     assert.deepEqual(again.mismatches, [], "running it twice is safe");
 
     const raw = (await pool!.query(`SELECT data::text AS raw FROM "${schema}".mail_messages`)).rows.map((r) => r.raw).join("\n");

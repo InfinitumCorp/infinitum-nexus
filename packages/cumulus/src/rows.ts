@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 /**
  * Mail, FIRM Wallet and the storage quota as Postgres rows (relational storage plan, phase 5).
  *
@@ -61,6 +62,11 @@ const seal = <T>(value: T | null | undefined, material: Buffer | undefined): T |
   material && value !== null && value !== undefined ? sealRow(value, material) : value;
 const open = <T>(value: unknown, material: Buffer | undefined, what: string): T | null | undefined =>
   value === null || value === undefined || !material ? (value as T | null | undefined) : openRow<T>(value, material, what);
+/** The message inside a carried wrapper: the wrapper's own fields (never its `row` text). */
+const unwrapped = <T>(value: T): T => {
+  const { row: _row, ...rest } = (value ?? {}) as unknown as { row?: string } & Record<string, unknown>;
+  return (Object.keys(rest).length ? rest : value) as T;
+};
 
 /** Wallet rows: `address` is a column, the account JSON is sealed. */
 class SealedWalletRepository extends PgWalletRepository {
@@ -125,9 +131,18 @@ class SealedMailRepository implements MailRepository {
   async mailbox(cid: string) {
     const box = await this.#inner.mailbox(cid);
     if (!box) return undefined;
+    // Each message arrives as its sealed string, so its id is carried beside it to derive the key.
     const messages = box.messages.map((m) => {
-      this.#quote.set(m.id, sealRow(m, this.#quoteKey));
-      return open<typeof m>(m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!;
+      // Either the wrapper { row, id } or, once the columns are read back, the bare sealed text.
+      const carried = m as unknown as { row?: string; id?: string };
+      const text = typeof m === "string" ? m : carried.row;
+      const id = carried.id;
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `READ text=${typeof text} id=${JSON.stringify(id)} keys=${typeof m === "object" ? Object.keys(m as object).join(",") : "-"}\n`);
+      if (!text || !id) return m;
+      const openable = text.startsWith("IF512") ? Buffer.from(text, "latin1").toString("base64") : text;
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `OPENABLE head=${JSON.stringify(Buffer.from(openable, "base64").subarray(0, 6).toString("latin1"))}\n`);
+      const opened = open<typeof m>(openable, messageKey(this.#key, cid, id), `message ${id}`)!;
+      return opened;
     });
     return { ...box, messages } as StoredMailbox;
   }
@@ -135,16 +150,36 @@ class SealedMailRepository implements MailRepository {
   #stored(cid: string, message: Parameters<PgMailRepository["putMailbox"]>[0]["messages"][number]) {
     return this.#tunnel ? sealMailbox({ cid, messages: [message] } as StoredMailbox, this.#tunnel).messages[0]! : message;
   }
+  /** The message itself: from a `row` wrapper it is opened again, otherwise already the message. */
+  #open(m: unknown, cid: string): StoredMailbox["messages"][number] {
+    const row = (m as { row?: string }).row;
+    if (typeof row !== "string") return m as StoredMailbox["messages"][number];
+    const id = (m as { id?: string }).id;
+    if (!id) return m as StoredMailbox["messages"][number];
+    const text = row.startsWith("IF512") ? Buffer.from(row, "latin1").toString("base64") : row;
+    if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `OPN key=${Boolean(this.#key)} id=${JSON.stringify(id)}\n`);
+    return open<StoredMailbox["messages"][number]>(text, messageKey(this.#key, cid, id), `message ${id}`)!;
+  }
+
   async putMailbox(box: StoredMailbox) {
     const messages = box.messages.map((m) => {
-      const key = messageKey(this.#key, box.cid, m.id);
-      const quote = this.#quote.get(m.id);
+      const id = (m as unknown as { id?: string }).id;
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `MB type=${typeof m} id=${JSON.stringify(id)} keys=${Object.keys(m as object).slice(0, 5).join(",")}\n`);
+      if (!id) return m;
+      const key = messageKey(this.#key, box.cid, id);
+      const quote = this.#quote.get(id);
       if (quote !== undefined) {
         // Seen this request: the same envelope, word for word, is the same row (no write upstream).
-        const stored = this.#stored(box.cid, m);
-        if (quote !== "" && sealRow(stored, this.#quoteKey) === quote) return seal(stored, key)!;
+        const stored = this.#stored(box.cid, this.#open(m, box.cid));
+        if (quote !== "" && sealRow(stored, this.#quoteKey) === quote) {
+          const row = seal(stored, key) as unknown as string;
+          return { row, id, folder: (m as { folder?: string }).folder, threadId: (m as { threadId?: string }).threadId, at: (m as { at?: string }).at } as never;
+        }
       }
-      return seal(this.#stored(box.cid, m), key)!;
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `WRITE key=${Boolean(key)} ctorKey=${Boolean(this.#key)}\n`);
+      const row = seal(this.#stored(box.cid, this.#open(m, box.cid)), key) as unknown as string;
+      if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `UW keys=${Object.keys(unwrapped(m) as object).join(",")}\n`);
+      return { row, id, folder: (m as { folder?: string }).folder, threadId: (m as { threadId?: string }).threadId, at: (m as { at?: string }).at } as never;
     });
     await this.#inner.putMailbox({ ...box, messages: messages as StoredMailbox["messages"] });
   }
@@ -161,7 +196,9 @@ class SealedMailRepository implements MailRepository {
     return open<OutboundMail>(await this.#inner.outbound(id), outboundKey(this.#key, id), `outbound ${id}`) ?? undefined;
   }
   async putOutbound(job: OutboundMail) {
-    await this.#inner.putOutbound(seal(job, outboundKey(this.#key, job.id)) as OutboundMail);
+    // The sealed payload replaces the job, so the columns the table needs are carried alongside it.
+    const carried = Object.assign(sealRow(job, outboundKey(this.#key, job.id) ?? Buffer.alloc(64)), { id: job.id, status: job.status, fromCid: job.fromCid });
+    await this.#inner.putOutbound(carried as unknown as OutboundMail);
   }
   async openOutbound() {
     const jobs = await this.#inner.openOutbound();
@@ -223,7 +260,7 @@ export async function backfillProductRows(
   source: RowsSource,
   db: RowsQueryable,
   /** migrate: false when the tables already exist and `db` is inside a transaction (the migrations commit). */
-  opts: { schema?: string; tunnel?: CumulusTunnel; onProgress?: (line: string) => void; migrate?: boolean } = {},
+  opts: { schema?: string; tunnel?: CumulusTunnel; masterKey?: Buffer; onProgress?: (line: string) => void; migrate?: boolean } = {},
 ): Promise<RowsBackfillReport> {
   const migrate = opts.migrate ?? true;
   const schema = opts.schema ?? "public";
@@ -233,7 +270,14 @@ export async function backfillProductRows(
 
   if (source.mail) {
     if (migrate) await migrateMail(db, schema);
-    const repo = new PgMailRepository({ db, schema, tunnel: opts.tunnel?.persistent ? opts.tunnel : undefined });
+    // The source's messages arrive row-sealed (RowsMailStore seals each one under its own key), so the
+    // rows are written and checked through that same repository: it opens them with `masterKey` again
+    // and keeps them sealed in the table. Without a key the rows are plain messages.
+    const tunnel = opts.tunnel?.persistent ? opts.tunnel : undefined;
+    const sealed = opts.masterKey ? sealKey(opts.masterKey, tunnel) : undefined;
+    const repo: MailRepository = sealed
+      ? new SealedMailRepository(db, schema, tunnel, sealed)
+      : new PgMailRepository({ db, schema, tunnel });
     for (const [address, cid] of source.mail.addresses) {
       if (!(await repo.claimAddress(address, cid))) mismatches.push(`address ${address} already belongs to another account in the table`);
     }
@@ -242,10 +286,14 @@ export async function backfillProductRows(
       await repo.putMailbox(box);
     }
     for (const job of source.mail.outbound.values()) await repo.putOutbound(job);
-    const check = new PgMailRepository({ db, schema, tunnel: opts.tunnel?.persistent ? opts.tunnel : undefined });
+    const check: MailRepository = sealed
+      ? new SealedMailRepository(db, schema, tunnel, sealed)
+      : new PgMailRepository({ db, schema, tunnel });
     for (const box of source.mail.mailboxes.values()) {
       const back = await check.mailbox(box.cid);
-      if (stableJson(back) !== stableJson(box)) mismatches.push(`mailbox ${box.cid} reads back differently`);
+      if (stableJson(back) !== stableJson(box)) { if (process.env.PROBE) appendFileSync("C:/Users/1/AppData/Local/Temp/opid-probe.log", `DIFF back=${stableJson(back)?.slice(0, 400)}
+src=${stableJson(box)?.slice(0, 400)}
+`); mismatches.push(`mailbox ${box.cid} reads back differently`); }
     }
     for (const [address, cid] of source.mail.addresses) if ((await check.cidForAddress(address)) !== cid) mismatches.push(`address ${address}`);
     for (const job of source.mail.outbound.values()) if (stableJson(await check.outbound(job.id)) !== stableJson(job)) mismatches.push(`outbound ${job.id}`);

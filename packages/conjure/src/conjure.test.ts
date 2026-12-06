@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { queuedRouter, textReply, toolReply } from "@infinitum/ai/testing";
 import { createSimulation, step, inject, fork, writeReport, interview, estimateCalls, parseJson, ConjureError, type Complete } from "./conjure.ts";
 import { MODEL_ID, ensembleProbability, trajectory, polarization, opinionLeaders, entityMomentum, forecastModel } from "./conjure.ts";
+import { STORY_ID, suggestScenarios, echoChambers, swarmStory, renderForecastCard } from "./conjure.ts";
 
 const SEED = "The central bank meets on Thursday. Inflation fell to 3.1%. Banks and exporters want a cut; pensioners' groups fear it fuels prices. Two board members have hinted at patience.";
 
@@ -291,5 +292,135 @@ describe("Conjure modeling layer (conjure-model-v2)", () => {
     assert.equal(sim.round, 2);
     assert.equal(sim.status, "done");
     assert.ok(sim.model!.probability.ensemble >= 0 && sim.model!.probability.ensemble <= 1);
+  });
+});
+
+describe("Conjure story & futures layer (conjure-story-v1)", () => {
+  const persona = (id: string, stance: number, influence = 2, name = id) =>
+    ({ id, name, role: "r", traits: "t", goals: "g", stance, influence, memory: [] });
+
+  type Sim = Parameters<typeof swarmStory>[0];
+
+  /** A finished three-round simulation with two camps, one bridge, and news landing before round 2. */
+  function storySim() {    const sim = {
+      id: "story", question: "Cut & hold?", poles: { for: "the bank cuts rates", against: "the bank holds" },
+      seedSummary: "s", entities: [{ id: "e1", name: "Exporters Union", kind: "group", description: "" }],
+      relations: [], facts: ["Inflation 3.1%"],
+      personas: [
+        persona("a1", 0.8, 3, "Ada"), persona("a2", 0.7, 2, "Abe"), persona("a3", 0.6, 2, "Amy"),
+        persona("b1", -0.8, 2, "Bo"), persona("b2", -0.7, 2, "Bea"), persona("b3", -0.6, 2, "Ben"), persona("u1", 0, 1, "Uma"),
+      ],
+      feed: [
+        { id: "p1", round: 1, authorId: "a1", text: "Rates should fall now", likes: 9, reposts: 0 },
+        { id: "p2", round: 1, authorId: "b1", text: "Never. Hold the line.", replyTo: "p1", likes: 1, reposts: 0 },
+        { id: "p3", round: 1, authorId: "u1", text: "Convince me", replyTo: "p1", likes: 0, reposts: 0 },
+        { id: "p4", round: 1, authorId: "a2", text: "rates should fall now or never", likes: 2, reposts: 0 },
+        { id: "w1", round: 2, authorId: "world", text: "BREAKING: jobs report beats forecasts", likes: 0, reposts: 0 },
+        { id: "p5", round: 2, authorId: "a2", text: "still, rates should fall now", replyTo: "p1", likes: 0, reposts: 0 },
+        { id: "p6", round: 2, authorId: "a3", text: "Exporters Union cheering", likes: 1, reposts: 0 },
+        { id: "p7", round: 3, authorId: "a1", text: "Same page", replyTo: "p6", likes: 0, reposts: 0 },
+        { id: "p8", round: 3, authorId: "b2", text: "hold firm friends", likes: 2, reposts: 0 },
+        { id: "p9", round: 3, authorId: "b3", text: "agreed, hold", replyTo: "p8", likes: 0, reposts: 0 },
+        { id: "p10", round: 3, authorId: "b1", text: "hold", replyTo: "p8", likes: 0, reposts: 0 },
+      ],
+      injections: [{ round: 2, text: "BREAKING: jobs report beats forecasts" }],
+      round: 3, rounds: 3,
+      stats: [
+        { round: 0, posts: 0, replies: 0, likes: 0, reposts: 0, idle: 0, meanStance: 0, split: { for: 0, against: 0, undecided: 1 } },
+        { round: 1, posts: 3, replies: 2, likes: 12, reposts: 0, idle: 0, meanStance: 0.05, split: { for: 0.43, against: 0.29, undecided: 0.28 } },
+        { round: 2, posts: 2, replies: 1, likes: 3, reposts: 0, idle: 0, meanStance: -0.1, split: { for: 0.3, against: 0.45, undecided: 0.25 } },
+        { round: 3, posts: 3, replies: 3, likes: 2, reposts: 0, idle: 0, meanStance: -0.02, split: { for: 0.32, against: 0.44, undecided: 0.24 } },
+      ],
+      status: "done", calls: 8, maxCalls: 40, createdAt: "2026-12-06T00:00:00Z",
+    } as Parameters<typeof suggestScenarios>[0];
+    // Amy (a3) swung hard across rounds: two recorded applied shifts, ending at 0.6.
+    (sim.personas.find((p) => p.id === "a3") as { memory: string[] }).memory = ["R1: posted; stance +0.20", "R2: replied to Bo; stance -0.45"];
+    return sim;
+  }
+
+  it("suggests ready-to-run counterfactual branches, deterministically and in weight order", () => {
+    const sim = storySim();
+    const a = suggestScenarios(sim);
+    assert.ok(a.length >= 3);
+    assert.deepEqual(suggestScenarios(sim), a, "same sim, same branches");
+    for (let i = 1; i < a.length; i++) assert.ok(a[i - 1]!.weight >= a[i]!.weight, JSON.stringify(a.map((x) => x.weight)));
+    for (const s of a) {
+      assert.ok(["for", "against", "undecided"].includes(s.pushesToward));
+      assert.ok(s.event.length >= 20 && s.event.length <= 300, s.event);
+      assert.ok(s.rationale.length > 10);
+      assert.ok(s.name.length <= 80);
+    }
+    assert.ok(a.some((s) => s.pushesToward === "against") || a.some((s) => s.pushesToward === "for"));
+    assert.ok(suggestScenarios({ ...sim, facts: [] } as typeof sim).every((s) => !s.name.includes("floor")), "no floor branch without facts");
+  });
+
+  it("maps echo chambers from the reply graph and finds the bridge", () => {
+    const ec = echoChambers(storySim());
+    // 6 replies × weight 2.
+    assert.equal(ec.interactions.total, 12);
+    assert.equal(ec.interactions.crossCamp, 4, "Bo→Ada and Uma→Ada are the only cross-camp replies");
+    assert.equal(ec.interactions.crossShare, Math.round((4 / 12) * 10000) / 10000);
+    assert.ok(ec.chambers.length === 2 || ec.chambers.length === 1, JSON.stringify(ec.chambers));
+    assert.ok(ec.chambers.every((c) => c.members.length >= 3));
+    assert.ok(ec.chambers.every((c) => Math.abs(c.stanceMean) > 0.3), "chambers are single-camp");
+    const bo = ec.bridges.find((b) => b.agentId === "b1");
+    assert.ok(bo, JSON.stringify(ec.bridges));
+    assert.equal(bo!.crossShare, 0.5, "Bo: half her talk crosses the line (Bo→Ada vs Bo→Bea)");
+    assert.doesNotThrow(() => echoChambers({ ...storySim(), feed: [] } as unknown as Sim));
+    assert.equal(echoChambers({ ...storySim(), feed: [] } as unknown as Sim).interactions.crossShare, 0);
+  });
+
+  it("tells the run as an arc: mover, turning point, consensus line, tableau", () => {
+    const sim = storySim();
+    const s1 = swarmStory(sim);
+    assert.deepEqual(swarmStory(sim), s1, "deterministic bytes");
+    assert.match(s1.headline, /ensemble/);
+    assert.equal(s1.biggestMover!.agentId, "a3");
+    assert.equal(s1.biggestMover!.to, 0.6);
+    assert.equal(s1.biggestMover!.from, 0.85, "start reconstructed from the applied shifts");
+    assert.equal(s1.turningPoint!.round, 2, "the biggest mean-stance move");
+    assert.ok(s1.turningPoint!.shift < 0);
+    assert.equal(s1.turningPoint!.afterNews, true, "news landed that round");
+    assert.ok(s1.consensusLine!.includes("should fall now"), JSON.stringify(s1.consensusLine));
+    assert.equal(s1.topPost!.id, "p1");
+    assert.equal(s1.topPost!.author, "Ada");
+    assert.match(s1.tableau, /█/);
+    assert.ok(s1.lines.length >= 4);
+    assert.throws(() => swarmStory({ ...sim, round: 0 } as typeof sim), /at least one round/);
+  });
+
+  it("renders a self-contained SVG forecast card with an escaped question", () => {
+    const svg = renderForecastCard(storySim());
+    assert.ok(svg.startsWith("<svg"));
+    assert.ok(svg.endsWith("</svg>"));
+    assert.ok(svg.includes("Cut &amp; hold?"), "question is XML-escaped");
+    assert.ok(!svg.includes("NaN"));
+    assert.match(svg, /<polyline points="[\d,\s]+"/);
+    assert.match(svg, /fill="#3fb950"/);
+    assert.ok(!svg.includes(" undefined"), "no leaked placeholder values");
+    // No trajectory when nothing ran yet.
+    const bare = renderForecastCard({ ...storySim(), round: 0, stats: [storySim().stats[0]!] } as unknown as Sim);
+    assert.ok(bare.includes("not enough rounds"));
+  });
+
+  it("rides along in reports: story attached, and the analyst can consult it", async () => {
+    const m = fakeModel();
+    const sim = await createSimulation(m.complete, { id: "sr", question: "Cut?", seed: SEED, agents: 6, rounds: 2 });
+    await step(m.complete, sim);
+    await step(m.complete, sim);
+    const ai = queuedRouter([
+      toolReply([{ id: "t1", name: "story", input: {} }]),
+      toolReply([{ id: "t2", name: "echo_chambers", input: {} }]),
+      textReply(JSON.stringify({ outcome: "Cut", probability: 0.55, forecast: "…", drivers: [], signals: [], assumptions: [], confidence: "medium" })),
+    ]);
+    const seen = ai.requests;
+    const report = await writeReport({ router: ai.router }, sim);
+    assert.deepEqual(report.steps.map((s) => s.tool), ["story", "echo_chambers"]);
+    const arcBack = JSON.parse(seen[2].messages.at(-1)!.content as string);
+    assert.equal(arcBack.biggestMover === undefined || typeof arcBack.biggestMover.name === "string", true, "an arc went back to the analyst");
+    assert.ok(report.story, "report carries the story digest");
+    assert.equal(report.story!.headline, sim.story!.headline);
+    assert.match(sim.story!.headline, /\d+% ensemble/);
+    assert.ok(typeof STORY_ID === "string");
   });
 });

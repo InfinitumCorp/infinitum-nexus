@@ -5,6 +5,15 @@ export {
 } from "./conjure.ts";
 export type { Simulation, Persona, Post, Report as ConjureReport, RoundStats, Complete, Entity, Relation } from "./conjure.ts";
 
+/** Modeling layer (conjure-model-v2): read-outs computed from a simulation, no extra AI calls. */
+export {
+  MODEL_ID as CONJURE_MODEL_ID, ensembleProbability, trajectory as stanceTrajectory, polarization as stancePolarization,
+  opinionLeaders, entityMomentum, forecastModel as conjureForecastModel,
+} from "./conjure.ts";
+export type {
+  ForecastModel, Ensemble, ProbabilityBand, Trajectory, Dynamics, PolarizationClass, OpinionLeader, EntityMomentum,
+} from "./conjure.ts";
+
 export { createConjureLabyrinth } from "./labyrinth.ts";
 
 /** Seed a forecast from the web with Infinitum Search when no material was given. */

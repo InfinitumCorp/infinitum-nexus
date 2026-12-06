@@ -38,7 +38,7 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
   it("backfills from the documents, and a suite on the rows carries on where they left off", async () => {
     const signer = generateSigner();
     const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
-    const masterKey = randomBytes(32);
+    const masterKey = randomBytes(64);
     const base = { ledger, signer, rpId: "id.cumuluscloud.app", origins: ["https://id.cumuluscloud.app"], masterKey };
 
     // Today: everything in the in-memory stores (what the documents hold).
@@ -84,7 +84,7 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
   it("rows-cli copies a single server's data directory (mail sealed at rest) and verifies it", async () => {
     const signer = generateSigner();
     const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
-    const masterKey = randomBytes(32);
+    const masterKey = randomBytes(64);
     const suite = createCumulus({ ledger, signer, rpId: "id.cumuluscloud.app", origins: ["https://id.cumuluscloud.app"], masterKey });
     const lee = await suite.cid.createAccount({ username: "lee" });
     await suite.credit(lee.cid, "USDC", "7", "Deposit");

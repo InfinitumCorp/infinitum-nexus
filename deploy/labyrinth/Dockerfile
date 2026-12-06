@@ -4,6 +4,8 @@ WORKDIR /app
 RUN corepack enable
 COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY --chown=node:node packages ./packages
+# Vendored sources packages import at runtime (packages/sense reads third_party/google-open-location-code).
+COPY --chown=node:node third_party ./third_party
 COPY --chown=node:node apps/spectre ./apps/spectre
 COPY --chown=node:node apps/veil ./apps/veil
 COPY --chown=node:node scripts/labyrinth-maintain.ts ./scripts/labyrinth-maintain.ts

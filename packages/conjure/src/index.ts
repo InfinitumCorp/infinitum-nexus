@@ -14,6 +14,14 @@ export type {
   ForecastModel, Ensemble, ProbabilityBand, Trajectory, Dynamics, PolarizationClass, OpinionLeader, EntityMomentum,
 } from "./conjure.ts";
 
+/** Story & futures layer (conjure-story-v1): narrative and counterfactuals, no extra AI calls. */
+export {
+  STORY_ID as CONJURE_STORY_ID,
+  suggestScenarios as conjureScenarios, echoChambers as conjureEchoChambers,
+  swarmStory as conjureSwarmStory, renderForecastCard as conjureForecastCard,
+} from "./conjure.ts";
+export type { BranchSuggestion, EchoChambers, SwarmStory } from "./conjure.ts";
+
 export { createConjureLabyrinth } from "./labyrinth.ts";
 
 /** Seed a forecast from the web with Infinitum Search when no material was given. */

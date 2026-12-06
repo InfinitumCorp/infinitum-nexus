@@ -34,6 +34,18 @@ describe("shared product clients", () => {
     assert.equal(idClientFor("cumulus-apple", "javascript:alert(1)"), null);
   });
 
+  it("signs MIL products in through OPID on its own origins only", () => {
+    assert.ok(idClientFor("opid", "https://odin.infinitumcorporation.ai/ops"));
+    assert.ok(idClientFor("opid", "https://mil.infinitumcorporation.ai/"));
+    assert.ok(idClientFor("opid", "opid://oauth/callback"));
+    // A MIL redirect is never satisfied by a consumer host.
+    assert.equal(idClientFor("opid", "https://mail.cumuluscloud.app/"), null);
+    assert.equal(idClientFor("opid", "https://odin.infinitumcorporation.ai.evil.example/"), null);
+    assert.equal(idClientFor("opid", "http://odin.infinitumcorporation.ai/"), null);
+    // The consumer clients don't take the MIL scheme either.
+    assert.equal(idClientFor("spectre", "opid://oauth/callback"), null);
+  });
+
   it("lets Infinitum developers sign in on developer.infinitumcorporation.ai only", () => {
     assert.ok(idClientFor("developer", "https://developer.infinitumcorporation.ai/"));
     assert.equal(idClientFor("developer", "https://infinitumcorporation.ai/"), null);

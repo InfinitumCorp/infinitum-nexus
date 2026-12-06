@@ -190,6 +190,16 @@ export const ID_CLIENTS: Record<string, IdClient> = {
     app: "node",
     origins: ["https://node.infinitumcorporation.ai", "https://node-ru.infinitumcorporation.ai", "https://node-ru.web.app"],
   },
+  // CUMULUS://OPID: MIL product sign-in (ODIN°™ editions). Kept apart from the consumer clients so a
+  // MIL redirect can never be satisfied by a consumer page, and so the assurance checks in opid.ts
+  // have their own origin to compare against.
+  opid: {
+    name: "CUMULUS://OPID",
+    app: "opid",
+    origins: ["https://odin.infinitumcorporation.ai", "https://mil.infinitumcorporation.ai"],
+    // Native MIL clients return through the scheme; PKCE still binds the code.
+    nativeRedirects: ["opid://oauth/callback"],
+  },
 };
 
 /** The client a redirect may go to, or null when it isn't one of ours. */

@@ -52,7 +52,7 @@ second random draw.
 | FABRIC messages | `packages/fabric` | `randomKey()` is 64 bytes |
 | E(O)N frames | `packages/eon` | 64-byte directional keys |
 | HRVST silo, outbox and drops | `packages/hrvst` | 512-bit store secret per owner |
-| Labyrinth organizations | `packages/lbrnth` | 64-byte per-organization key |
+| Labyrinth organizations | `packages/lbrnth` | 64-byte per-organization key from a 64-byte `LBRNTH_MASTER_KEY` (a legacy 32-byte master still runs at 256 bits; rotate with `apps/lbrnth-host/src/move-cli.ts`) |
 | Cumulus rows | `packages/cumulus` | 512-bit master, per-row derivation |
 | SCALVS vault memory | `packages/scalus` | 512-bit vault secret, per entry |
 | FIRM Wallet recovery phrase | `apps/firm-wallet` | PBKDF2-SHA512 512-bit material (WebCrypto) |

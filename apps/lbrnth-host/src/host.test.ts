@@ -13,7 +13,10 @@ test("configuration fails closed and never invents a secret", () => {
   assert.equal(ok.config?.databaseCa, undefined);
   const supabase = hostConfigFromEnv({ ...base, DATABASE_URL: "postgresql://u@aws-1-eu-west-1.pooler.supabase.com:5432/postgres" });
   assert.match(supabase.config?.databaseCa ?? "", /BEGIN CERTIFICATE/);
-  assert.throws(() => hostConfigFromEnv({ ...base, LBRNTH_MASTER_KEY: Buffer.alloc(31, 1).toString("base64") }), /32-byte/);
+  assert.throws(() => hostConfigFromEnv({ ...base, LBRNTH_MASTER_KEY: Buffer.alloc(31, 1).toString("base64") }), /64-byte/);
+  assert.throws(() => hostConfigFromEnv({ ...base, LBRNTH_MASTER_KEY: Buffer.alloc(48, 1).toString("base64") }), /64-byte/);
+  const k512 = hostConfigFromEnv({ ...base, LBRNTH_MASTER_KEY: Buffer.alloc(64, 7).toString("base64") });
+  assert.equal(k512.config?.masterKey.byteLength, 64);
   assert.throws(() => hostConfigFromEnv({ ...base, DATABASE_URL: "mysql://x" }), /postgres/);
   assert.throws(() => hostConfigFromEnv({ ...base, CID_DIRECTORY_KEY: "short" }), /32-512/);
 });

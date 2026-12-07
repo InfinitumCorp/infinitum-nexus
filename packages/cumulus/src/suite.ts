@@ -262,7 +262,9 @@ export class CumulusSuite {
     const note = memo ? `\nNote: ${memo}` : "";
     // Receipts are a convenience: the transfer is on the ledger whether or not they arrive.
     const receipt = (cid: string, subject: string, body: string) =>
-      this.mail.has(cid).then((has) => (has ? this.mail.notify(cid, "wallet", { subject, body, payment }) : undefined)).catch(() => undefined);
+      this.mail.has(cid).then((has) => (has ? this.mail.notify(cid, "wallet", { subject, body, payment }) : undefined)).catch((err) => {
+        console.error("Cumulus: wallet receipt not delivered", tx.id, err instanceof Error ? `${err.name}: ${err.message}\n${err.stack}` : err);
+      });
     await receipt(fromCid, `You sent ${tx.amount} ${tx.asset} to ${toAddr}`, `Sent: ${tx.amount} ${tx.asset}\nTo: ${toAddr}${note}\nTransaction: ${tx.id}\nRecorded on Firmament Network.\n\nFIRM Wallet`);
     await receipt(payee, `${fromAddr} sent you ${tx.amount} ${tx.asset}`, `Received: ${tx.amount} ${tx.asset}\nFrom: ${fromAddr}${note}\nTransaction: ${tx.id}\nRecorded on Firmament Network.\n\nFIRM Wallet`);
     return tx;

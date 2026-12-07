@@ -183,6 +183,13 @@ export const ID_CLIENTS: Record<string, IdClient> = {
     app: "cumulus",
     origins: ["https://developer.infinitumcorporation.ai"],
   },
+  // Labyrinth *LBRNTH (InfinitumCorp/lbrnth-app): the browser workspace at lbrnth.app. A public client:
+  // PKCE, no secret. Grants are recorded under LBRNTH, the app id its repository consent uses.
+  lbrnth: {
+    name: "Labyrinth",
+    app: "LBRNTH",
+    origins: ["https://lbrnth.app", "https://www.lbrnth.app"],
+  },
   // Nøde: free community Wi-Fi (InfinitumCorp/node). A public product, so https only and no
   // loopback. Its access tokens carry aud "node", which the Nøde API checks.
   node: {

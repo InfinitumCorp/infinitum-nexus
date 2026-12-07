@@ -87,8 +87,9 @@ export function open(row: Sealed, key: Uint8Array, aad: (layer: "outer" | "inner
   const column = Buffer.from(row.tag);
   const ciphertext = Buffer.from(row.ciphertext);
   // v2 holds everything but the ciphertext in the nonce; v1 and the original hold the tag in the column.
-  if (raw[0] === V2) {
-    if (raw.length !== V2_HEADER_BYTES || column.length !== 0) throw new Error("Invalid encryption envelope");
+  // Dispatch on the whole shape, never on the first byte alone: an original envelope's nonce is a random
+  // 12-byte iv, so about 1 in 256 of them starts with 0x02 too.
+  if (raw.length === V2_HEADER_BYTES && raw[0] === V2 && column.length === 0) {
     const iv = raw.subarray(1, 1 + IV_BYTES);
     const tag1 = raw.subarray(1 + IV_BYTES, V2_HEADER_BYTES);
     return openV2(iv, tag1, ciphertext, keyMaterial(key), aad);

@@ -77,7 +77,8 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
     // And it keeps working on the rows.
     await after.pay(sam.cid, "alex@cumuluscloud.app", "USDC", "2", "Coffee");
     assert.equal((await after.wallets.balances(sam.cid)).USDC, "3");
-    assert.ok((await after.mail.view(alex.cid)).messages.some((m) => m.subject.includes("sent you 2 USDC")));
+    const alexMail = (await after.mail.view(alex.cid)).messages;
+    assert.ok(alexMail.some((m) => m.subject.includes("sent you 2 USDC")), `alex's mail: ${JSON.stringify(alexMail.map((m) => [m.folder, m.subject, m.at]))}`);
     assert.equal((await before.wallets.balances(sam.cid)).USDC, "5", "the old stores weren't touched");
   });
 

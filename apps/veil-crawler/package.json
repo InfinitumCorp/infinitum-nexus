@@ -11,6 +11,6 @@
   },
   "devDependencies": {
     "cf": "^1.0.0-rc.6",
-    "wrangler": "^4.169.0"
+    "wrangler": "^4.171.0"
   }
 }

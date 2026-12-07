@@ -85,7 +85,8 @@ export class CidLabyrinth {
     const direct = this.#cid.authenticate(token);
     const identity = direct ? { cid: direct.account.cid, org: this.#cid.organizationMembership(direct.account.cid), delegated: false } : this.#identity(token);
     return { cid: identity.cid, organization: identity.org ? { id: identity.org.id, name: identity.org.name, admin: identity.org.admin } : null, delegated: identity.delegated,
-      mirror: "mirror" in identity ? identity.mirror === true : false,
+      // Present only on mirror sessions, so every other session reply keeps its exact shape.
+      ...("mirror" in identity && identity.mirror === true ? { mirror: true as const } : {}),
       scopes: (["repo:read", "repo:write", "repo:admin"] as Scope[]).filter(scope => this.#cid.can(identity.cid, "LBRNTH", scope)) };
   }
   async createOrganization(token: string, name: string) {

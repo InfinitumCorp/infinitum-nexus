@@ -30,6 +30,17 @@ export interface CidAuthority {
   grant(cid: string, app: string, scopes: string[]): Promise<unknown>;
 }
 
+/**
+ * A mirror grant's parentSession. Mirror credentials (GitHub -> Labyrinth, RULES §11) are the one
+ * bearer not bound to a live CID session: they stay valid while their issuer is still a member of
+ * the organization, for at most MIRROR_DAYS, and can only list, create, branch, read history and commit.
+ */
+export const MIRROR_SESSION = "mirror:";
+export const MIRROR_DAYS = 90;
+export const MIRROR_ACTIONS: ReadonlySet<string> = new Set(["session", "list", "create", "branch", "history", "commit"]);
+const MIRROR_LABEL = /^[a-z0-9][a-z0-9._-]{0,39}$/;
+export const isMirrorGrant = (g: { parentSession: string }) => g.parentSession.startsWith(MIRROR_SESSION);
+
 /** A repository-only bearer grant. Only the SHA-256 of the bearer is ever a key. */
 export interface DelegationGrant { cid: string; orgId: string; parentSession: string; expires: number }
 export interface DelegationStore {
@@ -61,17 +72,21 @@ export class CidLabyrinth {
     if (typeof token !== "string" || !token || token.length > 512) throw new LabyrinthError("forbidden", "Cumulus ID sign-in required");
     const auth = this.#cid.authenticate(token);
     const delegated = token.startsWith("lbrnth_") ? this.#grants.get(this.#tokenHash(token)) : undefined;
-    const validDelegation = delegated && delegated.expires > this.#clock().getTime() && this.#cid.isSessionActive(delegated.cid, delegated.parentSession);
+    const mirror = !!delegated && isMirrorGrant(delegated);
+    // A mirror grant has no parent session: it lives while its issuer is a member of the same org (checked below).
+    const validDelegation = delegated && delegated.expires > this.#clock().getTime() && (mirror || this.#cid.isSessionActive(delegated.cid, delegated.parentSession));
     const actor = auth?.account.cid ?? (validDelegation ? delegated.cid : undefined);
     if (!actor) throw new LabyrinthError("forbidden", "Cumulus ID session expired or revoked");
     const org = this.#cid.organizationMembership(actor);
     if (!org || (delegated && org.id !== delegated.orgId)) throw new LabyrinthError("forbidden", "Client organization membership required");
-    return { cid: actor, org, parentSession: auth?.session.id ?? delegated!.parentSession, delegated: !auth };
+    return { cid: actor, org, parentSession: auth?.session.id ?? delegated!.parentSession, delegated: !auth, mirror: !auth && mirror };
   }
   session(token: string) {
     const direct = this.#cid.authenticate(token);
     const identity = direct ? { cid: direct.account.cid, org: this.#cid.organizationMembership(direct.account.cid), delegated: false } : this.#identity(token);
     return { cid: identity.cid, organization: identity.org ? { id: identity.org.id, name: identity.org.name, admin: identity.org.admin } : null, delegated: identity.delegated,
+      // Present only on mirror sessions, so every other session reply keeps its exact shape.
+      ...("mirror" in identity && identity.mirror === true ? { mirror: true as const } : {}),
       scopes: (["repo:read", "repo:write", "repo:admin"] as Scope[]).filter(scope => this.#cid.can(identity.cid, "LBRNTH", scope)) };
   }
   async createOrganization(token: string, name: string) {
@@ -89,12 +104,45 @@ export class CidLabyrinth {
     if (identity.delegated) throw new LabyrinthError("forbidden", "A direct Cumulus ID session is required to issue credentials");
     this.#lab.recordCredentialIssue(identity.cid, identity.org.id); // live plan, membership, read consent, no credential bytes in audit
     const now = this.#clock().getTime();
-    for (const [hash, grant] of [...this.#grants.entries()]) if (grant.expires <= now || !this.#cid.isSessionActive(grant.cid, grant.parentSession)) this.#grants.delete(hash);
+    for (const [hash, grant] of [...this.#grants.entries()]) if (grant.expires <= now || (!isMirrorGrant(grant) && !this.#cid.isSessionActive(grant.cid, grant.parentSession))) this.#grants.delete(hash);
     if (this.#grants.size >= 1000 || [...this.#grants.entries()].filter(([, g]) => g.parentSession === identity.parentSession).length >= 8) throw new LabyrinthError("capacity", "Repository credential capacity exceeded");
     const bearer = `lbrnth_${randomBytes(32).toString("base64url")}`;
     const expires = now + 15 * 60000;
     this.#grants.set(this.#tokenHash(bearer), { cid: identity.cid, orgId: identity.org.id, parentSession: identity.parentSession, expires });
     return { token: bearer, expiresAt: new Date(expires).toISOString() };
+  }
+  /**
+   * A mirror credential for CI (GitHub -> Labyrinth). Direct sign-in of a current org admin with
+   * repo:write only. Shown once; only its SHA-256 is stored. Lives MIRROR_DAYS, or until the issuer
+   * leaves the organization or an admin revokes it. Issuing is recorded in the audit chain.
+   */
+  issueMirrorToken(token: string, label: string): { token: string; label: string; expiresAt: string } {
+    const identity = this.#identity(token);
+    if (identity.delegated) throw new LabyrinthError("forbidden", "A direct Cumulus ID session is required to issue credentials");
+    if (!identity.org.admin) throw new LabyrinthError("forbidden", "Current CID organization admin required");
+    if (!this.#cid.can(identity.cid, "LBRNTH", "repo:write")) throw new LabyrinthError("forbidden", "Labyrinth write consent required");
+    if (typeof label !== "string" || !MIRROR_LABEL.test(label)) throw new LabyrinthError("invalid", "Mirror label: 1-40 lowercase letters, digits, '.', '_' or '-'");
+    const now = this.#clock().getTime();
+    const mirrors = [...this.#grants.entries()].filter(([, g]) => isMirrorGrant(g) && g.orgId === identity.org.id && g.expires > now);
+    if (mirrors.length >= 20 || this.#grants.size >= 1000) throw new LabyrinthError("capacity", "Mirror credential capacity exceeded; revoke unused ones");
+    this.#lab.recordCredentialIssue(identity.cid, identity.org.id);
+    const bearer = `lbrnth_mirror_${randomBytes(32).toString("base64url")}`;
+    const expires = now + MIRROR_DAYS * 86400000;
+    this.#grants.set(this.#tokenHash(bearer), { cid: identity.cid, orgId: identity.org.id, parentSession: `${MIRROR_SESSION}${label}`, expires });
+    return { token: bearer, label, expiresAt: new Date(expires).toISOString() };
+  }
+  /** Revoke the organization's mirror credentials (all of them, or those with one label). Org admins only. */
+  revokeMirrorTokens(token: string, label?: string): { revoked: number } {
+    const identity = this.#identity(token);
+    if (identity.delegated) throw new LabyrinthError("forbidden", "A direct Cumulus ID session is required to revoke credentials");
+    if (!identity.org.admin) throw new LabyrinthError("forbidden", "Current CID organization admin required");
+    if (label !== undefined && (typeof label !== "string" || !MIRROR_LABEL.test(label))) throw new LabyrinthError("invalid", "Invalid mirror label");
+    let revoked = 0;
+    for (const [hash, g] of [...this.#grants.entries()]) {
+      if (isMirrorGrant(g) && g.orgId === identity.org.id && (label === undefined || g.parentSession === `${MIRROR_SESSION}${label}`)) { this.#grants.delete(hash); revoked++; }
+    }
+    this.#lab.recordCredentialRevoke(identity.cid, identity.org.id);
+    return { revoked };
   }
   /** Explicit user consent, recorded by CID/Firmament; never grants a paid plan or a team role. */
   async consent(token: string, scopes: Scope[]) {

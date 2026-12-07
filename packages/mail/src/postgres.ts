@@ -170,7 +170,6 @@ export class PgMailRepository implements MailRepository {
       }
     }
     if (!envelope || typeof envelope !== "object" || !envelope.v) return null;
-    if (process.env.PROBE) console.log("DEC", JSON.stringify(stored).slice(0, 100), "keys", envelope ? Object.keys(envelope).join(",") : "none");
     try {
       const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
       return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
@@ -192,7 +191,6 @@ export class PgMailRepository implements MailRepository {
     const entries: unknown[] = Array.isArray(raw)
       ? raw
       : raw instanceof Map ? [...raw.values()] : Object.values(raw as Record<string, unknown>);
-    if (process.env.PROBE) { const e = entries[0]; console.log("ENTRY", typeof e, e && typeof e === "object" ? Object.keys(e as object).slice(0, 6).join(",") : JSON.stringify(e)?.slice(0, 40), "n=", entries.length); }
     // Each entry is a message, or the sealed envelope stored in its place; both are unwrapped here.
     const list: MailMessage[] = entries.map((v) => {
       if (v && typeof v === "object") return v as MailMessage; // a message, sealed or open
@@ -224,8 +222,9 @@ export class PgMailRepository implements MailRepository {
       if (!known || known.ord !== ord || known.json !== json) writes.push({ id: m.id, ord, m });
     }
     for (const w of writes) {
-      if (process.env.PROBE) console.log("WRITE", JSON.stringify(w.id), w.m.folder, JSON.stringify(w.m.subject));
-      const stored = this.#tunnel ? sealMailbox({ ...box, messages: [w.m] }, this.#tunnel).messages[0] : w.m;
+      // A sealing wrapper (cumulus rows) hands down routing fields plus `rowData`, already sealed: store it as is.
+      const rowData = (w.m as { rowData?: unknown }).rowData;
+      const stored = rowData !== undefined ? rowData : this.#tunnel ? sealMailbox({ ...box, messages: [w.m] }, this.#tunnel).messages[0] : w.m;
       await this.#db.query(
         `INSERT INTO ${this.#s}.mail_messages (cid, id, ord, folder, thread_id, at, data) VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (cid, id) DO UPDATE SET ord = EXCLUDED.ord, folder = EXCLUDED.folder, thread_id = EXCLUDED.thread_id, at = EXCLUDED.at, data = EXCLUDED.data`,

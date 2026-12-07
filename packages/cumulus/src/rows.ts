@@ -108,27 +108,21 @@ class SealedQuotaRepository extends PgQuotaRepository {
 /**
  * Mail through a sealing repository: every message is sealed for a row of its own, under the tunnel
  * too when there is one, so `data` is an IF512 envelope holding the tunnel's and nothing is readable.
- * A message unchanged since it was read keeps the envelope its row already has, so the row stays put.
+ * Routing fields (id, thread, folder, time) travel beside the sealed row, as the inner store's columns.
  */
 class SealedMailRepository implements MailRepository {
   readonly #inner: PgMailRepository;
   readonly #tunnel: CumulusTunnel | undefined;
   readonly #key: Buffer | undefined;
-  readonly #quote = new Map<string, string>();
-  readonly #quoteKey: Buffer;
   constructor(db: RowsQueryable, schema: string, tunnel: CumulusTunnel | undefined, key: Buffer | undefined) {
     this.#inner = new PgMailRepository({ db, schema, tunnel });
     this.#tunnel = tunnel;
     this.#key = key;
-    this.#quoteKey = rowMaterial((tunnel as unknown as { master?: Buffer } | undefined)?.master ?? Buffer.alloc(1), "quote");
   }
   async mailbox(cid: string) {
     const box = await this.#inner.mailbox(cid);
     if (!box) return undefined;
-    const messages = box.messages.map((m) => {
-      this.#quote.set(m.id, sealRow(m, this.#quoteKey));
-      return open<typeof m>(m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!;
-    });
+    const messages = box.messages.map((m) => open<typeof m>(m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!);
     return { ...box, messages } as StoredMailbox;
   }
   /** A message as the inner repository would store it: tunnel-sealed to its owner when there is a tunnel. */
@@ -136,17 +130,16 @@ class SealedMailRepository implements MailRepository {
     return this.#tunnel ? sealMailbox({ cid, messages: [message] } as StoredMailbox, this.#tunnel).messages[0]! : message;
   }
   async putMailbox(box: StoredMailbox) {
+    // The inner repository keeps id, thread, folder and time in their own columns (they were never
+    // sealed), so each message goes down as those routing fields plus its sealed row. Handing it the
+    // sealed string alone lost the id, and the inner store replaced every message with an
+    // "Encrypted message" stand-in and deleted the real rows.
     const messages = box.messages.map((m) => {
       const key = messageKey(this.#key, box.cid, m.id);
-      const quote = this.#quote.get(m.id);
-      if (quote !== undefined) {
-        // Seen this request: the same envelope, word for word, is the same row (no write upstream).
-        const stored = this.#stored(box.cid, m);
-        if (quote !== "" && sealRow(stored, this.#quoteKey) === quote) return seal(stored, key)!;
-      }
-      return seal(this.#stored(box.cid, m), key)!;
+      const rowData = seal(this.#stored(box.cid, m), key)!;
+      return { id: m.id, threadId: m.threadId, folder: m.folder, at: m.at, rowData };
     });
-    await this.#inner.putMailbox({ ...box, messages: messages as StoredMailbox["messages"] });
+    await this.#inner.putMailbox({ ...box, messages: messages as unknown as StoredMailbox["messages"] });
   }
   mailboxCids() {
     return this.#inner.mailboxCids();

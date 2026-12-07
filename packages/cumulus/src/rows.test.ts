@@ -14,6 +14,18 @@ import { saveCumulusStores } from "./persist.ts";
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import { createCumulus } from "./index.ts";
 import { backfillProductRows, parseRowProducts, productRepositories } from "./rows.ts";
+import { isSealedRow, openRow, sealRow } from "./row-seal.ts";
+
+describe("sealed rows", () => {
+  it("recognizes what sealRow writes, and nothing else", () => {
+    const material = randomBytes(64);
+    const sealed = sealRow({ hello: "world" }, material);
+    assert.ok(isSealedRow(sealed), "sealRow output is base64 and must still count as sealed");
+    assert.deepEqual(openRow(sealed, material, "row"), { hello: "world" });
+    for (const plain of ["IF512 is text", "SUY1", "", "{}", "plain text"]) assert.equal(isSealedRow(plain), false, plain);
+    assert.equal(isSealedRow({ v: 1 }), false);
+  });
+});
 
 describe("CUMULUS_ROWS parsing", () => {
   it("accepts the products and refuses anything else", () => {
@@ -78,7 +90,7 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
     await after.pay(sam.cid, "alex@cumuluscloud.app", "USDC", "2", "Coffee");
     assert.equal((await after.wallets.balances(sam.cid)).USDC, "3");
     const alexMail = (await after.mail.view(alex.cid)).messages;
-    assert.ok(alexMail.some((m) => m.subject?.includes("sent you 2 USDC")), `alex's mail: ${JSON.stringify(alexMail.map((m) => (typeof m === "string" ? `string:${(m as string).slice(0, 12)}` : `${Object.keys(m).sort().join(",")} | ${m.subject}`)))}`);
+    assert.ok(alexMail.some((m) => m.subject?.includes("sent you 2 USDC")), `alex's mail: ${JSON.stringify(alexMail.map((m) => (typeof m === "string" ? "(unopened row)" : m.subject)))}`);
     assert.equal((await before.wallets.balances(sam.cid)).USDC, "5", "the old stores weren't touched");
   });
 

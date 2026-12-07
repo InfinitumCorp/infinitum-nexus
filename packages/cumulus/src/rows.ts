@@ -15,7 +15,7 @@
  */
 import { MapQuotaRepository, PgQuotaRepository, migrateQuota, type QuotaRepository, type QuotaStore } from "@infinitum/cloud";
 import { PgWalletRepository, migrateWallet, type WalletRepository, type WalletStore } from "@infinitum/firm";
-import { PgMailRepository, migrateMail, sealMailbox, type CumulusTunnel, type MailMessage, type MailRepository, type OutboundMail, type PostOfficeStore, type StoredMailbox } from "@infinitum/mail";
+import { PgMailRepository, migrateMail, openMailbox, sealMailbox, type CumulusTunnel, type MailMessage, type MailRepository, type OutboundMail, type PostOfficeStore, type StoredMailbox } from "@infinitum/mail";
 import { isSealedRow, openRow, rowMaterial, sealRow } from "./row-seal.ts";
 
 /** "drive" (Cumulus://Drive metadata) is kept by the Mail app itself (apps/cumulus-mail workspace-postgres.ts). */
@@ -123,7 +123,11 @@ class SealedMailRepository implements MailRepository {
     const box = await this.#inner.mailbox(cid);
     if (!box) return undefined;
     const messages = box.messages.map((m) => open<typeof m>(m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!);
-    return { ...box, messages } as StoredMailbox;
+    const opened = { ...box, messages } as StoredMailbox;
+    // The inner store opened the tunnel layer before the row layer came off; open it now (a no-op for
+    // messages that are not tunnel-sealed).
+    if (this.#tunnel) openMailbox(opened, this.#tunnel, cid);
+    return opened;
   }
   /** A message as the inner repository would store it: tunnel-sealed to its owner when there is a tunnel. */
   #stored(cid: string, message: Parameters<PgMailRepository["putMailbox"]>[0]["messages"][number]) {

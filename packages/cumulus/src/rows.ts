@@ -122,7 +122,10 @@ class SealedMailRepository implements MailRepository {
   async mailbox(cid: string) {
     const box = await this.#inner.mailbox(cid);
     if (!box) return undefined;
-    const messages = box.messages.map((m) => open<typeof m>(m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!);
+    const messages = box.messages.map((m) => {
+      const row = (m as { rowData?: unknown }).rowData;
+      return open<typeof m>(row !== undefined ? row : m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!;
+    });
     const opened = { ...box, messages } as StoredMailbox;
     // The inner store opened the tunnel layer before the row layer came off; open it now (a no-op for
     // messages that are not tunnel-sealed).

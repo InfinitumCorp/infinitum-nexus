@@ -137,7 +137,11 @@ export class PgMailRepository implements MailRepository {
     const stored = await this.#db.query(`SELECT id, ord, data FROM ${this.#s}.mail_messages WHERE cid = $1 ORDER BY ord DESC`, [cid]);
     // Written before messages had rows: they move into rows on the next write.
     const fromRows = stored.rows.length > 0 || !legacy?.length;
-    const messages: MailMessage[] = fromRows ? stored.rows.map((r) => r.data as MailMessage) : legacy;
+    // A row a sealing wrapper wrote holds an opaque string: hand it back with its id column, so the
+    // wrapper can derive that message's key and open it.
+    const messages: MailMessage[] = fromRows
+      ? stored.rows.map((r) => (typeof r.data === "string" ? ({ id: r.id, rowData: r.data } as unknown as MailMessage) : (r.data as MailMessage)))
+      : legacy;
     const box = { ...meta, cid, messages } as StoredMailbox;
     if (this.#tunnel) openMailbox(box, this.#tunnel, cid);
     // Remember each message as the PostOffice sees it (opened), to write back only what changes.

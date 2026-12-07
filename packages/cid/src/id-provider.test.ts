@@ -22,6 +22,10 @@ describe("shared product clients", () => {
     assert.equal(idClientFor("scalvs", "https://scalvs.app.evil.example/"), null);
     assert.equal(idClientFor("cndctr", "http://cndctr.app/"), null);
     assert.equal(idClientFor("toString", "https://scalvs.app/"), null);
+    assert.ok(idClientFor("lbrnth", "https://lbrnth.app/"));
+    assert.equal(idClientFor("lbrnth", "http://lbrnth.app/"), null);
+    assert.equal(idClientFor("lbrnth", "https://lbrnth.app.evil.example/"), null);
+    assert.equal(idClientFor("lbrnth", "https://lbrnth.app/#repo"), null);
   });
 
   it("lets the Cumulus Apple app return only to its own callback", () => {

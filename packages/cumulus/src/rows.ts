@@ -157,19 +157,29 @@ class SealedMailRepository implements MailRepository {
   claimAddress(address: string, cid: string) {
     return this.#inner.claimAddress(address, cid);
   }
+  /** A job row as stored: routing fields readable beside the sealed job (`rowData`), or a plain job. */
+  #openJob(j: unknown, id?: string): OutboundMail | undefined {
+    if (j === null || j === undefined) return undefined;
+    const row = (j as { rowData?: unknown }).rowData;
+    const jobId = id ?? (j as { id?: string }).id ?? "";
+    return open<OutboundMail>(row !== undefined ? row : j, outboundKey(this.#key, jobId), `outbound ${jobId}`) ?? undefined;
+  }
   async outbound(id: string) {
-    return open<OutboundMail>(await this.#inner.outbound(id), outboundKey(this.#key, id), `outbound ${id}`) ?? undefined;
+    return this.#openJob(await this.#inner.outbound(id), id);
   }
   async putOutbound(job: OutboundMail) {
-    await this.#inner.putOutbound(seal(job, outboundKey(this.#key, job.id)) as OutboundMail);
+    const rowData = seal(job, outboundKey(this.#key, job.id));
+    if (typeof rowData !== "string") return this.#inner.putOutbound(job);
+    // The queue keys and filters on these (id, status, nextAttemptAt, claimedAt), so they stay readable;
+    // subject, body and recipients are only inside the sealed row.
+    const { id, fromCid, status, attempts, nextAttemptAt, claimedAt } = job;
+    await this.#inner.putOutbound({ id, fromCid, status, attempts, nextAttemptAt, claimedAt, rowData } as unknown as OutboundMail);
   }
   async openOutbound() {
-    const jobs = await this.#inner.openOutbound();
-    return Promise.all(jobs.map((j) => open<OutboundMail>(j, outboundKey(this.#key, j.id), `outbound ${j.id}`))) as Promise<OutboundMail[]>;
+    return (await this.#inner.openOutbound()).map((j) => this.#openJob(j)!);
   }
   async dueOutbound(now: string, staleBefore: string, limit: number) {
-    const jobs = await this.#inner.dueOutbound(now, staleBefore, limit);
-    return Promise.all(jobs.map((j) => open<OutboundMail>(j, outboundKey(this.#key, j.id), `outbound ${j.id}`))) as Promise<OutboundMail[]>;
+    return (await this.#inner.dueOutbound(now, staleBefore, limit)).map((j) => this.#openJob(j)!);
   }
   hasMailbox(cid: string) {
     return this.#inner.hasMailbox(cid);

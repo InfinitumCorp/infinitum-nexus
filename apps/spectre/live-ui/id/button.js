@@ -83,10 +83,10 @@
   const current = () => { const s = store.get(KEY); if (s && s.until > Date.now()) return s; if (s) store.set(KEY, null); return null; };
 
   const CSS = `.cid-wrap{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;font:inherit;color:inherit}
-.cid-btn{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1;cursor:pointer;border-radius:0;white-space:nowrap}
-.cid-btn:hover,.cid-btn:focus-visible{outline:2px solid #2454dd;outline-offset:2px}
+.cid-btn{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 14px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1;cursor:pointer;border-radius:12px;white-space:nowrap}
+.cid-btn:hover,.cid-btn:focus-visible{outline:2px solid #111820;outline-offset:2px}
 .cid-who{font-size:14px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cid-err{color:#b3261e;font-size:13px;flex-basis:100%}`;
+.cid-err{color:#111820;font-weight:700;font-size:13px;flex-basis:100%}`;
 
   const button = (label, onClick) => {
     const b = document.createElement("button");

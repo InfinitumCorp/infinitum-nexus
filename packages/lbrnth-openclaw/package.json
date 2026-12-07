@@ -22,7 +22,7 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
-    "typebox": "1.4.7"
+    "typebox": "1.4.8"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

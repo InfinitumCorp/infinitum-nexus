@@ -35,8 +35,11 @@ const MASTER_BYTES = 64;
 const PURPOSE = "infinitum/cumulus/row";
 
 /** True when `value` is a sealed row (rather than row JSON written before sealing). */
+/** sealRow's output is base64 of MAGIC|version|..., so it starts with base64("IF512"), not the text "IF512". */
+const MAGIC_B64 = MAGIC.toString("base64").slice(0, 6); // "SUY1MT": the first 4 bytes, fully determined
 export function isSealedRow(value: unknown): boolean {
-  return typeof value === "string" && value.startsWith(MAGIC.toString("ascii"));
+  if (typeof value !== "string" || !value.startsWith(MAGIC_B64)) return false;
+  return Buffer.from(value.slice(0, 8), "base64").subarray(0, MAGIC.length).equals(MAGIC);
 }
 
 /**

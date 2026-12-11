@@ -1,0 +1,21 @@
+{
+  "name": "@infinitum/inf512",
+  "version": "0.1.0",
+  "description": "inf512-v1 frozen envelope (INF5 | GCM / XTS+HMAC, HKDF-SHA-512) re-exported from third_party/inf512-v1",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "@types/node": "^26.6.11"
+  }
+}

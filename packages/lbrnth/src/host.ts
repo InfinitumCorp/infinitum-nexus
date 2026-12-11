@@ -2,6 +2,7 @@ import { createHash, hkdfSync } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CidLabyrinth } from "./auth.ts";
 import type { CidAuthority, DelegationGrant, DelegationStore } from "./auth.ts";
+import { isMirrorGrant } from "./auth.ts";
 import { CidDirectoryError } from "./directory.ts";
 import type { CidDirectory, DirectoryOrg } from "./directory.ts";
 import { LABYRINTH_HTTP_LIMIT, labyrinthCommand, labyrinthErrorStatus, labyrinthToken } from "./http.ts";
@@ -135,9 +136,16 @@ export class LabyrinthHost {
     if (token.startsWith("lbrnth_")) {
       const grant = delegations.get(sha256(token));
       if (!grant || grant.expires <= now.getTime()) return null;
-      const s = await directory.session(grant.cid, grant.parentSession);
-      if (!s.active) return null;
-      view = { token, actor: grant.cid, sessionId: grant.parentSession, direct: false, sessionActive: true, org: s.organization, scopes: s.scopes, others: new Map(), entitled: false };
+      if (isMirrorGrant(grant)) {
+        // No parent session: the issuer must still be a member of the org the mirror was issued for.
+        const org = await directory.membership(grant.cid);
+        if (!org || org.id !== grant.orgId) return null;
+        view = { token, actor: grant.cid, sessionId: grant.parentSession, direct: false, sessionActive: true, org, scopes: ["repo:read", "repo:write"], others: new Map(), entitled: false };
+      } else {
+        const s = await directory.session(grant.cid, grant.parentSession);
+        if (!s.active) return null;
+        view = { token, actor: grant.cid, sessionId: grant.parentSession, direct: false, sessionActive: true, org: s.organization, scopes: s.scopes, others: new Map(), entitled: false };
+      }
     } else {
       const id = await directory.resolve(token);
       if (!id) return null;

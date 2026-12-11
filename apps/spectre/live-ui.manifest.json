@@ -5,8 +5,8 @@
     {
       "path": "/app.css",
       "urlPath": "/app.css",
-      "sha256": "bf7ca1a7307b27b33080c5a1cddff929931df4795ba2057998cc224f0334d4fb",
-      "bytes": 16417,
+      "sha256": "f01b2cfbcab4310ff0aa25d5eb26467bc84924168058c06b5f59d64f3fdaad34",
+      "bytes": 19240,
       "contentType": "text/css",
       "refs": []
     },
@@ -40,16 +40,16 @@
     {
       "path": "/brand.css",
       "urlPath": "/brand.css",
-      "sha256": "8019f5f262a3901fbd90d03a57ed99a61167e49d75b1ed4681e6c08036102900",
-      "bytes": 2602,
+      "sha256": "1f0c85e3ea281378783ba8425f7e7406769bf6d8f68217d7216ba094b03f3807",
+      "bytes": 3283,
       "contentType": "text/css",
       "refs": []
     },
     {
       "path": "/embed.css",
       "urlPath": "/embed.css",
-      "sha256": "e5c0d29ff74f378429909faf247f4b07e26a8c06dee6494680416d0e0235155b",
-      "bytes": 2620,
+      "sha256": "6f9d0199bb70758ade2f5b009fc567502bd57c51231e5e45966c17b5471c898c",
+      "bytes": 3167,
       "contentType": "text/css",
       "refs": []
     },
@@ -134,8 +134,8 @@
     {
       "path": "/id/button.js",
       "urlPath": "/id/button.js",
-      "sha256": "2695d2c342bf8fb5b1b4d9ab19cb004a37d99e1e891c4b4fe81237d0c90c11ab",
-      "bytes": 7087,
+      "sha256": "f8570fcebcdba40580fb884f6d89be695610e9bf522781cf5f675e88e8dd3dd8",
+      "bytes": 7106,
       "contentType": "text/javascript",
       "refs": []
     },
@@ -202,8 +202,8 @@
     {
       "path": "/id/bar.js",
       "source": "apps/spectre/public/id/bar.js",
-      "sha256": "6f66396b77bc5c509b40dfa669cb84f9232df0cda2e3698bc5d3e0d3137e93c8",
-      "bytes": 15843,
+      "sha256": "f408bc2104310c6a43b3bb92b2adb7af9c1dfa2e2d3a5ec9ceb30cbee70c89b5",
+      "bytes": 16147,
       "contentType": "text/javascript",
       "note": "The Cumulus account bar that Drive, Exchange and ARCHITECT load from this host. The live host answered 404 for it (see excluded); embedded from the repository so the next deploy serves it."
     },

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync } from "node:fs";
 /**
   version bigint NOT NULL DEFAULT 1,
  * owner, aliases, tasks, contacts, Clean state), per message (mail_messages), per address or alias
@@ -138,13 +137,10 @@ export class PgMailRepository implements MailRepository {
     const stored = await this.#db.query(`SELECT id, ord, data FROM ${this.#s}.mail_messages WHERE cid = $1 ORDER BY ord DESC`, [cid]);
     // Written before messages had rows: they move into rows on the next write.
     const fromRows = stored.rows.length > 0 || !legacy?.length;
-    // The row id rides along on the data, so a caller that seals whole rows can derive its key.
+    // A row a sealing wrapper wrote holds an opaque string: hand it back with its id column, so the
+    // wrapper can derive that message's key and open it.
     const messages: MailMessage[] = fromRows
-      ? stored.rows.map((r) => {
-        // `data` may be the row's own JSON or the caller's sealed text; the id column always rides along.
-        const data = typeof r.data === "string" ? { row: r.data } : (r.data as object);
-        return Object.assign(data, { id: r.id }) as MailMessage;
-      })
+      ? stored.rows.map((r) => (typeof r.data === "string" ? ({ id: r.id, rowData: r.data } as unknown as MailMessage) : (r.data as MailMessage)))
       : legacy;
     const box = { ...meta, cid, messages } as StoredMailbox;
     if (this.#tunnel) openMailbox(box, this.#tunnel, cid);
@@ -160,29 +156,13 @@ export class PgMailRepository implements MailRepository {
    * messages that changed since they were read are written (sealed one by one with a tunnel), and
    * only removed ones are deleted.
    */
-  /** Does this look like a sealed envelope rather than a message? An envelope has these and no id. */
-  #isEnvelope(record: Record<string, unknown>): boolean {
-    return typeof record.v === "number" && typeof record.from === "string" && typeof record.ct === "string" && typeof record.id !== "string";
-  }
-
-  /** Open an envelope that arrived as an object (a stored entry). Null when it can't be read. */
-  #decodeEnvelope(envelope: SealedEnvelope): MailMessage | null {
-    const tunnel = this.#tunnel;
-    if (!tunnel || !envelope?.v) return null;
-    try {
-      const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
-      return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
-    } catch (e) {
-      return null;
-    }
-  }
-
   /**
-   * A message stored as the sealed envelope itself, serialised (JSON, base64 of JSON, or the raw
-   * ciphertext bytes held in a one-byte-per-character string), opened with this mailbox's tunnel.
-   * Null when it can't be read (no tunnel, or a foreign key).
+   * A message stored as the sealed envelope itself, opened with this mailbox's tunnel. Null when it
+   * can't be read (no tunnel, or a foreign key): the row keeps the envelope as its data.
    */
   #decodeMessage(stored: string): MailMessage | null {
+    const tunnel = this.#tunnel;
+    if (!tunnel) return null;
     let envelope: SealedEnvelope | null = null;
     try {
       envelope = JSON.parse(stored) as SealedEnvelope;
@@ -193,18 +173,14 @@ export class PgMailRepository implements MailRepository {
         return null;
       }
     }
-    return this.#decodeEnvelope(envelope);
+    if (!envelope || typeof envelope !== "object" || !envelope.v) return null;
+    try {
+      const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
+      return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
+    } catch {
+      return null;
+    }
   }
-  /**
-   * The raw `IF512` bytes of a message stored as ciphertext text: each character is one byte, so it
-   * is read back as latin1. Kept as the stored data, which is what the reader opens.
-   */
-  #cipherMessage(stored: string, subject = "Encrypted message"): MailMessage {
-    const id = `m-${createHash("sha256").update(stored).digest("hex").slice(0, 20)}`;
-    const at = new Date().toISOString();
-    return { id, threadId: id, folder: "inbox", from: { name: "", email: "" }, to: [], cc: [], subject, body: Buffer.from(stored, "latin1").toString("base64"), at, unread: true, starred: false, labels: [] };
-  }
-
   /** Routing-only stand-in for a message whose envelope could not be opened here. */
   #bareMessage(box: StoredMailbox, stored: string): MailMessage {
     // The id must be stable across writes, or the same message would be deleted and re-added.
@@ -219,28 +195,14 @@ export class PgMailRepository implements MailRepository {
     const entries: unknown[] = Array.isArray(raw)
       ? raw
       : raw instanceof Map ? [...raw.values()] : Object.values(raw as Record<string, unknown>);
-    // Each entry is a message, a message shape with its content sealed, or the bare envelope; all
-    // three are reduced to a message here. An envelope is recognised by its own fields, not by `id`,
-    // so an index-keyed envelope (a spread of one) can't pass itself off as a message.
+    // Each entry is a message, or the sealed envelope stored in its place; both are unwrapped here.
     const list: MailMessage[] = entries.map((v) => {
+      if (v && typeof v === "object") return v as MailMessage; // a message, sealed or open
       if (typeof v === "string") {
-        // A row sealed by the caller (RowsMailStore) keeps its text and travels with its id.
-        if (v.startsWith("IF512")) return { row: v } as unknown as MailMessage;
         const opened = this.#decodeMessage(v);
-        return opened ?? this.#cipherMessage(v);
+        if (opened) return opened;
       }
-      if (!v || typeof v !== "object") return this.#bareMessage(box, JSON.stringify(v));
-      const record = v as Record<string, unknown>;
-      if (this.#isEnvelope(record)) {
-        const opened = this.#decodeEnvelope(record as unknown as SealedEnvelope);
-        return opened ?? this.#bareMessage(box, JSON.stringify(v));
-      }
-      if (typeof record.row === "string" && typeof record.id === "string") {
-        // Row-sealed by the caller, which owns the key: the text and its id go through untouched.
-        return v as unknown as MailMessage;
-      }
-      if (typeof record.id === "string") return v as MailMessage;
-      return this.#bareMessage(box, JSON.stringify(v));
+      return this.#bareMessage(box, typeof v === "string" ? v : JSON.stringify(v));
     });
     await this.#db.query(
       `INSERT INTO ${this.#s}.mail_mailboxes (cid, version, data) VALUES ($1, 1, $2)
@@ -264,13 +226,9 @@ export class PgMailRepository implements MailRepository {
       if (!known || known.ord !== ord || known.json !== json) writes.push({ id: m.id, ord, m });
     }
     for (const w of writes) {
-      // A caller-sealed row is already the payload; anything else is sealed here when a tunnel exists.
-      const bare = { ...(w.m as unknown as Record<string, unknown>) };
-      const callerSealed = typeof bare.row === "string";
-      const stored = callerSealed ? bare : (() => {
-        delete bare.row;
-        return this.#tunnel ? sealMailbox({ ...box, messages: [bare as never] }, this.#tunnel).messages[0] : bare;
-      })();
+      // A sealing wrapper (cumulus rows) hands down routing fields plus `rowData`, already sealed: store it as is.
+      const rowData = (w.m as { rowData?: unknown }).rowData;
+      const stored = rowData !== undefined ? rowData : this.#tunnel ? sealMailbox({ ...box, messages: [w.m] }, this.#tunnel).messages[0] : w.m;
       await this.#db.query(
         `INSERT INTO ${this.#s}.mail_messages (cid, id, ord, folder, thread_id, at, data) VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (cid, id) DO UPDATE SET ord = EXCLUDED.ord, folder = EXCLUDED.folder, thread_id = EXCLUDED.thread_id, at = EXCLUDED.at, data = EXCLUDED.data`,
@@ -293,7 +251,6 @@ export class PgMailRepository implements MailRepository {
   async attachmentInUse(id: string): Promise<boolean> {
     if (this.#tunnel) return true;
     const probe = JSON.stringify([{ id }]);
-
     const { rows } = await this.#db.query(
       `SELECT EXISTS (SELECT 1 FROM ${this.#s}.mail_messages WHERE data->'attachments' @> $1::jsonb)
            OR EXISTS (SELECT 1 FROM ${this.#s}.mail_mailboxes b, jsonb_array_elements(coalesce(b.data->'messages', '[]')) m WHERE m->'attachments' @> $1::jsonb)
@@ -380,22 +337,17 @@ export class PgMailRepository implements MailRepository {
   }
 
   async putOutbound(job: OutboundMail): Promise<void> {
-    // A row-sealed job arrives as ciphertext text where the columns live; the id travels beside it.
-    const sealedJob = typeof job === "string";
-    const id = sealedJob ? (job as unknown as { id?: string }).id : job.id;
-    const status = sealedJob ? (job as unknown as { status?: string }).status : job.status;
-    await this.#syncKeys((sealedJob ? (job as unknown as { fromCid?: string }).fromCid : job.fromCid)!);
+    await this.#syncKeys(job.fromCid);
     await this.#db.query(
       `INSERT INTO ${this.#s}.mail_outbound (id, status, data) VALUES ($1, $2, $3)
        ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data`,
-      [id, status, JSON.stringify(this.#sealJob(job))],
+      [job.id, job.status, JSON.stringify(this.#sealJob(job))],
     );
   }
 
   async openOutbound(): Promise<OutboundMail[]> {
-    const { rows } = await this.#db.query(`SELECT id, status, data FROM ${this.#s}.mail_outbound WHERE status IN ('queued', 'sending') ORDER BY seq`);
-    // The id and status columns ride along, so a caller that seals whole rows keeps both.
-    return Promise.all(rows.map((r) => ({ ...(this.#openJob(r.data) as object), id: r.id, status: r.status }) as OutboundMail));
+    const { rows } = await this.#db.query(`SELECT data FROM ${this.#s}.mail_outbound WHERE status IN ('queued', 'sending') ORDER BY seq`);
+    return Promise.all(rows.map((r) => this.#openJob(r.data)));
   }
 
   async dueOutbound(now: string, staleBefore: string, limit: number): Promise<OutboundMail[]> {

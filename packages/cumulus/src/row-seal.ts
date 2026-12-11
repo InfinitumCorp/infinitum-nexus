@@ -1,4 +1,3 @@
-import { appendFileSync } from "node:fs";
 /**
  * Row payloads sealed with 512-bit keys (the relational rows of rows.ts and remote-rows.ts).
  *
@@ -35,11 +34,12 @@ const MASTER_BYTES = 64;
 /** Mixed into every derivation, so a row key never doubles as a key used elsewhere. */
 const PURPOSE = "infinitum/cumulus/row";
 
-/** True when `value` is a sealed row: the `IF512` text itself, or its base64 (both are written). */
+/** True when `value` is a sealed row (rather than row JSON written before sealing). */
+/** sealRow's output is base64 of MAGIC|version|..., so it starts with base64("IF512"), not the text "IF512". */
+const MAGIC_B64 = MAGIC.toString("base64").slice(0, 6); // "SUY1MT": the first 4 bytes, fully determined
 export function isSealedRow(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  if (value.startsWith(MAGIC.toString("ascii"))) return true;
-  return Buffer.from(value.slice(0, 12), "base64").subarray(0, MAGIC.length).toString("ascii") === MAGIC.toString("ascii");
+  if (typeof value !== "string" || !value.startsWith(MAGIC_B64)) return false;
+  return Buffer.from(value.slice(0, 8), "base64").subarray(0, MAGIC.length).equals(MAGIC);
 }
 
 /**
@@ -73,15 +73,13 @@ export function sealRow(value: unknown, material: Buffer): string {
 /** Open {@link sealRow}. Plaintext rows (no magic) come back as they are. */
 export function openRow<T>(value: unknown, material: Buffer, what: string): T {
   if (typeof value !== "string" || !isSealedRow(value)) return value as T;
-  // Both forms are written: the raw `IF512` text and its base64.
-  const raw = value.startsWith(MAGIC.toString("ascii")) ? Buffer.from(value, "latin1") : Buffer.from(value, "base64");
+  const raw = Buffer.from(value, "base64");
   const version = raw[5];
   if (version === VERSION) {
     const salt = raw.subarray(6, 6 + SALT_BYTES);
     const { k1, k2 } = layerKeys(material, salt);
     try {
-      const openedJson = openBytes(raw.subarray(6 + SALT_BYTES), k1, k2).toString("utf8");
-      return JSON.parse(openedJson) as T;
+      return JSON.parse(openBytes(raw.subarray(6 + SALT_BYTES), k1, k2).toString("utf8")) as T;
     } catch {
       throw new Error(`${what} couldn't be opened: altered, or sealed with another master key`);
     }

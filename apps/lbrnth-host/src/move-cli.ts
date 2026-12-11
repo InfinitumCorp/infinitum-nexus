@@ -5,6 +5,8 @@ import { postgresDatabase } from "./pg.ts";
 /**
  * Copy Labyrinth organizations from this host's database to another hosted Labyrinth
  * (Russia server -> US host on Supabase), re-encrypted under the target's master key.
+ * Also the way to move a host from a legacy 32-byte master key to a 64-byte (512-bit) one:
+ * copy into a fresh database under the new key, then point the host at it.
  * Runs ON the source server: its master key never leaves it.
  *
  *   SOURCE_ENV_FILE        default /etc/lbrnth/env (LBRNTH_MASTER_KEY, DATABASE_URL of this host)
@@ -25,9 +27,11 @@ function readEnvFile(path: string): Record<string, string> {
   return out;
 }
 
-function masterKey(encoded: string, what: string): Uint8Array {
+export function masterKey(encoded: string, what: string): Uint8Array {
   const key = Buffer.from(encoded.trim(), "base64");
-  if (key.length !== 32 || key.toString("base64") !== encoded.trim()) throw new Error(`${what} must be a canonical base64 32-byte key`);
+  if ((key.length !== 64 && key.length !== 32) || key.toString("base64") !== encoded.trim()) {
+    throw new Error(`${what} must be a canonical base64 64-byte (512-bit) key, or a legacy 32-byte one`);
+  }
   return new Uint8Array(key);
 }
 

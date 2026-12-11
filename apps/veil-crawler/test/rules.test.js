@@ -22,6 +22,10 @@ Crawl-delay: 7
   assert.equal(isAllowed(r, "/private/ok/1"), true);
   assert.equal(isAllowed(r, "/a.php"), false);
   assert.equal(isAllowed(r, "/a.php?x=1"), true);
+  // "$" in the middle is a literal dollar; only a trailing one anchors.
+  assert.equal(isAllowed(parseRobots("User-agent: *\nDisallow: /price$usd\n"), "/price$usd/x"), false);
+  assert.equal(isAllowed(parseRobots("User-agent: *\nDisallow: /price$usd\n"), "/priceXusd/x"), true);
+  assert.equal(isAllowed(parseRobots("User-agent: *\nDisallow: /price$usd$\n"), "/price$usd/x"), true);
   const star = parseRobots("User-agent: *\nDisallow: /search\nDisallow:\n");
   assert.equal(isAllowed(star, "/search?q=1"), false);
   assert.equal(isAllowed(star, "/about"), true);

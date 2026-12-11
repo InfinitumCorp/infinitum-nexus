@@ -13,14 +13,15 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types $(find src -name \"*.test.ts\" 2>/dev/null || true)"
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@infinitum/cid": "workspace:*",
     "@infinitum/firmament": "workspace:*",
     "@infinitum/lbrnth-client": "workspace:*",
     "pg": "^8.23.1",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/geo-dat": "workspace:*",
+    "@infinitum/if512": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

@@ -11,6 +11,11 @@ export const HEADER_BYTES = 98;
 export const MSG_ID_BYTES = 16;
 export const MAX_PAYLOAD = 4096;
 export const MAX_TTL = 32;
+/**
+ * Bits allowed in the `flags` byte. Only the MIL bit (0x01) is defined; every other bit must be clear,
+ * so a receiver still refuses flags it does not understand.
+ */
+export const FLAGS_ALLOWED = 0x01;
 
 export const PacketType = { Data: 1, Receipt: 2 } as const;
 export type PacketType = (typeof PacketType)[keyof typeof PacketType];
@@ -19,6 +24,8 @@ export const BROADCAST: Uint8Array = new Uint8Array(PUBLIC_KEY_BYTES);
 
 export interface Packet {
   type: PacketType;
+  /** Signed flags byte; `FLAG_MIL` marks a MIL packet. */
+  flags: number;
   ttl: number;
   hops: number;
   msgId: Uint8Array;
@@ -33,6 +40,7 @@ export class PacketError extends Error {}
 
 export interface BuildOptions {
   type?: PacketType;
+  flags?: number;
   ttl?: number;
   timestamp?: number;
   msgId?: Uint8Array;
@@ -45,8 +53,12 @@ export function buildPacket(identity: Identity, dst: Uint8Array, payload: Uint8A
   if (!Number.isInteger(ttl) || ttl < 0 || ttl > MAX_TTL) throw new PacketError(`ttl must be 0..${MAX_TTL}`);
   const msgId = opts.msgId ?? new Uint8Array(randomBytes(MSG_ID_BYTES));
   if (msgId.length !== MSG_ID_BYTES) throw new PacketError("msgId must be 16 bytes");
+  const flags = opts.flags ?? 0;
+  if (!Number.isInteger(flags) || flags < 0 || flags > 0xff) throw new PacketError("flags must be 0..255");
+  if ((flags & ~FLAGS_ALLOWED) !== 0) throw new PacketError("reserved flags set");
   const packet: Packet = {
     type: opts.type ?? PacketType.Data,
+    flags,
     ttl,
     hops: 0,
     msgId,
@@ -82,7 +94,7 @@ function writeHeader(buf: Uint8Array, p: Packet, ttl: number, hops: number) {
   buf[1] = MAGIC_1;
   buf[2] = VERSION;
   buf[3] = p.type;
-  buf[4] = 0;
+  buf[4] = p.flags ?? 0;
   buf[5] = ttl;
   buf[6] = hops;
   buf[7] = 0;
@@ -100,7 +112,8 @@ export function decodePacket(bytes: Uint8Array): Packet {
   if (bytes[2] !== VERSION) throw new PacketError(`unsupported version ${bytes[2]}`);
   const type = bytes[3];
   if (type !== PacketType.Data && type !== PacketType.Receipt) throw new PacketError(`unknown type ${type}`);
-  if (bytes[4] !== 0 || bytes[7] !== 0) throw new PacketError("reserved bits set");
+  // The flags byte keeps its "reserved" contract for every bit except the defined ones.
+  if ((bytes[4]! & ~FLAGS_ALLOWED) !== 0 || bytes[7] !== 0) throw new PacketError("reserved bits set");
   const ttl = bytes[5]!;
   if (ttl > MAX_TTL) throw new PacketError("ttl too large");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -111,6 +124,7 @@ export function decodePacket(bytes: Uint8Array): Packet {
   if (!Number.isSafeInteger(timestamp)) throw new PacketError("bad timestamp");
   return {
     type,
+    flags: bytes[4]!,
     ttl,
     hops: bytes[6]!,
     msgId: bytes.slice(8, 24),

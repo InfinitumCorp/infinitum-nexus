@@ -69,14 +69,14 @@ public class MainActivity extends Activity {
     static final int FG = Color.parseColor("#111820");
     static final int MUTED = Color.parseColor("#52606b");
     // Phase I browser frame (veil-prototype/static/shell.css).
-    static final int QUIET = Color.parseColor("#5f6670");
-    static final int RULE = Color.parseColor("#e3e4e8");
-    static final int OMNI = Color.parseColor("#eef0f3");
-    static final int HOVER = Color.parseColor("#f3f3f5");
-    static final int FOCUS = Color.parseColor("#1f5fd6");
-    static final int ACCENT = Color.parseColor("#5b3fd1");
-    static final int GOOD = Color.parseColor("#1a7f37");
-    static final int BAD = Color.parseColor("#c62828");
+    static final int QUIET = Color.parseColor("#52606b");
+    static final int RULE = Color.parseColor("#d6dce1");
+    static final int OMNI = Color.parseColor("#e9ecef");
+    static final int HOVER = Color.parseColor("#f4f6f8");
+    static final int FOCUS = Color.parseColor("#111820");
+    static final int ACCENT = Color.parseColor("#111820");
+    static final int GOOD = Color.parseColor("#111820");
+    static final int BAD = Color.parseColor("#000000");
 
     /** What VEIL can't see. Same statement as the extension and the web app. */
     static final String PRIVACY_STATEMENT = "Every check runs on this phone. VEIL doesn't send your pages, searches, passwords, forms or downloads anywhere, keeps no browsing history, and can't see what you do in other apps.";
@@ -651,8 +651,8 @@ public class MainActivity extends Activity {
         tor.setGravity(Gravity.CENTER);
         tor.setPadding(dp(9), 0, dp(9), 0);
         android.graphics.drawable.StateListDrawable torBg = new android.graphics.drawable.StateListDrawable();
-        torBg.addState(new int[]{android.R.attr.state_pressed}, rounded(HOVER, RULE, 4));
-        torBg.addState(new int[]{}, rounded(BG, RULE, 4));
+        torBg.addState(new int[]{android.R.attr.state_pressed}, rounded(HOVER, RULE, 12));
+        torBg.addState(new int[]{}, rounded(BG, RULE, 12));
         tor.setBackground(torBg);
         tor.setClickable(true);
         tor.setOnClickListener(v -> torTapped());
@@ -958,7 +958,7 @@ public class MainActivity extends Activity {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(12), dp(10), dp(4), dp(10));
-                row.setBackground(rounded(t == web ? HOVER : BG, RULE, 6));
+                row.setBackground(rounded(t == web ? HOVER : BG, RULE, 12));
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 rlp.topMargin = rlp.bottomMargin = dp(4);
                 row.setLayoutParams(rlp);

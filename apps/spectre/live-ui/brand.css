@@ -9,10 +9,16 @@
 :root {
   /* Color — copied from the site's :root */
   --ink: #111820;    /* primary text, wordmarks */
+  --ink-2: #232c36;
   --muted: #52606b;  /* secondary text, labels */
   --line: #d6dce1;   /* borders, dividers (1px) */
-  --accent: #2454dd; /* links, focus, primary action only */
-  --paper: #ffffff;  /* background — always white */
+  --hairline: #ebeff2;
+  --subtle: #f4f6f8;
+  --accent-soft: #e9ecef;
+  --accent: #111820; /* accent is ink: black, white, grey only */
+  --paper: #ffffff;  /* background */
+  --mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-pill: 999px;
   --m-ease: cubic-bezier(.22, 1, .36, 1);
 
   /* Type */
@@ -39,7 +45,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .h3 { font-size: 22px; font-weight: 400; line-height: 1.3; }
 .lead { font-size: 18px; letter-spacing: -0.015em; }
 .body { font-size: 16px; }
-.label { font-size: 12px; color: var(--muted); }
+.label { font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; line-height: 16px; color: var(--muted); }
 
 /*
  * Product logos are text wordmarks: the product name in the brand font,
@@ -61,16 +67,32 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ™ and ® — small, raised, regular weight. Exactly the site's rule. */
 sup.tm {
-  font-size: 0.38em;
+  font-size: 0.42em;
   vertical-align: super;
   line-height: 0;
   margin-left: 0.08em;
   letter-spacing: 0;
   font-weight: 400;
+  opacity: .55;
 }
 /* In small running text the mark is larger so it stays legible (site: .pillars .tm etc.). */
 .label .tm, .small .tm, .muted .tm, .tm-legible .tm { font-size: 0.65em; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e7edf2;
+    --ink-2: #c5ced6;
+    --muted: #9aa6b2;
+    --line: #2c3640;
+    --hairline: #232c36;
+    --subtle: #1a2128;
+    --accent-soft: #232c36;
+    --accent: #e7edf2;
+    --paper: #0e1216;
+    color-scheme: dark;
+  }
 }

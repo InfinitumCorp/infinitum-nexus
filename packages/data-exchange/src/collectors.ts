@@ -11,7 +11,8 @@
  */
 import type { ProductId } from "./types.ts";
 import type { DataExchange } from "./index.ts";
-import { ConsentRequiredError } from "./index.ts";
+import { ConsentRequiredError, DATA_LICENSING } from "./index.ts";
+import { blockedReason, emptySupply, offerText, offerUses, type Supply, type SupplySource } from "./supply.ts";
 
 export interface CollectorResult {
   datasetId?: string;
@@ -21,11 +22,59 @@ export interface CollectorResult {
 export abstract class ProductCollector {
   abstract product: ProductId;
   protected dx: DataExchange;
-  constructor(dx: DataExchange) {
+  /** Where the collector reads the owner's harvest catalogue, when the host wires one. */
+  supply?: SupplySource;
+  constructor(dx: DataExchange, supply?: SupplySource) {
     this.dx = dx;
+    this.supply = supply;
   }
 
   abstract collect(cid: string, opts?: Record<string, unknown>): Promise<CollectorResult> | CollectorResult;
+
+  /** The owner's supply for this product, or an empty one when nothing is wired. */
+  protected async from(cid: string): Promise<Supply> {
+    return (await this.supply?.(cid, this.product)) ?? emptySupply(this.product);
+  }
+
+  /**
+   * The licence path for a supplied catalogue: gate first, then one dataset carrying the real uses.
+   * A catalogue that cannot be listed returns a `skippedReason` instead.
+   */
+  async offerVerified(
+    cid: string,
+    base: {
+      title: string;
+      description: string;
+      schema: string;
+      privacyLevel: "anonymized" | "pseudonymized" | "aggregated";
+      licenseTerms: string;
+      priceUsd: number;
+    },
+  ): Promise<CollectorResult> {
+    // Consent first, exactly as `packageDataset` does: no grant, no packaging.
+    const granted = this.dx.consent.findActive(cid, this.product, DATA_LICENSING);
+    if (!granted) return { skippedReason: "consent_required" };
+    const supply = await this.from(cid);
+    const blocked = blockedReason(supply);
+    if (blocked) return { skippedReason: blocked };
+    const result = await this.dx.packageVerified({
+      cid,
+      product: this.product,
+      uses: offerUses(supply) as never,
+      sizeEstimate: supply.catalogue.reduce((n, p) => n + p.byteSize, 0) || 1,
+      title: base.title,
+      description: offerText(supply, base.description),
+      schema: base.schema,
+      licenseTerms: base.licenseTerms,
+      priceUsd: base.priceUsd,
+      privacyLevel: base.privacyLevel,
+      catalogue: supply.catalogue,
+      scopes: supply.scopes,
+    });
+    if (!result.ok) return { skippedReason: result.reason };
+    this.dx.catalog.updateStatus(result.dataset.id, "listed");
+    return { datasetId: result.dataset.id };
+  }
 }
 
 async function listDataset(
@@ -42,11 +91,44 @@ async function listDataset(
   }
 }
 
+/**
+ * Use the verified offer when the collector has a supply, and the fixed listing when it has none, so
+ * an unwired host behaves exactly as before.
+ */
+function offerVerifiedWith(
+  cid: string,
+  collector: ProductCollector,
+  params: {
+    cid: string;
+    product: ProductId;
+    title: string;
+    description: string;
+    schema: string;
+    sizeEstimate: number;
+    privacyLevel: "anonymized" | "pseudonymized" | "aggregated";
+    licenseTerms: string;
+    priceUsd: number;
+    scopes: string[];
+  },
+): Promise<CollectorResult> {
+  if (collector.supply) {
+    return (collector as unknown as { offerVerified: ProductCollector["offerVerified"] }).offerVerified(cid, {
+      title: params.title,
+      description: params.description,
+      schema: params.schema,
+      privacyLevel: params.privacyLevel,
+      licenseTerms: params.licenseTerms,
+      priceUsd: params.priceUsd,
+    });
+  }
+  return listDataset(collector["dx"], params);
+}
+
 /** SCALVS.ai: agent usage metrics, workflow patterns */
 export class ScalusCollector extends ProductCollector {
   product: ProductId = "scalus";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "SCALVS agent activity aggregates",
@@ -65,7 +147,7 @@ export class ScalusCollector extends ProductCollector {
 export class CumulusCollector extends ProductCollector {
   product: ProductId = "cumulus";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "Cumulus storage & compute usage",
@@ -84,7 +166,7 @@ export class CumulusCollector extends ProductCollector {
 export class SpectreCollector extends ProductCollector {
   product: ProductId = "spectre";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "Anonymized pipeline patterns",
@@ -103,7 +185,7 @@ export class SpectreCollector extends ProductCollector {
 export class ArchitectCollector extends ProductCollector {
   product: ProductId = "architect";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "Architect workflow aggregates",
@@ -122,7 +204,7 @@ export class ArchitectCollector extends ProductCollector {
 export class MetatronCollector extends ProductCollector {
   product: ProductId = "metatron";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "METATRON forecast accuracy aggregates",
@@ -141,7 +223,7 @@ export class MetatronCollector extends ProductCollector {
 export class VeilCollector extends ProductCollector {
   product: ProductId = "veil";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "VEIL usage aggregates",
@@ -160,7 +242,7 @@ export class VeilCollector extends ProductCollector {
 export class FabricCollector extends ProductCollector {
   product: ProductId = "fabric";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "FABRIC messaging volume aggregates",
@@ -179,7 +261,7 @@ export class FabricCollector extends ProductCollector {
 export class AetherCollector extends ProductCollector {
   product: ProductId = "aether";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "ÆTHER™ connectivity aggregates",
@@ -198,7 +280,7 @@ export class AetherCollector extends ProductCollector {
 export class HrvstCollector extends ProductCollector {
   product: ProductId = "hrvst";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "HRVST filtered packet aggregates",
@@ -218,7 +300,7 @@ export class EideticCollector extends ProductCollector {
   product: ProductId = "eidetic";
   collect(cid: string) {
     // Restricted — only when explicitly authorized and non-military
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "Eidetic authorized aggregates",
@@ -237,7 +319,7 @@ export class EideticCollector extends ProductCollector {
 export class FirmCollector extends ProductCollector {
   product: ProductId = "firm";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "FIRM Wallet activity aggregates",
@@ -256,7 +338,7 @@ export class FirmCollector extends ProductCollector {
 export class FirmamentCollector extends ProductCollector {
   product: ProductId = "firmament";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "Firmament ledger activity aggregates",
@@ -275,7 +357,7 @@ export class FirmamentCollector extends ProductCollector {
 export class TokensCollector extends ProductCollector {
   product: ProductId = "tokens";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "Product token activity aggregates",
@@ -294,7 +376,7 @@ export class TokensCollector extends ProductCollector {
 export class EonCollector extends ProductCollector {
   product: ProductId = "eon";
   collect(cid: string) {
-    return listDataset(this.dx, {
+    return offerVerifiedWith(cid, this, {
       cid,
       product: this.product,
       title: "E(O)N wearable usage aggregates",
@@ -309,22 +391,25 @@ export class EonCollector extends ProductCollector {
   }
 }
 
-/** Factory for all product collectors (software products only) */
-export function createCollectors(dx: DataExchange): ProductCollector[] {
+/**
+ * Factory for all product collectors (software products only). Pass a `supply` to have each collector
+ * list from the owner's real harvest catalogue instead of its fixed blurb.
+ */
+export function createCollectors(dx: DataExchange, supply?: SupplySource): ProductCollector[] {
   return [
-    new ScalusCollector(dx),
-    new CumulusCollector(dx),
-    new SpectreCollector(dx),
-    new ArchitectCollector(dx),
-    new MetatronCollector(dx),
-    new VeilCollector(dx),
-    new FabricCollector(dx),
-    new AetherCollector(dx),
-    new HrvstCollector(dx),
-    new EideticCollector(dx),
-    new FirmCollector(dx),
-    new FirmamentCollector(dx),
-    new TokensCollector(dx),
-    new EonCollector(dx),
+    new ScalusCollector(dx, supply),
+    new CumulusCollector(dx, supply),
+    new SpectreCollector(dx, supply),
+    new ArchitectCollector(dx, supply),
+    new MetatronCollector(dx, supply),
+    new VeilCollector(dx, supply),
+    new FabricCollector(dx, supply),
+    new AetherCollector(dx, supply),
+    new HrvstCollector(dx, supply),
+    new EideticCollector(dx, supply),
+    new FirmCollector(dx, supply),
+    new FirmamentCollector(dx, supply),
+    new TokensCollector(dx, supply),
+    new EonCollector(dx, supply),
   ];
 }

@@ -1,8 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MAIL_DOMAIN } from "@infinitum/cid";
-import { applyRules, inBox, isCumulus, isSnoozed, listThreads, planDelivery, tomorrowMorning, withSignature } from "./logic.ts";
+import { applyRules, inBox, isCumulus, isSnoozed, listThreads, parsePeople, planDelivery, tomorrowMorning, withSignature } from "./logic.ts";
 import { ME, SEED_MESSAGES, type MailMessage } from "./model.ts";
+
+test("a comma inside a quoted display name does not split the person", async () => {
+  const people = parsePeople('"Doe, Jane" <jane@example.com>, sam@example.com');
+  assert.deepEqual(people, [
+    { name: "Doe, Jane", email: "jane@example.com" },
+    { name: "sam", email: "sam@example.com" },
+  ]);
+});
+
+test("semicolons and extra spaces still separate people", async () => {
+  assert.deepEqual(parsePeople(" ada@example.com ;; bob <bob@example.com> "), [
+    { name: "ada", email: "ada@example.com" },
+    { name: "bob", email: "bob@example.com" },
+  ]);
+});
 
 test("only the configured Cumulus domain stays inside", async () => {
   assert.equal(isCumulus(`alex@${MAIL_DOMAIN}`), true);

@@ -16,6 +16,21 @@ describe("@conjure mention", () => {
     const text = formatForecast({ agents: 16, rounds: 3, poles: { for: "it signs", against: "no" }, report: { outcome: "Signs late.", probability: 0.62, confidence: "medium", forecast: "", drivers: ["budget"], signals: [], assumptions: [] } });
     assert.match(text, /62% likely that it signs/);
   });
+  it("shows the swarm's own ensemble and band when the modeling layer rode along", () => {
+    const text = formatForecast({
+      agents: 16, rounds: 3, poles: { for: "it signs", against: "no" },
+      model: {
+        model: "conjure-model-v2",
+        probability: { ensemble: 0.58, median: 0.55, engagementWeighted: 0.61, band: { p10: 0.44, p50: 0.58, p90: 0.71 } },
+        dynamics: { trajectory: { series: [], driftPerRound: 0, trend: "flat", projectedEnsemble: 0 }, dispersion: 0.3, polarization: "divided" },
+        leaders: [], voices: { heardShare: 1, quietAgents: 0 }, entities: [], confidenceGrade: "medium", notes: [],
+      },
+      report: { outcome: "Signs late.", probability: 0.62, confidence: "medium", forecast: "", drivers: [], signals: [], assumptions: [] },
+    });
+    assert.match(text, /Swarm ensemble: 58% \(10–90% band 44–71%, divided\)/);
+    const plain = formatForecast({ agents: 2, rounds: 1, report: { outcome: "x", probability: 0.5, confidence: "low", forecast: "", drivers: [], signals: [], assumptions: [] } });
+    assert.doesNotMatch(plain, /Swarm ensemble/);
+  });
 });
 
 describe("hosted Conjure client", () => {

@@ -14,6 +14,18 @@ import { saveCumulusStores } from "./persist.ts";
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import { createCumulus } from "./index.ts";
 import { backfillProductRows, parseRowProducts, productRepositories } from "./rows.ts";
+import { isSealedRow, openRow, sealRow } from "./row-seal.ts";
+
+describe("sealed rows", () => {
+  it("recognizes what sealRow writes, and nothing else", () => {
+    const material = randomBytes(64);
+    const sealed = sealRow({ hello: "world" }, material);
+    assert.ok(isSealedRow(sealed), "sealRow output is base64 and must still count as sealed");
+    assert.deepEqual(openRow(sealed, material, "row"), { hello: "world" });
+    for (const plain of ["IF512 is text", "SUY1", "", "{}", "plain text"]) assert.equal(isSealedRow(plain), false, plain);
+    assert.equal(isSealedRow({ v: 1 }), false);
+  });
+});
 
 describe("CUMULUS_ROWS parsing", () => {
   it("accepts the products and refuses anything else", () => {
@@ -38,7 +50,7 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
   it("backfills from the documents, and a suite on the rows carries on where they left off", async () => {
     const signer = generateSigner();
     const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
-    const masterKey = randomBytes(32);
+    const masterKey = randomBytes(64);
     const base = { ledger, signer, rpId: "id.cumuluscloud.app", origins: ["https://id.cumuluscloud.app"], masterKey };
 
     // Today: everything in the in-memory stores (what the documents hold).
@@ -77,14 +89,15 @@ describe("Mail, Wallet and Quota on Postgres rows", { skip: url ? false : "set C
     // And it keeps working on the rows.
     await after.pay(sam.cid, "alex@cumuluscloud.app", "USDC", "2", "Coffee");
     assert.equal((await after.wallets.balances(sam.cid)).USDC, "3");
-    assert.ok((await after.mail.view(alex.cid)).messages.some((m) => m.subject.includes("sent you 2 USDC")));
+    const alexMail = (await after.mail.view(alex.cid)).messages;
+    assert.ok(alexMail.some((m) => m.subject?.includes("sent you 2 USDC")), `alex's mail: ${JSON.stringify(alexMail.map((m) => (typeof m === "string" ? "(unopened row)" : m.subject)))}`);
     assert.equal((await before.wallets.balances(sam.cid)).USDC, "5", "the old stores weren't touched");
   });
 
   it("rows-cli copies a single server's data directory (mail sealed at rest) and verifies it", async () => {
     const signer = generateSigner();
     const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
-    const masterKey = randomBytes(32);
+    const masterKey = randomBytes(64);
     const suite = createCumulus({ ledger, signer, rpId: "id.cumuluscloud.app", origins: ["https://id.cumuluscloud.app"], masterKey });
     const lee = await suite.cid.createAccount({ username: "lee" });
     await suite.credit(lee.cid, "USDC", "7", "Deposit");

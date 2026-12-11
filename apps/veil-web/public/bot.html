@@ -10,23 +10,33 @@
   <link rel="icon" href="icons/icon-192.png" />
   <style>
     :root {
-      --bg: #ffffff; --ink: #111820; --ink-quiet: #6b6b74; --rule: #e8e8ec; --code: #f3f3f5;
-      --focus: #1f5fd6; --link: #1a0dab;
+      --paper: #ffffff; --bg: #ffffff; --ink: #111820; --ink-2: #232c36; --muted: #52606b;
+      --ink-quiet: #52606b; --rule: #d6dce1; --code: #f4f6f8;
+      --focus: #111820; --link: #111820;
       --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      color-scheme: light;
     }
-    @media (prefers-contrast: more) { :root { --ink-quiet: var(--ink); --rule: #9a9aa3; } }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0e1216; --bg: #0e1216; --ink: #e7edf2; --ink-2: #c5ced6; --muted: #9aa6b2;
+        --ink-quiet: #9aa6b2; --rule: #2c3640; --code: #1a2128;
+        --focus: #e7edf2; --link: #e7edf2;
+        color-scheme: dark;
+      }
+    }
+    @media (prefers-contrast: more) { :root { --ink-quiet: var(--ink); --rule: #8b97a3; } }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--font); }
     main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
-    .brand { font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
-    h1 { font-size: 30px; line-height: 1.2; margin: 28px 0 8px; }
-    h2 { font-size: 19px; margin: 32px 0 8px; }
+    .brand { font-weight: 400; font-size: 20px; letter-spacing: -0.03em; color: var(--ink); text-decoration: none; }
+    h1 { font-size: 34px; line-height: 1.12; font-weight: 400; letter-spacing: -0.045em; margin: 28px 0 8px; }
+    h2 { font-size: 22px; margin: 32px 0 8px; font-weight: 400; letter-spacing: -0.02em; }
     p, li { max-width: 65ch; }
     .lede { color: var(--ink-quiet); font-size: 18px; margin-top: 0; }
-    a { color: var(--link); }
+    a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
     a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    code, pre { font-family: var(--mono); font-size: 14px; background: var(--code); border-radius: 6px; }
+    code, pre { font-family: var(--mono); font-size: 14px; background: var(--code); border-radius: 8px; }
     code { padding: 1px 5px; }
     pre { padding: 12px 14px; overflow-x: auto; margin: 8px 0 16px; }
     ul { padding-left: 20px; }

@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createRouter } from "@infinitum/ai";
 import { CUMULUS_ISSUER, createCumulusAuth } from "./cumulus-auth.ts";
 import { createScalvsServer } from "./http.ts";
 
@@ -86,6 +87,8 @@ describe("Cumulus ID JWT on the SCALVS server", { concurrency: false }, () => {
     origin: "http://localhost:3020",
     fetchImpl: jwks.fetchImpl,
     now: () => NOW,
+    // No providers, so POST /v1/llm/run answers 503 and never reaches the network.
+    router: createRouter({ providers: [] }),
   });
   let base = "";
 
@@ -101,12 +104,19 @@ describe("Cumulus ID JWT on the SCALVS server", { concurrency: false }, () => {
   });
 
   it("returns 401 when the token is missing", async () => {
-    for (const [method, path] of [["GET", "/"], ["GET", "/v1/tools"], ["POST", "/v1/agents/run"], ["OPTIONS", "/v1/agents/run"], ["POST", "/health"]] as const) {
+    for (const [method, path] of [["GET", "/"], ["GET", "/v1/tools"], ["POST", "/v1/agents/run"], ["POST", "/health"]] as const) {
       const res = await call(base, method, path, method === "POST" ? {} : undefined);
       assert.equal(res.status, 401, `${method} ${path}`);
       assert.equal(res.body.error, "unauthorized");
       assert.match(res.headers.get("www-authenticate") ?? "", /Bearer realm="scalvs"/);
     }
+    assert.deepEqual(jwks.calls, []);
+  });
+
+  it("answers a CORS preflight without a token", async () => {
+    const res = await call(base, "OPTIONS", "/v1/agents/run");
+    assert.equal(res.status, 204);
+    assert.match(res.headers.get("access-control-allow-headers") ?? "", /authorization/);
     assert.deepEqual(jwks.calls, []);
   });
 

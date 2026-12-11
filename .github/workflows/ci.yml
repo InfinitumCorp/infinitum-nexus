@@ -30,6 +30,11 @@ jobs:
           node-version: 22.23.4
           cache: pnpm
 
+      - name: Lockfile matches the manifests
+        run: |
+          git fetch --no-tags --deepen=50 origin
+          node scripts/check-lockfile.mjs "$(git merge-base HEAD FETCH_HEAD)"
+
       - name: Install from the lockfile
         run: pnpm install --frozen-lockfile
 

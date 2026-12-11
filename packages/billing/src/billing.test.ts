@@ -138,6 +138,21 @@ test("with a partner key the hub uses the revenue API's own Cumulus ID mapping",
   assert.equal(store.links.get("cid_dee")!.handedOver, undefined);
 });
 
+test("withApiKey keeps the extra headers", async () => {
+  const seen: Record<string, string>[] = [];
+  const fetch = async (_url: string, init: RequestInit = {}) => {
+    seen.push((init.headers ?? {}) as Record<string, string>);
+    return new Response(JSON.stringify({ id: "cs_1", url: "https://checkout.stripe.com/c/cs_1" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  const client = new RevenueClient({ baseUrl: "https://rev.test", fetch, headers: { "x-cumulus-id": "cid_ada" } });
+  await client.withApiKey("ik_new").subscriptionCheckout({ planId: "scalvs_pro" });
+  assert.equal(seen[0]!["x-cumulus-id"], "cid_ada");
+  assert.equal(seen[0]!.authorization, "Bearer ik_new");
+});
+
 test("a short partner key is ignored", () => {
   assert.equal(new RevenueClient({ cidPartnerKey: "short" }).cidPartnerKey, undefined);
 });

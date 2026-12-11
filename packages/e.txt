@@ -1,0 +1,24 @@
+✔ sources: an unauthorized source contributes nothing and says why (3.2027ms)
+✔ sources: authorization can be toggled without mutating the list (0.3681ms)
+✔ subject key is stable, lowercased and never the raw value (0.9844ms)
+✔ kinds are read from the subject shape (0.3984ms)
+✔ resolve: only authorized sources answer, and the outcome is explained (1.0458ms)
+✔ resolve: first-party evidence weighs more than a public page (0.6127ms)
+✔ resolve: an authorized broker answers only once it is cleared (0.6035ms)
+✔ resolve: a throwing resolver is a skip, not a failure (0.3947ms)
+✔ explain: the sources and the reasons they would not be used (0.5218ms)
+✔ watch: appeared and vanished cross the threshold once (1.073ms)
+✔ watch: count watches need the bar, and descriptions name the source (0.4065ms)
+✔ notable: a weak or empty answer is not worth telling anyone (0.2596ms)
+✔ hrvst: an authorized dossier is handed over; a weak one is not (0.4777ms)
+✔ hrvst: the dispenser records a packet through the collector (8.5898ms)
+✔ hrvst: dispatch works without the Eidetic wrapper too (2.0736ms)
+✔ resolver: the default resolver answers by shape only (0.231ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35.5471

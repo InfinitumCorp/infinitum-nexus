@@ -7,3 +7,6 @@ export type { HardwareProductId, HardwareProfile, CheckedTask } from "./catalog.
 
 export { createDaemonLabyrinth, createSlugLabyrinth, createFlowerLabyrinth, createOrbisLabyrinth, createPollenLabyrinth } from "./labyrinth.ts";
 export { redactFaces, faceIdentity, parseSafetyCommand } from "./sense.ts";
+
+export { MIL_VARIANTS, MIL_EXTRA_COMMANDS, milVariantOf, checkedMilTask, milDock, isMilPhysical } from "./mil.ts";
+export type { MilHardwareProductId, MilVariant, MilCheckedTask, DockAssignment } from "./mil.ts";

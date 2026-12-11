@@ -42,9 +42,12 @@ export function parseRobots(body) {
 
 function ruleMatches(rulePath, path) {
   let pattern = "";
-  for (const ch of rulePath) pattern += ch === "*" ? ".*" : ch === "$" ? "$" : ch.replace(/[.+?^{}()|[\]\\]/g, "\\$&");
-  // "$" is only an anchor at the very end; elsewhere it is literal.
-  if (pattern.includes("$") && !pattern.endsWith("$")) pattern = pattern.replace(/\$(?!$)/g, "\\$");
+  const chars = [...rulePath];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    // "$" is only an anchor at the very end; elsewhere it is literal.
+    pattern += ch === "*" ? ".*" : ch === "$" && i === chars.length - 1 ? "$" : ch.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  }
   return new RegExp("^" + pattern).test(path);
 }
 

@@ -80,6 +80,6 @@ test("a wrong source key fails before anything is written", async () => {
   assert.equal((await us.pg.query("select 1 from lbrnth.org_snapshots")).rows.length, 0);
 });
 
-test("keys must be 32 bytes", () => {
-  assert.throws(() => hostKeyForOrg(new Uint8Array(16)), /32 bytes/);
+test("keys must be 64 bytes", () => {
+  assert.throws(() => hostKeyForOrg(new Uint8Array(16)), /64 bytes/);
 });

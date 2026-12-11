@@ -1,0 +1,10 @@
+﻿import { randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
+import { encryptPlaintext, readAll } from "./src/drive/crypto.ts";
+const dek = randomBytes(64); const salt = randomBytes(4);
+const plain = Buffer.from("hello cloud ".repeat(200));
+const enc = await readAll(encryptPlaintext(Readable.from([plain]), dek, salt, 1024, 0, true));
+const body = enc.subarray(8);
+const first = body.subarray(0, 1068);
+console.log("bytes 0..12", body.subarray(0,12).toString("hex"), "== chunkNonce?", body.subarray(0,12).toString("hex") === Buffer.concat([salt, Buffer.alloc(8)]).toString("hex"));
+console.log("bytes 1068..1080", body.subarray(1068,1080).toString("hex"));

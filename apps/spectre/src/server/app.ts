@@ -25,6 +25,7 @@ import { askSpectre, aiConnected, AiNotConnected, type AiConfig } from "./ai.ts"
 import { registerGrowthRoutes, type GrowthEvent } from "./growth-routes.ts";
 import { registerConjureRoutes, dealSeed } from "./conjure-routes.ts";
 import { registerMetatronRoutes } from "./metatron-routes.ts";
+import { registerHrvstRoutes, captureClosedDeal } from "./hrvst-routes.ts";
 import { registerEngageRoutes, RawResponse } from "./engage-routes.ts";
 import { dispatch, runDue, type AutomationEngine } from "../core/automations.ts";
 import type { Providers } from "../core/messaging.ts";
@@ -62,6 +63,11 @@ export interface AppDeps {
   cookieDomain?: string;
   /** Public origin, e.g. https://spectre.infinitum.example; used for sign-in callback URLs. */
   origin: string;
+  /**
+   * Root directory for HRVST windows; each person gets a sub-directory. Falls back to the
+   * `HRVST_DATA` environment variable, and to memory when neither is set.
+   */
+  hrvstData?: string;
   /**
    * Mirrors of `origin` (for example https://ru.id.cumuluscloud.app). A mirror names itself in the
    * x-spctr-mirror header, and social sign-in started there returns there.
@@ -744,7 +750,19 @@ export function createApp(deps: AppDeps) {
     need(ctx, "stage");
     const before = crm.deal(ctx.user!.workspace, ctx.params.id).stage;
     const d = await crm.moveDeal(ctx.user!.workspace, ctx.user!.account.cid, ctx.params.id, ctx.body.stage, ctx.body.lostReason);
-    if (d.stage !== before) await raise(ctx.user!.workspace, { type: "deal.stage_changed", dealId: d.id, toStage: d.stage });
+    if (d.stage !== before) {
+      await raise(ctx.user!.workspace, { type: "deal.stage_changed", dealId: d.id, toStage: d.stage });
+      // A closed deal is pipeline shape; HRVST records it if the CRM window is open and consented.
+      if (d.stage === "won" || d.stage === "lost") {
+        await captureClosedDeal(ctx.user!.account.cid, deps.hrvstData ?? process.env.HRVST_DATA, {
+          workspaceId: ctx.user!.workspace,
+          industry: (d as { market?: string }).market,
+          stage: d.stage,
+          valueUsd: d.amount,
+          won: d.stage === "won",
+        });
+      }
+    }
     return d;
   });
 
@@ -1315,6 +1333,10 @@ export function createApp(deps: AppDeps) {
   registerConjureRoutes({ route, crm, ai: deps.ai, httpError: (status, message) => new HttpError(status, message), complete: deps.conjureComplete, search });
 
   registerMetatronRoutes({ route, crm, httpError: (status, message) => new HttpError(status, message), scoresFor });
+
+  // HRVST: the owner's own window on their own captures. HRVST_DATA is the root of the per-person
+  // directories; without it a window lives in memory only.
+  registerHrvstRoutes({ route, crm, httpError: (status, message) => new HttpError(status, message), dataDir: deps.hrvstData ?? process.env.HRVST_DATA });
 
   const veilControl = createVeilControl({
     cid: deps.cid,

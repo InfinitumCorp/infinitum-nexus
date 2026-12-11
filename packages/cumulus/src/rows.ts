@@ -5,10 +5,18 @@
  *   connection the host gives (inside a request, the same transaction as Cumulus://ID's rows).
  * - backfillProductRows(): copy today's in-memory stores (as loaded from their documents) into the
  *   tables, read every entity back and report anything that differs. Safe to repeat.
+ *
+ * Every row's payload (`data`) is sealed with 512-bit encryption under a key of its own, derived from
+ * the suite's master key and the row's coordinates (see row-seal.ts). The columns beside it stay
+ * plaintext so the rows can still be queried. With a master key, mail is written with the Seal
+ * wrappers below (what goes into `data` is an IF512 envelope, and the envelope's inner payload is the
+ * tunnel-sealed message). A row without a key is plain JSON: an old row, or a host running without a
+ * master key, and it reads back as it is.
  */
 import { MapQuotaRepository, PgQuotaRepository, migrateQuota, type QuotaRepository, type QuotaStore } from "@infinitum/cloud";
 import { PgWalletRepository, migrateWallet, type WalletRepository, type WalletStore } from "@infinitum/firm";
-import { PgMailRepository, migrateMail, type CumulusTunnel, type MailRepository, type PostOfficeStore } from "@infinitum/mail";
+import { PgMailRepository, migrateMail, openMailbox, sealMailbox, type CumulusTunnel, type MailMessage, type MailRepository, type OutboundMail, type PostOfficeStore, type StoredMailbox } from "@infinitum/mail";
+import { isSealedRow, openRow, rowMaterial, sealRow } from "./row-seal.ts";
 
 /** "drive" (Cumulus://Drive metadata) is kept by the Mail app itself (apps/cumulus-mail workspace-postgres.ts). */
 export type RowProduct = "mail" | "wallet" | "quota" | "drive";
@@ -25,12 +33,173 @@ export function parseRowProducts(value: string | undefined): RowProduct[] {
   return [...new Set(names)] as RowProduct[];
 }
 
-export function productRepositories(products: RowProduct[], db: RowsQueryable, schema = "public") {
+/**
+ * The repositories for CUMULUS_ROWS. `masterKey` (32 or 64 bytes) seals every row's payload; given
+ * without a `tunnel`, the suite's tunnel is made from it, so mail is sealed as well as the row.
+ */
+export function productRepositories(products: RowProduct[], db: RowsQueryable, schema = "public", masterKey?: Buffer) {
+  const key = masterKey;
   return {
-    mail: products.includes("mail") ? (tunnel: CumulusTunnel) => new PgMailRepository({ db, schema, tunnel: tunnel.persistent ? tunnel : undefined }) as MailRepository : undefined,
-    wallet: products.includes("wallet") ? (new PgWalletRepository({ db, schema }) as WalletRepository) : undefined,
-    quota: products.includes("quota") ? (new PgQuotaRepository({ db, schema }) as QuotaRepository) : undefined,
+    mail: products.includes("mail") ? (tunnel: CumulusTunnel) => new SealedMailRepository(db, schema, tunnel, sealKey(key, tunnel)) : undefined,
+    wallet: products.includes("wallet") ? (new SealedWalletRepository(db, schema, key) as WalletRepository) : undefined,
+    quota: products.includes("quota") ? (new SealedQuotaRepository(db, schema, key) as QuotaRepository) : undefined,
   };
+}
+
+/** The key to seal rows with: the given master key, else (with a tunnel) the one behind the tunnel. */
+function sealKey(masterKey?: Buffer, tunnel?: CumulusTunnel): Buffer | undefined {
+  return masterKey ?? (tunnel as unknown as { master: Buffer }).master;
+}
+
+/** A row's key material; without a seal key the row payloads are left as plain column values. */
+const walletKey = (key: Buffer | undefined, cid: string) => (key ? rowMaterial(key, `wallet/${cid}`) : undefined);
+const quotaKey = (key: Buffer | undefined, cid: string) => (key ? rowMaterial(key, `quota/${cid}`) : undefined);
+const mailboxKey = (key: Buffer | undefined, cid: string) => (key ? rowMaterial(key, `mailbox/${cid}`) : undefined);
+const messageKey = (key: Buffer | undefined, cid: string, id: string) => (key ? rowMaterial(key, `message/${cid}/${id}`) : undefined);
+const outboundKey = (key: Buffer | undefined, id: string) => (key ? rowMaterial(key, `outbound/${id}`) : undefined);
+const seal = <T>(value: T | null | undefined, material: Buffer | undefined): T | string | null | undefined =>
+  material && value !== null && value !== undefined ? sealRow(value, material) : value;
+const open = <T>(value: unknown, material: Buffer | undefined, what: string): T | null | undefined =>
+  value === null || value === undefined || !material ? (value as T | null | undefined) : openRow<T>(value, material, what);
+
+/** Wallet rows: `address` is a column, the account JSON is sealed. */
+class SealedWalletRepository extends PgWalletRepository {
+  readonly #key: Buffer | undefined;
+  constructor(db: RowsQueryable, schema: string, key: Buffer | undefined) {
+    super({ db, schema });
+    this.#key = key;
+  }
+  async account(cid: string) {
+    return open<Parameters<PgWalletRepository["putAccount"]>[0]>(await super.account(cid), walletKey(this.#key, cid), `wallet ${cid}`) ?? undefined;
+  }
+  async putAccount(account: Parameters<PgWalletRepository["putAccount"]>[0]) {
+    await super.putAccount(seal(account, walletKey(this.#key, account.cid)) as Parameters<PgWalletRepository["putAccount"]>[0]);
+  }
+  async cidForAddress(address: string) {
+    return super.cidForAddress(address);
+  }
+  async transfersOf(cid: string, limit: number) {
+    const rows = await super.transfersOf(cid, limit);
+    return Promise.all(rows.map((t) => open<typeof t>(t, outboundKey(this.#key, t.id), `transfer ${t.id}`))) as Promise<typeof rows>;
+  }
+  async putTransfer(t: Parameters<PgWalletRepository["putTransfer"]>[0]) {
+    await super.putTransfer(seal(t, outboundKey(this.#key, t.id)) as Parameters<PgWalletRepository["putTransfer"]>[0]);
+  }
+}
+
+/** Quota rows: the numbers are columns, the row JSON is sealed. */
+class SealedQuotaRepository extends PgQuotaRepository {
+  readonly #key: Buffer | undefined;
+  constructor(db: RowsQueryable, schema: string, key: Buffer | undefined) {
+    super({ db, schema });
+    this.#key = key;
+  }
+  override async usage(cid: string) {
+    return open<Awaited<ReturnType<PgQuotaRepository["usage"]>>>(await super.usage(cid), quotaKey(this.#key, cid), `quota ${cid}`) ?? undefined;
+  }
+  async extraGb(cid: string) {
+    return super.extraGb(cid);
+  }
+  async setExtraGb(cid: string, gb: number) {
+    return super.setExtraGb(cid, gb);
+  }
+}
+
+/**
+ * Mail through a sealing repository: every message is sealed for a row of its own, under the tunnel
+ * too when there is one, so `data` is an IF512 envelope holding the tunnel's and nothing is readable.
+ * Routing fields (id, thread, folder, time) travel beside the sealed row, as the inner store's columns.
+ */
+class SealedMailRepository implements MailRepository {
+  readonly #inner: PgMailRepository;
+  readonly #tunnel: CumulusTunnel | undefined;
+  readonly #key: Buffer | undefined;
+  constructor(db: RowsQueryable, schema: string, tunnel: CumulusTunnel | undefined, key: Buffer | undefined) {
+    this.#inner = new PgMailRepository({ db, schema, tunnel });
+    this.#tunnel = tunnel;
+    this.#key = key;
+  }
+  async mailbox(cid: string) {
+    const box = await this.#inner.mailbox(cid);
+    if (!box) return undefined;
+    const messages = box.messages.map((m) => {
+      const row = (m as { rowData?: unknown }).rowData;
+      return open<typeof m>(row !== undefined ? row : m, messageKey(this.#key, cid, m.id), `message ${m.id}`)!;
+    });
+    const opened = { ...box, messages } as StoredMailbox;
+    // The inner store opened the tunnel layer before the row layer came off; open it now (a no-op for
+    // messages that are not tunnel-sealed).
+    if (this.#tunnel) openMailbox(opened, this.#tunnel, cid);
+    return opened;
+  }
+  /** A message as the inner repository would store it: tunnel-sealed to its owner when there is a tunnel. */
+  #stored(cid: string, message: Parameters<PgMailRepository["putMailbox"]>[0]["messages"][number]) {
+    return this.#tunnel ? sealMailbox({ cid, messages: [message] } as StoredMailbox, this.#tunnel).messages[0]! : message;
+  }
+  async putMailbox(box: StoredMailbox) {
+    // The inner repository keeps id, thread, folder and time in their own columns (they were never
+    // sealed), so each message goes down as those routing fields plus its sealed row. Handing it the
+    // sealed string alone lost the id, and the inner store replaced every message with an
+    // "Encrypted message" stand-in and deleted the real rows.
+    const messages = box.messages.map((m) => {
+      const key = messageKey(this.#key, box.cid, m.id);
+      const rowData = seal(this.#stored(box.cid, m), key)!;
+      return { id: m.id, threadId: m.threadId, folder: m.folder, at: m.at, rowData };
+    });
+    await this.#inner.putMailbox({ ...box, messages: messages as unknown as StoredMailbox["messages"] });
+  }
+  mailboxCids() {
+    return this.#inner.mailboxCids();
+  }
+  cidForAddress(address: string) {
+    return this.#inner.cidForAddress(address);
+  }
+  claimAddress(address: string, cid: string) {
+    return this.#inner.claimAddress(address, cid);
+  }
+  /** A job row as stored: routing fields readable beside the sealed job (`rowData`), or a plain job. */
+  #openJob(j: unknown, id?: string): OutboundMail | undefined {
+    if (j === null || j === undefined) return undefined;
+    const row = (j as { rowData?: unknown }).rowData;
+    const jobId = id ?? (j as { id?: string }).id ?? "";
+    return open<OutboundMail>(row !== undefined ? row : j, outboundKey(this.#key, jobId), `outbound ${jobId}`) ?? undefined;
+  }
+  async outbound(id: string) {
+    return this.#openJob(await this.#inner.outbound(id), id);
+  }
+  async putOutbound(job: OutboundMail) {
+    const rowData = seal(job, outboundKey(this.#key, job.id));
+    if (typeof rowData !== "string") return this.#inner.putOutbound(job);
+    // The queue keys and filters on these (id, status, nextAttemptAt, claimedAt), so they stay readable;
+    // subject, body and recipients are only inside the sealed row.
+    const { id, fromCid, status, attempts, nextAttemptAt, claimedAt } = job;
+    await this.#inner.putOutbound({ id, fromCid, status, attempts, nextAttemptAt, claimedAt, rowData } as unknown as OutboundMail);
+  }
+  async openOutbound() {
+    return (await this.#inner.openOutbound()).map((j) => this.#openJob(j)!);
+  }
+  async dueOutbound(now: string, staleBefore: string, limit: number) {
+    return (await this.#inner.dueOutbound(now, staleBefore, limit)).map((j) => this.#openJob(j)!);
+  }
+  hasMailbox(cid: string) {
+    return this.#inner.hasMailbox(cid);
+  }
+  unreadThreads(cid: string) {
+    return this.#inner.unreadThreads(cid);
+  }
+  dueDraftCids(now: string) {
+    return this.#inner.dueDraftCids(now);
+  }
+  attachmentInUse(id: string) {
+    // Sealed messages keep their file ids inside the envelope: always "in use", as for sealed mail.
+    return this.#tunnel || this.#key ? Promise.resolve(true) : this.#inner.attachmentInUse(id);
+  }
+}
+
+/** One outbound job as the Postgres repository takes it: sealed for its row, and with the tunnel when there is one. */
+function sealJob(tunnel: CumulusTunnel | undefined, key: Buffer | undefined, job: OutboundMail): OutboundMail {
+  const one = tunnel ? (sealMailbox({ cid: job.fromCid, messages: [{ ...job, subject: "", body: "", sealed: undefined } as unknown as MailMessage] } as unknown as StoredMailbox, tunnel).messages[0] ?? job) : job;
+  return key ? (seal({ ...job, ...one }, outboundKey(key, job.id)) as OutboundMail) : (one as OutboundMail);
 }
 
 export async function migrateProductRows(db: RowsQueryable, products: RowProduct[], schema = "public") {

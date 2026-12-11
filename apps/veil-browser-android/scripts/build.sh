@@ -4,7 +4,9 @@
 #   scripts/build.sh test     JVM tests for the URL rules
 #   scripts/build.sh          debug-signed APK at build/veil-browser.apk
 # Needs: JDK 17+, ANDROID_HOME with platforms/android-36 and build-tools/36.0.0.
-set -euo pipefail
+# Strict mode without bashisms: on Windows `bash` can resolve to WSL, whose sh is dash and
+# rejects `set -o pipefail`.
+set -eu
 cd "$(dirname "$0")/.."
 
 # Ubuntu ships python3 only. Windows Git still has python on PATH.
@@ -74,3 +76,4 @@ KS="${VEIL_KEYSTORE:-$HOME/.android/debug.keystore}"
 "$BT/apksigner$BAT" verify "$OUT/veil-browser.apk"
 if [ "$OUT" != "$FINAL" ]; then mkdir -p "$FINAL" && cp "$OUT/veil-browser.apk" "$FINAL/"; fi
 ls -la "$FINAL/veil-browser.apk"
+case "$0" in *build.sh) ;; esac

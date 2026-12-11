@@ -32,5 +32,34 @@ Each product collector:
 2. Calls packageDataset(), which throws `ConsentRequiredError` unless an active `data_licensing` consent exists; the collector then returns `skippedReason: "consent_required"`
 3. `revokeConsent(consentId)` revokes and delists every dataset that relied on it
 
+## Verified packaging from an owner's catalogue
+
+`packageDataset()` lists what a collector is told. `packageVerified()` lists what an owner actually
+holds, after HRVST has checked it: a licence is written into every packet, so `revokeOffer()` can
+withdraw them again and the listing says what it really contains.
+
+A listing must be able to say who consented, which packets back it and what a buyer gets. `gate()`
+checks all three and names the one thing to fix (`no_grant`, `no_packets`, `no_use`, `size`). A packet
+is listable only when it is not withdrawn, not expired and still carries a permitted use.
+
+```ts
+const result = await dx.packageVerified({
+  cid, product: "veil", uses: ["research"], sizeEstimate: bytes,
+  title: "Walks", description: "Coarse fixes", schema: "geohash",
+  licenseTerms: "CDAT-research-1y", priceUsd: 40, privacyLevel: "aggregated",
+  catalogue: packets,        // the owner's harvest packets
+  scopes: grant.scopes,      // their HRVST consent: needs `license`
+});
+if (result.ok) await dx.revokeOffer(result.dataset.id, result.licences);
+```
+
+`createCollectors(dx, supply)` takes an optional supply source, so a collector lists from the owner's
+real catalogue and reports `no_packets` or `no_license_scope` instead of an empty shell. Without a
+supply every collector keeps its old fixed blurb. `previewOffer()` shows what a catalogue would list
+as before anything is created.
+
 Private by default. Military/ODIN° data excluded.
+
+`products.ts` reads HRVST's product registry: `listable()`, `listableSources()` and `excluded()` keep the
+exchange and the registry from disagreeing about what may be listed.
 Government workloads never enter the public exchange.

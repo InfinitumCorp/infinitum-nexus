@@ -5,3 +5,4 @@ export { FabricSession } from "./session.ts";
 
 export { createFabricLabyrinth } from "./labyrinth.ts";
 export { DEFAULT_FABRIC_ROOT_DOMAIN, FabricDomainError, fabricRootDomain } from "./domain.ts";
+export * from "./hrvst.ts";

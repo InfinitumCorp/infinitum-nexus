@@ -1,0 +1,8 @@
+✔ spectre: opening a window grants this product's sources and nobody else's (14.1311ms)
+✔ spectre: consent, capture and a receipt (13.8022ms)
+✔ spectre: pause, resume and withdraw with notes (4.9378ms)
+✖ spectre: a closed deal lands as a pipeline packet with no company name (6.9097ms)
+✔ spectre: a deal close without consent does not throw (3.8295ms)
+✔ spectre: keep, licence and release a packet (9.9897ms)
+✔ spectre: a licence for someone else needs the export scope (4.989ms)
+✔ spectre: the product is wired and not military (0.9267ms)

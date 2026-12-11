@@ -107,3 +107,19 @@ Default parameters (all configurable):
 They never report to the data exchange (`AetherCollector`), never earn or
 carry $AETHR rewards, and are not described in public token, data-sale or
 marketing material unless a person approves it (//RULES// §7).
+
+### MIL enforcement
+
+The wire format does not change: MIL-ness rides in the existing `flags` byte (offset 4, signed
+like the rest of the header) as bit `0x01` (`FLAG_MIL`). `0x00` is a plain packet. Bit reads
+`0x02` and up stay reserved, so a packet with an unknown flag bit is still rejected as malformed.
+
+A MIL node (`MilNode`, built with `milNode`) relays only MIL packets. A packet whose `FLAG_MIL`
+is clear is not forwarded and is counted in its `stats().dropped["non-mil"]`; delivery is not
+filtered, so a MIL node still delivers plain packets addressed to it, with a receipt. A plain
+`MeshNode` behaves exactly as before and never increments `"non-mil"`. A MIL node on a MIL
+network that must carry civilian traffic too can be built with `{ mil: false }`.
+
+`buildMilPacket` is `buildPacket` with `FLAG_MIL` set. Receipts a MIL node signs use the same
+builder as message packets do (built by `buildPacket`), so they are plain and a MIL node relays
+one only where a MIL peer signs it.

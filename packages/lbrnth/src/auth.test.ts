@@ -156,3 +156,50 @@ test("repeated existing consent does not append duplicate Firmament grants", asy
   await s.auth.consent(s.token, ["repo:read"]); await s.auth.consent(s.token, ["repo:read"]);
   assert.equal((await s.cid.permissionHistory(s.account.cid)).length, before);
 });
+
+test("mirror credentials: admin-issued, write-only, outlive the session but not membership, expiry or revocation", async () => {
+  const s = await authenticatedSetup();
+  const issued = labyrinthCommand(s.auth, s.token, { action: "mirror-token", product: "architect", label: "github" }) as { token: string; label: string; expiresAt: string };
+  assert.match(issued.token, /^lbrnth_mirror_/);
+  assert.equal(issued.label, "github");
+  assert.equal(await s.cid.authenticate(issued.token), null, "a mirror credential cannot sign in to CID");
+  const cmd = (action: string, extra: Record<string, unknown> = {}) => labyrinthCommand(s.auth, issued.token, { action, product: "architect", ...extra });
+  assert.equal((cmd("session") as { mirror: boolean }).mirror, true);
+  const repo = cmd("create", { name: "mirrored" }) as { id: string };
+  const c = cmd("commit", { repo: repo.id, expectedHead: null, message: "GitHub abc1234: first", changes: { "a.txt": "hi" } }) as { id: string };
+  assert.equal((cmd("history", { repo: repo.id }) as { id: string }[])[0]!.id, c.id);
+  cmd("branch", { repo: repo.id, name: "feature-x", from: c.id });
+  assert.ok((cmd("list") as { name: string }[]).some(r => r.name === "mirrored"));
+  // Write-only: no file reads, members, audit, tags, deletes or new credentials.
+  for (const action of ["load", "members", "audit", "token", "mirror-token", "mirror-revoke", "tag", "remove", "set-member", "consent", "provision"]) {
+    forbidden(() => cmd(action, { repo: repo.id, commit: c.id, path: "a.txt", label: "x", name: "v1", scopes: ["repo:read"] }));
+  }
+  // It survives the issuer signing out, which a 15-minute token does not.
+  await s.cid.revokeSession(s.account.cid, s.session.id);
+  assert.ok((cmd("list") as unknown[]).length >= 1);
+  // It ends when the issuer leaves the organization...
+  const account = await s.cid.getAccount(s.account.cid); const orgId = account.orgId; account.orgId = undefined;
+  forbidden(() => cmd("list"));
+  account.orgId = orgId;
+  assert.ok((cmd("list") as unknown[]).length >= 1);
+  // ...and after 90 days.
+  s.advance(91 * 86400000);
+  forbidden(() => cmd("list"));
+});
+
+test("mirror credentials need a direct admin session, a valid label, and can be revoked by label", async () => {
+  const s = await authenticatedSetup();
+  const temp = s.auth.issueToken(s.token);
+  forbidden(() => s.auth.issueMirrorToken(temp.token, "github"));
+  assert.throws(() => s.auth.issueMirrorToken(s.token, "Bad Label!"), (e: unknown) => e instanceof LabyrinthError && e.code === "invalid");
+  const a = s.auth.issueMirrorToken(s.token, "github");
+  const b = s.auth.issueMirrorToken(s.token, "gitlab");
+  assert.deepEqual(s.auth.revokeMirrorTokens(s.token, "github"), { revoked: 1 });
+  forbidden(() => s.auth.forSession(a.token).repositories());
+  assert.deepEqual(s.auth.forSession(b.token).repositories(), []);
+  forbidden(() => s.auth.revokeMirrorTokens(b.token));
+  assert.deepEqual(s.auth.revokeMirrorTokens(s.token), { revoked: 1 });
+  forbidden(() => s.auth.forSession(b.token).repositories());
+  const audit = s.auth.forSession(s.token).audit().map(e => e.action);
+  assert.ok(audit.filter(x => x === "credential.issue").length >= 3 && audit.includes("credential.revoke"));
+});

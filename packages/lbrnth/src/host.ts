@@ -2,6 +2,7 @@ import { createHash, hkdfSync } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CidLabyrinth } from "./auth.ts";
 import type { CidAuthority, DelegationGrant, DelegationStore } from "./auth.ts";
+import { isMirrorGrant } from "./auth.ts";
 import { CidDirectoryError } from "./directory.ts";
 import type { CidDirectory, DirectoryOrg } from "./directory.ts";
 import { LABYRINTH_HTTP_LIMIT, labyrinthCommand, labyrinthErrorStatus, labyrinthToken } from "./http.ts";
@@ -15,7 +16,7 @@ import { Labyrinth } from "./service.ts";
 export interface LabyrinthHostOptions {
   /** Postgres (Supabase) with supabase/migrations/20261111_lbrnth_store.sql applied. */
   db: SqlDatabase;
-  /** 32-byte root secret. Per-organization keys are HKDF-derived exactly as in the file adapter. */
+  /** Root secret: 64 bytes (512-bit). Per-organization keys are derived exactly as in the file adapter. */
   masterKey: Uint8Array;
   /** The authoritative Cumulus://ID directory (RemoteCidDirectory in production). */
   directory: CidDirectory;
@@ -84,10 +85,12 @@ export class LabyrinthHost {
 
   constructor(options: LabyrinthHostOptions) {
     const master = Buffer.from(options.masterKey);
-    if (master.length !== 32) throw new Error("Labyrinth host requires a 32-byte master key");
+    if (master.length !== 64 && master.length !== 32) throw new Error("Labyrinth host requires a 64-byte (512-bit) master key");
     this.#opts = options;
     this.#clock = options.clock ?? (() => new Date());
-    this.#storage = new PostgresStorage(options.db, org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, 32)));
+    // A v2 org key is 64 bytes; a 32-byte master still yields 32-byte keys, which the store expands.
+    const keyBytes = master.length === 64 ? 64 : 32;
+    this.#storage = new PostgresStorage(options.db, org => new Uint8Array(hkdfSync("sha256", master, "Infinitum/LBRNTH/v1", org, keyBytes)));
   }
 
   #build(): Labyrinth {
@@ -133,9 +136,16 @@ export class LabyrinthHost {
     if (token.startsWith("lbrnth_")) {
       const grant = delegations.get(sha256(token));
       if (!grant || grant.expires <= now.getTime()) return null;
-      const s = await directory.session(grant.cid, grant.parentSession);
-      if (!s.active) return null;
-      view = { token, actor: grant.cid, sessionId: grant.parentSession, direct: false, sessionActive: true, org: s.organization, scopes: s.scopes, others: new Map(), entitled: false };
+      if (isMirrorGrant(grant)) {
+        // No parent session: the issuer must still be a member of the org the mirror was issued for.
+        const org = await directory.membership(grant.cid);
+        if (!org || org.id !== grant.orgId) return null;
+        view = { token, actor: grant.cid, sessionId: grant.parentSession, direct: false, sessionActive: true, org, scopes: ["repo:read", "repo:write"], others: new Map(), entitled: false };
+      } else {
+        const s = await directory.session(grant.cid, grant.parentSession);
+        if (!s.active) return null;
+        view = { token, actor: grant.cid, sessionId: grant.parentSession, direct: false, sessionActive: true, org: s.organization, scopes: s.scopes, others: new Map(), entitled: false };
+      }
     } else {
       const id = await directory.resolve(token);
       if (!id) return null;

@@ -2,6 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { queuedRouter, textReply, toolReply } from "@infinitum/ai/testing";
 import { createSimulation, step, inject, fork, writeReport, interview, estimateCalls, parseJson, ConjureError, type Complete } from "./conjure.ts";
+import { MODEL_ID, ensembleProbability, trajectory, polarization, opinionLeaders, entityMomentum, forecastModel } from "./conjure.ts";
+import { STORY_ID, suggestScenarios, echoChambers, swarmStory, renderForecastCard } from "./conjure.ts";
+import { TAROT_ID, TAROT_DISCLAIMER, drawTarot, renderCardFace } from "./conjure.ts";
 
 const SEED = "The central bank meets on Thursday. Inflation fell to 3.1%. Banks and exporters want a cut; pensioners' groups fear it fuels prices. Two board members have hinted at patience.";
 
@@ -172,5 +175,367 @@ describe("Conjure swarm prediction", () => {
     assert.match(answer, /simulated person/);
     assert.match(m.prompts.at(-1)!.system, /say plainly you are a simulation/);
     await assert.rejects(interview(m.complete, sim, "a404", "hi"), /No such agent/);
+  });
+});
+
+describe("Conjure modeling layer (conjure-model-v2)", () => {
+  const persona = (id: string, stance: number, influence = 1, name = id) =>
+    ({ id, name, role: "r", traits: "t", goals: "g", stance, influence, memory: [] });
+  /** A minimal finished-run simulation assembled by hand for exact numbers. */
+  function miniSim(): Parameters<typeof ensembleProbability>[0] {
+    return {
+      id: "mini", question: "Q?", poles: { for: "yes", against: "no" }, seedSummary: "s",
+      entities: [{ id: "e1", name: "Exporters' Union", kind: "group", description: "" }],
+      relations: [], facts: [], personas: [], feed: [], injections: [],
+      round: 2, rounds: 2, stats: [
+        { round: 0, posts: 0, replies: 0, likes: 0, reposts: 0, idle: 0, meanStance: 0, split: { for: 0, against: 0, undecided: 1 } },
+        { round: 1, posts: 2, replies: 1, likes: 6, reposts: 0, idle: 0, meanStance: 0.02, split: { for: 0.4, against: 0.3, undecided: 0.3 } },
+        { round: 2, posts: 1, replies: 0, likes: 1, reposts: 0, idle: 0, meanStance: 0.06, split: { for: 0.5, against: 0.25, undecided: 0.25 } },
+      ],
+      status: "done", calls: 4, maxCalls: 20, createdAt: "2026-12-06T00:00:00Z",
+    } as Parameters<typeof ensembleProbability>[0];
+  }
+
+  it("aggregates stances three ways with exact hand-computed weights", () => {
+    const sim = miniSim();
+    sim.personas = [persona("a1", 0.5, 3), persona("a2", -0.5, 1)];
+    const e = ensembleProbability(sim);
+    // (3×0.75 + 1×0.25) / 4 = 0.625; median of {0.25, 0.75} = 0.5; equal weights → 0.5.
+    assert.equal(e.ensemble, 0.625);
+    assert.equal(e.median, 0.5);
+    assert.equal(e.engagementWeighted, 0.5);
+    assert.ok(e.band.p10 <= e.band.p50 && e.band.p50 <= e.band.p90, JSON.stringify(e.band));
+    assert.ok(e.band.p10 >= 0.2 && e.band.p90 <= 0.8, "two-agent draws stay inside the stance span");
+  });
+
+  it("weights engagement into the aggregate and stays deterministic for the same simulation", () => {
+    const sim = miniSim();
+    sim.personas = [persona("a1", 0.5), persona("a2", -0.5)];
+    sim.feed = [
+      { id: "p1", round: 1, authorId: "a1", text: "cut please", likes: 6, reposts: 0 },
+      { id: "p2", round: 1, authorId: "a2", text: "hold", likes: 0, reposts: 0, replyTo: "p1" },
+    ];
+    const e = ensembleProbability(sim);
+    // a1 drew 9 engagement (6 likes + a reply), so weights are 10 : 1.
+    assert.equal(e.engagementWeighted, 0.7045);
+    assert.deepEqual(ensembleProbability(sim), e, "same sim, same numbers");
+    assert.equal(e.ensemble, 0.5, "plain ensemble ignores who was loud");
+  });
+
+  it("reads dynamics from a real run: trajectory, polarization, leaders and heard share", async () => {
+    const m = fakeModel();
+    const sim = await createSimulation(m.complete, { id: "dyn", question: "Cut?", seed: SEED, agents: 12, rounds: 2 });
+    await step(m.complete, sim);
+    await step(m.complete, sim);
+    const traj = trajectory(sim);
+    assert.equal(traj.series.length, 2);
+    assert.ok(["rising", "falling", "flat"].includes(traj.trend));
+    assert.ok(traj.projectedEnsemble >= -1 && traj.projectedEnsemble <= 1);
+    const pol = polarization(sim);
+    assert.ok(pol.dispersion >= 0 && pol.dispersion <= 1.2);
+    assert.ok(["consensus", "divided", "polarized"].includes(pol.classification));
+    const leaders = opinionLeaders(sim);
+    assert.ok(leaders.length >= 1);
+    assert.ok(leaders[0]!.score > 0);
+    assert.ok(leaders.every((l) => ["for", "against", "undecided"].includes(l.direction)));
+    const model = forecastModel(sim);
+    assert.equal(model.model, MODEL_ID);
+    assert.equal(model.probability.ensemble, ensembleProbability(sim).ensemble);
+    assert.ok(model.voices.heardShare > 0 && model.voices.heardShare <= 1);
+    assert.ok(model.leaders.length >= 1);
+    assert.ok(Array.isArray(model.entities));
+  });
+
+  it("tracks entity mentions and tone from the feed", () => {
+    const sim = miniSim();
+    sim.personas = [persona("a1", 0.4), persona("a2", -0.2)];
+    sim.feed = [
+      { id: "p1", round: 1, authorId: "a1", text: "The Exporters' Union demands a cut now", likes: 1, reposts: 0 },
+      { id: "p2", round: 2, authorId: "a2", text: "exporters' union again? enough", likes: 0, reposts: 0 },
+      { id: "w1", round: 2, authorId: "world", text: "exporters' union statement expected", likes: 0, reposts: 0 },
+    ];
+    const em = entityMomentum(sim);
+    assert.equal(em.length, 1);
+    assert.equal(em[0]!.name, "Exporters' Union");
+    assert.equal(em[0]!.mentions, 3, "news mentions count too");
+    assert.ok(Math.abs(em[0]!.tone! - 0.1) < 1e-9, "(0.4 + −0.2)/2 across the two human authors");
+    assert.equal(em[0]!.trend, "steady");
+  });
+
+  it("grades confidence honestly: thin runs grade low; strong agreement grades up", () => {
+    const sim = miniSim();
+    sim.personas = Array.from({ length: 24 }, (_, i) => persona(`a${i}`, ((i % 7) - 3) * 0.06, ((i % 5) + 1) / 3));
+    const mid = forecastModel({ ...sim, round: 1 } as typeof sim);
+    assert.equal(mid.confidenceGrade, "low", "one round is not evidence");
+    const tight = forecastModel(sim);
+    assert.ok(["low", "medium", "high"].includes(tight.confidenceGrade));
+    assert.ok(tight.notes.length >= 2 && tight.notes.every((n) => n.length > 10));
+  });
+
+  it("rides along in writeReport: attached to report and sim, and flags an analyst who skipped it", async () => {
+    const m = fakeModel();
+    const sim = await createSimulation(m.complete, { id: "mr", question: "Cut?", seed: SEED, agents: 6, rounds: 2 });
+    await step(m.complete, sim);
+    const ai = queuedRouter([
+      toolReply([{ id: "t1", name: "model_summary", input: {} }]),
+      toolReply([{ id: "t2", name: "stance_trend", input: {} }]),
+      textReply(JSON.stringify({ outcome: "Close call", probability: 0.55, forecast: "…", drivers: [], signals: [], assumptions: [], confidence: "medium" })),
+    ]);
+    const seen = ai.requests;
+    const report = await writeReport({ router: ai.router }, sim);
+    assert.deepEqual(report.steps.map((s) => s.tool), ["model_summary", "stance_trend"]);
+    const fedBack = JSON.parse(seen[1].messages.at(-1)!.content as string);
+    assert.equal(fedBack.model, MODEL_ID, "the swarm's own aggregate went back to the analyst");
+    assert.ok(report.model, "report carries the model read-out");
+    assert.equal(report.model!.probability.ensemble, sim.model!.probability.ensemble);
+    assert.ok(sim.model!.notes.some((n) => n.includes("without checking")), "round-1 run grades low and the skip is noted");
+    await step(m.complete, sim); // more rounds never remove or corrupt the attached model
+    assert.equal(sim.round, 2);
+    assert.equal(sim.status, "done");
+    assert.ok(sim.model!.probability.ensemble >= 0 && sim.model!.probability.ensemble <= 1);
+  });
+});
+
+describe("Conjure story & futures layer (conjure-story-v1)", () => {
+  const persona = (id: string, stance: number, influence = 2, name = id) =>
+    ({ id, name, role: "r", traits: "t", goals: "g", stance, influence, memory: [] });
+
+  type Sim = Parameters<typeof swarmStory>[0];
+
+  /** A finished three-round simulation with two camps, one bridge, and news landing before round 2. */
+  function storySim() {    const sim = {
+      id: "story", question: "Cut & hold?", poles: { for: "the bank cuts rates", against: "the bank holds" },
+      seedSummary: "s", entities: [{ id: "e1", name: "Exporters Union", kind: "group", description: "" }],
+      relations: [], facts: ["Inflation 3.1%"],
+      personas: [
+        persona("a1", 0.8, 3, "Ada"), persona("a2", 0.7, 2, "Abe"), persona("a3", 0.6, 2, "Amy"),
+        persona("b1", -0.8, 2, "Bo"), persona("b2", -0.7, 2, "Bea"), persona("b3", -0.6, 2, "Ben"), persona("u1", 0, 1, "Uma"),
+      ],
+      feed: [
+        { id: "p1", round: 1, authorId: "a1", text: "Rates should fall now", likes: 9, reposts: 0 },
+        { id: "p2", round: 1, authorId: "b1", text: "Never. Hold the line.", replyTo: "p1", likes: 1, reposts: 0 },
+        { id: "p3", round: 1, authorId: "u1", text: "Convince me", replyTo: "p1", likes: 0, reposts: 0 },
+        { id: "p4", round: 1, authorId: "a2", text: "rates should fall now or never", likes: 2, reposts: 0 },
+        { id: "w1", round: 2, authorId: "world", text: "BREAKING: jobs report beats forecasts", likes: 0, reposts: 0 },
+        { id: "p5", round: 2, authorId: "a2", text: "still, rates should fall now", replyTo: "p1", likes: 0, reposts: 0 },
+        { id: "p6", round: 2, authorId: "a3", text: "Exporters Union cheering", likes: 1, reposts: 0 },
+        { id: "p7", round: 3, authorId: "a1", text: "Same page", replyTo: "p6", likes: 0, reposts: 0 },
+        { id: "p8", round: 3, authorId: "b2", text: "hold firm friends", likes: 2, reposts: 0 },
+        { id: "p9", round: 3, authorId: "b3", text: "agreed, hold", replyTo: "p8", likes: 0, reposts: 0 },
+        { id: "p10", round: 3, authorId: "b1", text: "hold", replyTo: "p8", likes: 0, reposts: 0 },
+      ],
+      injections: [{ round: 2, text: "BREAKING: jobs report beats forecasts" }],
+      round: 3, rounds: 3,
+      stats: [
+        { round: 0, posts: 0, replies: 0, likes: 0, reposts: 0, idle: 0, meanStance: 0, split: { for: 0, against: 0, undecided: 1 } },
+        { round: 1, posts: 3, replies: 2, likes: 12, reposts: 0, idle: 0, meanStance: 0.05, split: { for: 0.43, against: 0.29, undecided: 0.28 } },
+        { round: 2, posts: 2, replies: 1, likes: 3, reposts: 0, idle: 0, meanStance: -0.1, split: { for: 0.3, against: 0.45, undecided: 0.25 } },
+        { round: 3, posts: 3, replies: 3, likes: 2, reposts: 0, idle: 0, meanStance: -0.02, split: { for: 0.32, against: 0.44, undecided: 0.24 } },
+      ],
+      status: "done", calls: 8, maxCalls: 40, createdAt: "2026-12-06T00:00:00Z",
+    } as Parameters<typeof suggestScenarios>[0];
+    // Amy (a3) swung hard across rounds: two recorded applied shifts, ending at 0.6.
+    (sim.personas.find((p) => p.id === "a3") as { memory: string[] }).memory = ["R1: posted; stance +0.20", "R2: replied to Bo; stance -0.45"];
+    return sim;
+  }
+
+  it("suggests ready-to-run counterfactual branches, deterministically and in weight order", () => {
+    const sim = storySim();
+    const a = suggestScenarios(sim);
+    assert.ok(a.length >= 3);
+    assert.deepEqual(suggestScenarios(sim), a, "same sim, same branches");
+    for (let i = 1; i < a.length; i++) assert.ok(a[i - 1]!.weight >= a[i]!.weight, JSON.stringify(a.map((x) => x.weight)));
+    for (const s of a) {
+      assert.ok(["for", "against", "undecided"].includes(s.pushesToward));
+      assert.ok(s.event.length >= 20 && s.event.length <= 300, s.event);
+      assert.ok(s.rationale.length > 10);
+      assert.ok(s.name.length <= 80);
+    }
+    assert.ok(a.some((s) => s.pushesToward === "against") || a.some((s) => s.pushesToward === "for"));
+    assert.ok(suggestScenarios({ ...sim, facts: [] } as typeof sim).every((s) => !s.name.includes("floor")), "no floor branch without facts");
+  });
+
+  it("maps echo chambers from the reply graph and finds the bridge", () => {
+    const ec = echoChambers(storySim());
+    // 6 replies × weight 2.
+    assert.equal(ec.interactions.total, 12);
+    assert.equal(ec.interactions.crossCamp, 4, "Bo→Ada and Uma→Ada are the only cross-camp replies");
+    assert.equal(ec.interactions.crossShare, Math.round((4 / 12) * 10000) / 10000);
+    assert.ok(ec.chambers.length === 2 || ec.chambers.length === 1, JSON.stringify(ec.chambers));
+    assert.ok(ec.chambers.every((c) => c.members.length >= 3));
+    assert.ok(ec.chambers.every((c) => Math.abs(c.stanceMean) > 0.3), "chambers are single-camp");
+    const bo = ec.bridges.find((b) => b.agentId === "b1");
+    assert.ok(bo, JSON.stringify(ec.bridges));
+    assert.equal(bo!.crossShare, 0.5, "Bo: half her talk crosses the line (Bo→Ada vs Bo→Bea)");
+    assert.doesNotThrow(() => echoChambers({ ...storySim(), feed: [] } as unknown as Sim));
+    assert.equal(echoChambers({ ...storySim(), feed: [] } as unknown as Sim).interactions.crossShare, 0);
+  });
+
+  it("tells the run as an arc: mover, turning point, consensus line, tableau", () => {
+    const sim = storySim();
+    const s1 = swarmStory(sim);
+    assert.deepEqual(swarmStory(sim), s1, "deterministic bytes");
+    assert.match(s1.headline, /ensemble/);
+    assert.equal(s1.biggestMover!.agentId, "a3");
+    assert.equal(s1.biggestMover!.to, 0.6);
+    assert.equal(s1.biggestMover!.from, 0.85, "start reconstructed from the applied shifts");
+    assert.equal(s1.turningPoint!.round, 2, "the biggest mean-stance move");
+    assert.ok(s1.turningPoint!.shift < 0);
+    assert.equal(s1.turningPoint!.afterNews, true, "news landed that round");
+    assert.ok(s1.consensusLine!.includes("should fall now"), JSON.stringify(s1.consensusLine));
+    assert.equal(s1.topPost!.id, "p1");
+    assert.equal(s1.topPost!.author, "Ada");
+    assert.match(s1.tableau, /█/);
+    assert.ok(s1.lines.length >= 4);
+    assert.throws(() => swarmStory({ ...sim, round: 0 } as typeof sim), /at least one round/);
+  });
+
+  it("renders a self-contained SVG forecast card with an escaped question", () => {
+    const svg = renderForecastCard(storySim());
+    assert.ok(svg.startsWith("<svg"));
+    assert.ok(svg.endsWith("</svg>"));
+    assert.ok(svg.includes("Cut &amp; hold?"), "question is XML-escaped");
+    assert.ok(!svg.includes("NaN"));
+    assert.match(svg, /<polyline points="[\d,\s]+"/);
+    assert.match(svg, /fill="#3fb950"/);
+    assert.ok(!svg.includes(" undefined"), "no leaked placeholder values");
+    // No trajectory when nothing ran yet.
+    const bare = renderForecastCard({ ...storySim(), round: 0, stats: [storySim().stats[0]!] } as unknown as Sim);
+    assert.ok(bare.includes("not enough rounds"));
+  });
+
+  it("rides along in reports: story attached, and the analyst can consult it", async () => {
+    const m = fakeModel();
+    const sim = await createSimulation(m.complete, { id: "sr", question: "Cut?", seed: SEED, agents: 6, rounds: 2 });
+    await step(m.complete, sim);
+    await step(m.complete, sim);
+    const ai = queuedRouter([
+      toolReply([{ id: "t1", name: "story", input: {} }]),
+      toolReply([{ id: "t2", name: "echo_chambers", input: {} }]),
+      textReply(JSON.stringify({ outcome: "Cut", probability: 0.55, forecast: "…", drivers: [], signals: [], assumptions: [], confidence: "medium" })),
+    ]);
+    const seen = ai.requests;
+    const report = await writeReport({ router: ai.router }, sim);
+    assert.deepEqual(report.steps.map((s) => s.tool), ["story", "echo_chambers"]);
+    const arcBack = JSON.parse(seen[2].messages.at(-1)!.content as string);
+    assert.equal(arcBack.biggestMover === undefined || typeof arcBack.biggestMover.name === "string", true, "an arc went back to the analyst");
+    assert.ok(report.story, "report carries the story digest");
+    assert.equal(report.story!.headline, sim.story!.headline);
+    assert.match(sim.story!.headline, /\d+% ensemble/);
+    assert.ok(typeof STORY_ID === "string");
+  });
+});
+
+describe("Conjure tarot layer (conjure-tarot-v1)", () => {
+  const persona = (id: string, stance: number, influence = 2, name = id) =>
+    ({ id, name, role: "r", traits: "t", goals: "g", stance, influence, memory: [] });
+
+  /** A polarized, drifting run where news landed and someone crossed camps. */
+  function tarotSim() {
+    const sim = {
+      id: "tarot1", question: "Cut & hold?", poles: { for: "the bank cuts rates", against: "the bank holds" },
+      seedSummary: "s", entities: [{ id: "e1", name: "Exporters Union", kind: "group", description: "" }],
+      relations: [], facts: ["Inflation 3.1%"],
+      personas: [
+        persona("a1", 0.9, 5, "Ada"), persona("a2", 0.7, 3, "Abe"), persona("a3", 0.75, 2, "Amy"),
+        persona("b1", -0.8, 2, "Bo"), persona("b2", -0.7, 2, "Bea"), persona("b3", -0.6, 2, "Ben"), persona("u1", 0.6, 1, "Uma"),
+      ],
+      feed: [
+        { id: "p1", round: 1, authorId: "a1", text: "Rates should fall now", likes: 9, reposts: 0 },
+        { id: "p2", round: 1, authorId: "b1", text: "Never. Hold the line.", replyTo: "p1", likes: 1, reposts: 0 },
+        { id: "p3", round: 1, authorId: "a2", text: "Exporters Union demands it", replyTo: "p1", likes: 2, reposts: 0 },
+        { id: "w1", round: 2, authorId: "world", text: "BREAKING: jobs report beats forecasts", likes: 0, reposts: 0 },
+        { id: "p4", round: 2, authorId: "a2", text: "rates should fall now, obviously", replyTo: "p1", likes: 1, reposts: 0 },
+        { id: "p5", round: 2, authorId: "b1", text: "hold firm", replyTo: "p1", likes: 0, reposts: 0 },
+        { id: "p6", round: 3, authorId: "u1", text: "fine, rates should fall now won me over", replyTo: "p1", likes: 4, reposts: 0 },
+        { id: "p7", round: 3, authorId: "b2", text: "hold the line friends", replyTo: "p5", likes: 0, reposts: 0 },
+        { id: "p8", round: 3, authorId: "b3", text: "agreed, hold", replyTo: "p5", likes: 0, reposts: 0 },
+      ],
+      injections: [{ round: 2, text: "BREAKING: jobs report beats forecasts" }],
+      round: 3, rounds: 3,
+      stats: [
+        { round: 0, posts: 0, replies: 0, likes: 0, reposts: 0, idle: 0, meanStance: 0, split: { for: 0, against: 0, undecided: 1 } },
+        { round: 1, posts: 3, replies: 2, likes: 12, reposts: 0, idle: 0, meanStance: 0.05, split: { for: 0.43, against: 0.29, undecided: 0.28 } },
+        { round: 2, posts: 2, replies: 2, likes: 3, reposts: 0, idle: 0, meanStance: -0.1, split: { for: 0.3, against: 0.45, undecided: 0.25 } },
+        { round: 3, posts: 3, replies: 3, likes: 6, reposts: 0, idle: 0, meanStance: 0.08, split: { for: 0.42, against: 0.38, undecided: 0.2 } },
+      ],
+      status: "done", calls: 9, maxCalls: 40, createdAt: "2026-12-06T00:00:00Z",
+    } as Parameters<typeof drawTarot>[0];
+    // Uma arrived undecided and committed to the yes camp across two rounds (applied shifts recorded).
+    (sim.personas.find((p) => p.id === "u1") as { memory: string[] }).memory = ["R1: posted; stance +0.30", "R2: replied; stance +0.30"];
+    return sim;
+  }
+
+  it("deals a five-card spread whose cards cite their evidence and stay deterministic", () => {
+    const r1 = drawTarot(tarotSim());
+    assert.deepEqual(drawTarot(tarotSim()), r1, "same simulation, same reading");
+    assert.equal(r1.id, TAROT_ID);
+    assert.ok(TAROT_DISCLAIMER.length > 40);
+    assert.deepEqual(r1.cards.map((c) => c.position), ["situation", "crossing", "voice", "undertow", "horizon"]);
+    for (const c of r1.cards) {
+      assert.equal(typeof c.upright, "boolean");
+      assert.ok(c.keywords.every((k) => k.length > 2));
+      assert.ok(c.meaning.length > 15);
+      if (c.arcana === "major") assert.match(c.evidence!, /ensemble|band|10–90%|projection/);
+      else assert.ok((c.evidence ?? "").length > 5, JSON.stringify(c));
+    }
+    assert.match(r1.line, /Conjure™ Tarot/);
+    assert.match(r1.line, /\d+% for "/);
+    assert.ok(["the bank cuts rates"].includes(r1.cards[2]!.name === undefined ? "" : "the bank cuts rates"));
+    assert.equal(r1.cards[2]!.arcana, "persona", "voice slot is a persona card");
+    assert.ok(r1.cards[2]!.evidence!.includes("Most-liked post"), JSON.stringify(r1.cards[2]));
+  });
+
+  it("earns its majors from dynamics: drift, polarization, bridges, converts, concentration", () => {
+    const sim = tarotSim();
+    // Uma's move is real: undecided at the start, committed by the end.
+    const story = swarmStory(sim);
+    assert.notEqual(story.biggestMover, undefined);
+    const f1 = drawTarot(sim);
+    const names = f1.cards.map((c) => `${c.position}:${c.name}${c.upright ? "" : " rev"}`);
+    assert.ok(f1.cards.some((c) => c.name === "The Tower"), JSON.stringify(names));
+    assert.ok(f1.cards.some((c) => c.name === "Wheel of Fortune"), JSON.stringify(names));
+    // A calm, consensus, heard-swarm run with a tight band deals Strength / Star instead.
+    const calm = {
+      ...sim, round: 4,
+      personas: Array.from({ length: 20 }, (_, i) => persona(`c${i}`, 0.55 + ((i % 3) - 1) * 0.04, ((i % 4) + 1), `Calm ${i}`)),
+      feed: [{ id: "q1", round: 1, authorId: "c0", text: "we all agree here", likes: 2, reposts: 0 }],
+      stats: [0, 0.54, 0.55, 0.55, 0.56].map((m, i) => ({ round: i, posts: i, replies: 0, likes: 2, reposts: 0, idle: 0, meanStance: m, split: { for: 0.9, against: 0.02, undecided: 0.08 } })),
+    } as unknown as Parameters<typeof drawTarot>[0];
+    const r2 = drawTarot(calm);
+    assert.ok(r2.cards.some((c) => c.name === "Strength"), JSON.stringify(r2.cards.map((c) => c.name)));
+    assert.ok(!r2.cards.some((c) => c.name === "The Tower" ), "no tower without hard camps");
+  });
+
+  it("renders an ASCII card face with fixed width and wrapped meaning", () => {
+    const r = drawTarot(tarotSim());
+    const face = renderCardFace(r.cards[0]!);
+    const lines = face.split("\n");
+    assert.ok(lines[0]!.startsWith("+") && lines.at(-1)!.startsWith("+"));
+    assert.ok(new Set(lines.map((l) => l.length)).size === 1, "every row has equal length");
+    assert.ok(face.includes(r.cards[0]!.name.split(",")[0]!.slice(0, 8)), face);
+    const wide = renderCardFace(r.cards[0]!, 60);
+    assert.equal(new Set(wide.split("\n").map((l) => l.length)).size, 1);
+  });
+
+  it("rides along in reports beside model and story, and the analyst can consult the deck", async () => {
+    const m = fakeModel();
+    const sim = await createSimulation(m.complete, { id: "tr", question: "Cut?", seed: SEED, agents: 6, rounds: 2 });
+    await step(m.complete, sim);
+    await step(m.complete, sim);
+    const ai = queuedRouter([
+      toolReply([{ id: "t1", name: "draw_tarot", input: {} }]),
+      toolReply([{ id: "t2", name: "story", input: {} }]),
+      textReply(JSON.stringify({ outcome: "Cut", probability: 0.55, forecast: "…", drivers: [], signals: [], assumptions: [], confidence: "medium" })),
+    ]);
+    const seen = ai.requests;
+    const report = await writeReport({ router: ai.router }, sim);
+    assert.deepEqual(report.steps.map((s) => s.tool), ["draw_tarot", "story"]);
+    const deckBack = JSON.parse(seen[1].messages.at(-1)!.content as string);
+    assert.equal(deckBack.cards.length, 5, "a full five-card spread went back to the analyst");
+    assert.ok(report.tarot);
+    assert.equal(report.tarot!.cards.length, 5);
+    assert.equal(report.tarot!.headline, sim.tarot!.headline);
+    assert.equal(sim.model && sim.story && sim.tarot ? true : false, true, "model, story and tarot all attached");
   });
 });

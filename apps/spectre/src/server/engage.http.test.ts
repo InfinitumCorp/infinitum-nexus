@@ -2,9 +2,17 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { harness } from "./test-harness.ts";
-import type { OutgoingMessage, MessageProvider } from "../core/messaging.ts";
+import { personalize, type OutgoingMessage, type MessageProvider } from "../core/messaging.ts";
+import type { Contact } from "../core/model.ts";
 
 const MIN = 60_000;
+
+describe("+SPCTR merge fields", () => {
+  it("fills custom field keys that start with a digit", () => {
+    const c: Contact = { id: "c1", workspace: "w", name: "Lin Park", fields: { "2nd_line": "Apt 4" }, createdAt: "", updatedAt: "" };
+    assert.equal(personalize("Hi {{first_name}}: {{field.2nd_line}}", c), "Hi Lin: Apt 4");
+  });
+});
 
 describe("+SPCTR automations", () => {
   let h: Awaited<ReturnType<typeof harness>>;

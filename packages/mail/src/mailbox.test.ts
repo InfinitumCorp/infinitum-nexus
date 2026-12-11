@@ -53,3 +53,15 @@ test("a bad address is refused", async () => {
   const sent = mail.send({ to: "not-an-email", subject: "Hi", body: "Hi" });
   assert.equal(sent.ok, false);
 });
+
+test("two sends with the same timestamp get distinct ids", async () => {
+  const mail = new Mailbox();
+  const at = "2026-11-05T13:00:00.000Z";
+  const first = mail.send({ to: "leah@cumuluscloud.app", subject: "One", body: "One", now: at });
+  const second = mail.send({ to: "leah@cumuluscloud.app", subject: "Two", body: "Two", now: at });
+  assert.ok(first.ok);
+  assert.ok(second.ok);
+  assert.notEqual(first.id, second.id);
+  assert.ok(mail.messages.some((message) => message.id === first.id && message.subject === "One"));
+  assert.ok(mail.messages.some((message) => message.id === second.id && message.subject === "Two"));
+});

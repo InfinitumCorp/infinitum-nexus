@@ -19,6 +19,7 @@
  * in a URL or request log, and the Worker keeps nothing. CORS is open because the Android
  * app's start page is a file:// page.
  */
+import { googleKey, googleRun } from "./google.js";
 import { MAX_QUERY, offsetFrom, apiUrl, fromBrave } from "./search.js";
 import { searchIndex } from "../../veil-crawler/src/search.js";
 import {
@@ -154,14 +155,16 @@ function answer(request, env) {
         await send({ type: "done" });
         return;
       }
-      if (!env?.AI) {
+      if (!env?.AI && !googleKey(env)) {
         await send({ type: "error", message: "Answers aren't switched on here yet. The web results below are VEIL's own." });
         return;
       }
       const model = env.ANSWER_MODEL || MODEL;
-      const related = env.AI.run(model, { messages: relatedMessages(q, sources), max_tokens: 120, temperature: 0.6 })
+      // Google's free Gemini tier first, then the Workers AI binding.
+      const run = async (input, fast) => (await googleRun(env, input, { fast })) ?? (env.AI ? env.AI.run(model, input) : Promise.reject(new Error("no AI")));
+      const related = run({ messages: relatedMessages(q, sources), max_tokens: 120, temperature: 0.6 }, true)
         .then((r) => parseRelated(replyText(r))).catch(() => []);
-      const stream = await env.AI.run(model, { messages: buildMessages(q, sources, history), stream: true, max_tokens: 900, temperature: 0.2 });
+      const stream = await run({ messages: buildMessages(q, sources, history), stream: true, max_tokens: 900, temperature: 0.2 }, false);
       await readSse(stream, (t) => send({ type: "text", t }));
       await send({ type: "related", questions: await related });
       await send({ type: "done" });

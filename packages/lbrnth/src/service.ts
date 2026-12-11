@@ -260,6 +260,9 @@ export class Labyrinth {
   recordCredentialIssue(cid: string, orgId: string) {
     this.#run(cid, orgId, "repo:read", "credential.issue", () => undefined);
   }
+  recordCredentialRevoke(cid: string, orgId: string) {
+    this.#run(cid, orgId, "repo:read", "credential.revoke", () => undefined);
+  }
   audit(cid: string, orgId: string, after?: number, limit?: number) {
     return this.#run(cid, orgId, "repo:admin", "audit.read", org => {
       if (after === undefined && limit === undefined) return [...org.audit];

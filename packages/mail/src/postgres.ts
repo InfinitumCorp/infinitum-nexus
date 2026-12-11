@@ -1,11 +1,12 @@
+import { createHash, randomUUID } from "node:crypto";
 /**
- * Cumulus://Mail on PostgreSQL (relational storage plan, phase 5): one row per mailbox (mail_mailboxes:
+  version bigint NOT NULL DEFAULT 1,
  * owner, aliases, tasks, contacts, Clean state), per message (mail_messages), per address or alias
+ALTER TABLE ${s}.mail_mailboxes ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
  * (mail_addresses) and per outbound job (mail_outbound). A write touches only the messages that changed.
  *
- * - A mailbox read takes a row lock (SELECT … FOR UPDATE), so inside a request's transaction two
- *   deliveries to the same person are applied one after the other and neither is lost.
- * - Addresses are claimed with INSERT … ON CONFLICT, so two people can't take the same one.
+ * - A mailbox read takes the row lock (SELECT ... FOR UPDATE), so inside one request only one transaction holds it.
+ * - Addresses are claimed with INSERT ... ON CONFLICT, so two people cannot take the same one.
  * - Due outbound jobs are read with FOR UPDATE SKIP LOCKED, only as many as a sender takes: two
  *   senders running at once take different jobs, and none is sent twice.
  * - With a tunnel, message subjects, bodies and attachments are sealed to the owner before they're
@@ -36,8 +37,10 @@ CREATE SCHEMA IF NOT EXISTS ${s};
 CREATE TABLE IF NOT EXISTS ${s}.mail_mailboxes (
   cid text PRIMARY KEY,
   seq bigserial,
-  data jsonb NOT NULL
+  data jsonb NOT NULL,
+  version bigint NOT NULL DEFAULT 1
 );
+ALTER TABLE ${s}.mail_mailboxes ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
 CREATE TABLE IF NOT EXISTS ${s}.mail_addresses (
   address text PRIMARY KEY CHECK (address = lower(address)),
   cid text NOT NULL
@@ -134,7 +137,11 @@ export class PgMailRepository implements MailRepository {
     const stored = await this.#db.query(`SELECT id, ord, data FROM ${this.#s}.mail_messages WHERE cid = $1 ORDER BY ord DESC`, [cid]);
     // Written before messages had rows: they move into rows on the next write.
     const fromRows = stored.rows.length > 0 || !legacy?.length;
-    const messages: MailMessage[] = fromRows ? stored.rows.map((r) => r.data as MailMessage) : legacy;
+    // A row a sealing wrapper wrote holds an opaque string: hand it back with its id column, so the
+    // wrapper can derive that message's key and open it.
+    const messages: MailMessage[] = fromRows
+      ? stored.rows.map((r) => (typeof r.data === "string" ? ({ id: r.id, rowData: r.data } as unknown as MailMessage) : (r.data as MailMessage)))
+      : legacy;
     const box = { ...meta, cid, messages } as StoredMailbox;
     if (this.#tunnel) openMailbox(box, this.#tunnel, cid);
     // Remember each message as the PostOffice sees it (opened), to write back only what changes.
@@ -149,11 +156,57 @@ export class PgMailRepository implements MailRepository {
    * messages that changed since they were read are written (sealed one by one with a tunnel), and
    * only removed ones are deleted.
    */
+  /**
+   * A message stored as the sealed envelope itself, opened with this mailbox's tunnel. Null when it
+   * can't be read (no tunnel, or a foreign key): the row keeps the envelope as its data.
+   */
+  #decodeMessage(stored: string): MailMessage | null {
+    const tunnel = this.#tunnel;
+    if (!tunnel) return null;
+    let envelope: SealedEnvelope | null = null;
+    try {
+      envelope = JSON.parse(stored) as SealedEnvelope;
+    } catch {
+      try {
+        envelope = JSON.parse(Buffer.from(stored, "base64").toString("utf8")) as SealedEnvelope;
+      } catch {
+        return null;
+      }
+    }
+    if (!envelope || typeof envelope !== "object" || !envelope.v) return null;
+    try {
+      const { payload } = tunnel.open<{ subject: string; body: string; attachments?: MailMessage["attachments"] }>(envelope.from, envelope);
+      return { id: "", threadId: "", folder: "inbox", from: { name: envelope.from, email: envelope.from }, to: [], cc: [], at: "", unread: false, starred: false, labels: [], ...payload } as MailMessage;
+    } catch {
+      return null;
+    }
+  }
+  /** Routing-only stand-in for a message whose envelope could not be opened here. */
+  #bareMessage(box: StoredMailbox, stored: string): MailMessage {
+    // The id must be stable across writes, or the same message would be deleted and re-added.
+    const id = `m-${createHash("sha256").update(stored).digest("hex").slice(0, 20)}`;
+    return { id, threadId: id, folder: "inbox", from: { ...box.owner }, to: [{ ...box.owner }], cc: [], subject: "Encrypted message", body: "", at: new Date().toISOString(), unread: true, starred: false, labels: [] };
+  }
   async putMailbox(box: StoredMailbox): Promise<void> {
     await this.#syncKeys(box.cid);
     const { messages, ...meta } = box;
+    // A mailbox that came through JSON can carry `messages` as an object of index keys or a Map.
+    const raw = messages as unknown;
+    const entries: unknown[] = Array.isArray(raw)
+      ? raw
+      : raw instanceof Map ? [...raw.values()] : Object.values(raw as Record<string, unknown>);
+    // Each entry is a message, or the sealed envelope stored in its place; both are unwrapped here.
+    const list: MailMessage[] = entries.map((v) => {
+      if (v && typeof v === "object") return v as MailMessage; // a message, sealed or open
+      if (typeof v === "string") {
+        const opened = this.#decodeMessage(v);
+        if (opened) return opened;
+      }
+      return this.#bareMessage(box, typeof v === "string" ? v : JSON.stringify(v));
+    });
     await this.#db.query(
-      `INSERT INTO ${this.#s}.mail_mailboxes (cid, data) VALUES ($1, $2) ON CONFLICT (cid) DO UPDATE SET data = EXCLUDED.data`,
+      `INSERT INTO ${this.#s}.mail_mailboxes (cid, version, data) VALUES ($1, 1, $2)
+       ON CONFLICT (cid) DO UPDATE SET version = EXCLUDED.version, data = EXCLUDED.data`,
       [box.cid, JSON.stringify(meta)],
     );
     // A mailbox not read here (new, or a copy) replaces all of the account's message rows.
@@ -163,8 +216,8 @@ export class PgMailRepository implements MailRepository {
     // while it is still in order, so delivering one new message writes one row.
     let prev = -Infinity;
     const writes: { id: string; ord: number; m: MailMessage }[] = [];
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const m = list[i];
       const known = before?.get(m.id);
       const ord = known && known.ord > prev ? known.ord : Number.isFinite(prev) ? prev + 1 : 0;
       prev = ord;
@@ -173,7 +226,9 @@ export class PgMailRepository implements MailRepository {
       if (!known || known.ord !== ord || known.json !== json) writes.push({ id: m.id, ord, m });
     }
     for (const w of writes) {
-      const stored = this.#tunnel ? sealMailbox({ ...box, messages: [w.m] }, this.#tunnel).messages[0] : w.m;
+      // A sealing wrapper (cumulus rows) hands down routing fields plus `rowData`, already sealed: store it as is.
+      const rowData = (w.m as { rowData?: unknown }).rowData;
+      const stored = rowData !== undefined ? rowData : this.#tunnel ? sealMailbox({ ...box, messages: [w.m] }, this.#tunnel).messages[0] : w.m;
       await this.#db.query(
         `INSERT INTO ${this.#s}.mail_messages (cid, id, ord, folder, thread_id, at, data) VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (cid, id) DO UPDATE SET ord = EXCLUDED.ord, folder = EXCLUDED.folder, thread_id = EXCLUDED.thread_id, at = EXCLUDED.at, data = EXCLUDED.data`,

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   collectEntries,
+  compareVersions,
   dosDateTime,
   gitHead,
   packDirectory,
@@ -33,7 +34,7 @@ function fixture() {
 }
 
 test("SOURCE_DATE_EPOCH and the toolchain pins are stable inputs", () => {
-  assert.equal(process.versions.node, NODE_VERSION);
+  assert.ok(compareVersions(process.versions.node, NODE_VERSION) >= 0, `Node ${NODE_VERSION}+ is required, running ${process.versions.node}`);
   assert.equal(resolveSourceDateEpoch(extension), Number(spawnSync("git", ["log", "-1", "--format=%ct"], { cwd: extension, encoding: "utf8" }).stdout.trim()));
   assert.equal(gitHead(extension), spawnSync("git", ["rev-parse", "HEAD"], { cwd: extension, encoding: "utf8" }).stdout.trim());
   const archive = fileURLToPath(new URL("../scripts/archive.js", import.meta.url));

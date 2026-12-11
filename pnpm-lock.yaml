@@ -157,8 +157,8 @@ importers:
   apps/firm-wallet:
     dependencies:
       '@amplitude/analytics-browser':
-        specifier: 2.50.1
-        version: 2.50.1
+        specifier: 2.52.0
+        version: 2.52.0
       '@infinitum/conjure':
         specifier: workspace:*
         version: link:../../packages/conjure
@@ -193,8 +193,8 @@ importers:
         specifier: ^2.0.4
         version: 2.0.4
       viem:
-        specifier: ^2.58.8
-        version: 2.58.8(typescript@7.0.2)(zod@4.6.6)
+        specifier: ^2.58.10
+        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
     devDependencies:
       '@preact/preset-vite':
         specifier: ^2.10.6
@@ -859,8 +859,8 @@ importers:
   packages/lbrnth-openclaw:
     dependencies:
       typebox:
-        specifier: 1.4.7
-        version: 1.4.7
+        specifier: 1.4.8
+        version: 1.4.8
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -974,35 +974,38 @@ packages:
   '@adraffy/ens-normalize@1.11.1':
     resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
 
-  '@amplitude/analytics-browser@2.50.1':
-    resolution: {integrity: sha512-sR/tj9ELJauJvBbmhBGdGenfi5fChqq7DZukv+eXxh1HgreLxtVTohlVXo5UvG+rtSRMcq9NVbj7RwK6gNz4XQ==}
+  '@amplitude/analytics-browser@2.52.0':
+    resolution: {integrity: sha512-u72utZYIDzjeIzyb5DcRQAZsCYpwzNV6D+zsGI4AjprZuTMTYMf85Ut6i1zSLAB1TyNcn62KKkT1w5mSip9EeQ==}
 
   '@amplitude/analytics-connector@1.7.0':
     resolution: {integrity: sha512-HTnunOzcN+CdJUxdaim3E/CA5xbYRng4rpYvobjzl2ud2BXtpJdRnGuVmPKskYYyUTkz7X6QIOQPYlAgcGaWcg==}
 
-  '@amplitude/analytics-core@2.63.1':
-    resolution: {integrity: sha512-F7SR9x4bA1DeRNubt2ni5UlH6AC62e3ZoXSQYAn3teA+8Xjx3f0LOkGatIvZQMmGmqbjPwGjcQY7r/aCzphvNQ==}
+  '@amplitude/analytics-core@2.65.0':
+    resolution: {integrity: sha512-MZVsEOKonfxiGDhqN9sdjHExAoVb7oq61g5vIhsm6WI33pURXUFqsXs4wr6OdROFfJJsBKEg2+rll1dIFVRuKQ==}
 
   '@amplitude/element-selector@0.3.3':
     resolution: {integrity: sha512-apf77qQH8f1a7UaFY8VWjvaJjQJFrp86iUSiuTEqcvtYX/ZL8+kS76GkwELfYFLFooHwcdzIUc1W5gqHKeNijg==}
 
-  '@amplitude/plugin-autocapture-browser@1.31.6':
-    resolution: {integrity: sha512-8OaBkTsodGvZLOlH/pYuEzHpjP1Qd4ZGZ7RUpJKnQtOvzoqB5EN16jRA5+IBMcfVIrOb2fuGlpQWVxNZ06JeQg==}
+  '@amplitude/plugin-autocapture-browser@1.31.8':
+    resolution: {integrity: sha512-nM0F7iZTNoioQpz7xAHLCn8bQ8w9RpxURAaHKdKZjUh1vRi5NE2gLVp/mgpg8fByJIbtyKyFW0+Q37LEdFb8gA==}
 
-  '@amplitude/plugin-event-property-attribution-browser@0.2.29':
-    resolution: {integrity: sha512-9cwjHCQv30xeyFwmVIAs8w9zATZwAc76eRORtr4xlYdJNJTVATwWTrmNYEhss9bRu/b1E002vERxO776eeOlAw==}
+  '@amplitude/plugin-engaged-time-tracking-browser@1.1.0':
+    resolution: {integrity: sha512-LBQV2Bi4Hh3ScR/ol0DAwlAIcjAbDjs63pwstzlXpSO0y/++nC5nfXkMuM6uvnnLQyAKYvZ4Ey2uRVHbUPRE9A==}
 
-  '@amplitude/plugin-network-capture-browser@1.11.4':
-    resolution: {integrity: sha512-kw2t2TRKvchak2MOAznAMp29MB3dTs2ycAOm1NHyjuexKKG9pl2+UA4Sj1v2ZgaVnHI44c3Q+cqc/C7g1HCQHQ==}
+  '@amplitude/plugin-event-property-attribution-browser@0.2.31':
+    resolution: {integrity: sha512-01d0O0fsO0BtosQ19au2crd4RLM0T3XcpdGTy8ms4WhPhoimBgXn6AHcQV0NQOcB8+A1UznBF0ViEQEb/l8bdg==}
 
-  '@amplitude/plugin-page-url-enrichment-browser@0.7.39':
-    resolution: {integrity: sha512-1g2ssZE1xKVPgMqaYBCOX+UuM79TTsHAV8W+t2G+3RejqmEkSrLFQ0rFOhMR4wfNS5Xsh0CHoBypFU2qzp1r1w==}
+  '@amplitude/plugin-network-capture-browser@1.11.6':
+    resolution: {integrity: sha512-EFwF5wXaFjvEwY6smjDJRn2gD6Z5Lzj+f8QC9Hjx+nv5TIqf1Lj2Dz0Zxe0PiNdmMLfO+aRi3olVt6LCcad7+Q==}
 
-  '@amplitude/plugin-page-view-tracking-browser@2.12.4':
-    resolution: {integrity: sha512-FWynZ0QyCRYJFM/oNe3DpmoHB0inSEtyzUmZeQmkCuTQAq2dSwaTz3/lsZv/fgpoZ2skmkVER5ITjLAUcNN9gA==}
+  '@amplitude/plugin-page-url-enrichment-browser@0.8.0':
+    resolution: {integrity: sha512-qHLz36I06uwT3Be0tAHzGXLF0PRwshSTbcjjF53MoESsl+HwT/HMi4HAKBufYOWqyc5rVcBM2WYHj6DZDt4mzg==}
 
-  '@amplitude/plugin-web-vitals-browser@1.2.12':
-    resolution: {integrity: sha512-dss1u613+4vC2sW+emFBFiM2C58IMf0EYnFNvJbmNEAqFHkqf4tQyXyxS6TWh55UnnPl4+zlqYlKM4tB+5Aqrg==}
+  '@amplitude/plugin-page-view-tracking-browser@2.13.0':
+    resolution: {integrity: sha512-pAR33I58aSy37qMpKS8q8+kWu4Nl2cYQz5riB6b1140kazsQW0YQ7ckmkVjycGbldHn4GFx4A2G3e/j8gGtd1g==}
+
+  '@amplitude/plugin-web-vitals-browser@1.2.14':
+    resolution: {integrity: sha512-m8J5Ob8G3y0l5Oa65cjk7nXXU6NLZcmBTHBdAiHJdex1BNwakPIjtJV4+mTLA3DSaffH1nclI2FH0Fx0RA7Spg==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -2465,8 +2468,8 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
-  typebox@1.4.7:
-    resolution: {integrity: sha512-KonYdBj3gOgG/rH96TlUs/f+eaEDqiKRW7KU4/LE/tEjEnRCcfpYLofBfHfNMBAiBosmY55e4YeCPuE+NXmJtg==}
+  typebox@1.4.8:
+    resolution: {integrity: sha512-f+JRzrqPeTFAPWt7V8GA5T42MZHOIpjLVAqZYo/wQ4Wze/hjd3xz4Vul2ps53Bky1Ko+fees1Pe7CWH121Rhaw==}
 
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
@@ -2492,8 +2495,8 @@ packages:
     peerDependencies:
       browserslist: '>= 4.21.0'
 
-  viem@2.58.8:
-    resolution: {integrity: sha512-kQBP9j2gkL1j+eCIV3qs+cfS2NvltlNX2BcJ2C1qKlCIjP6ibqvIlZSJN8OJ+CR8j/pJpUUoG97179upObcw3g==}
+  viem@2.58.10:
+    resolution: {integrity: sha512-/jbUhu/aKTMT7E//ooGfW1UH2kcGgs42INvx1+HhsY4DHeGFiom/NU5rI/Fzl01GsMuLaMc/TflEX425AGxe4A==}
     peerDependencies:
       mppx: '>=0.17.0'
       typescript: '>=5.0.4'
@@ -2663,20 +2666,21 @@ snapshots:
 
   '@adraffy/ens-normalize@1.11.1': {}
 
-  '@amplitude/analytics-browser@2.50.1':
+  '@amplitude/analytics-browser@2.52.0':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
-      '@amplitude/plugin-autocapture-browser': 1.31.6
-      '@amplitude/plugin-event-property-attribution-browser': 0.2.29
-      '@amplitude/plugin-network-capture-browser': 1.11.4
-      '@amplitude/plugin-page-url-enrichment-browser': 0.7.39
-      '@amplitude/plugin-page-view-tracking-browser': 2.12.4
-      '@amplitude/plugin-web-vitals-browser': 1.2.12
+      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/plugin-autocapture-browser': 1.31.8
+      '@amplitude/plugin-engaged-time-tracking-browser': 1.1.0
+      '@amplitude/plugin-event-property-attribution-browser': 0.2.31
+      '@amplitude/plugin-network-capture-browser': 1.11.6
+      '@amplitude/plugin-page-url-enrichment-browser': 0.8.0
+      '@amplitude/plugin-page-view-tracking-browser': 2.13.0
+      '@amplitude/plugin-web-vitals-browser': 1.2.14
       tslib: 2.9.1
 
   '@amplitude/analytics-connector@1.7.0': {}
 
-  '@amplitude/analytics-core@2.63.1':
+  '@amplitude/analytics-core@2.65.0':
     dependencies:
       '@amplitude/analytics-connector': 1.7.0
       '@types/zen-observable': 0.8.3
@@ -2688,35 +2692,40 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  '@amplitude/plugin-autocapture-browser@1.31.6':
+  '@amplitude/plugin-autocapture-browser@1.31.8':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
+      '@amplitude/analytics-core': 2.65.0
       '@amplitude/element-selector': 0.3.3
       tslib: 2.9.1
 
-  '@amplitude/plugin-event-property-attribution-browser@0.2.29':
+  '@amplitude/plugin-engaged-time-tracking-browser@1.1.0':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
+      '@amplitude/analytics-core': 2.65.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-network-capture-browser@1.11.4':
+  '@amplitude/plugin-event-property-attribution-browser@0.2.31':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
+      '@amplitude/analytics-core': 2.65.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-page-url-enrichment-browser@0.7.39':
+  '@amplitude/plugin-network-capture-browser@1.11.6':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
+      '@amplitude/analytics-core': 2.65.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-page-view-tracking-browser@2.12.4':
+  '@amplitude/plugin-page-url-enrichment-browser@0.8.0':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
+      '@amplitude/analytics-core': 2.65.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-web-vitals-browser@1.2.12':
+  '@amplitude/plugin-page-view-tracking-browser@2.13.0':
     dependencies:
-      '@amplitude/analytics-core': 2.63.1
+      '@amplitude/analytics-core': 2.65.0
+      tslib: 2.9.1
+
+  '@amplitude/plugin-web-vitals-browser@1.2.14':
+    dependencies:
+      '@amplitude/analytics-core': 2.65.0
       tslib: 2.9.1
       web-vitals: 6.2.1
 
@@ -3950,7 +3959,7 @@ snapshots:
 
   tslib@2.9.1: {}
 
-  typebox@1.4.7: {}
+  typebox@1.4.8: {}
 
   typescript@7.0.2:
     optionalDependencies:
@@ -3991,7 +4000,7 @@ snapshots:
       escalade: 3.2.0
       picocolors: 1.1.1
 
-  viem@2.58.8(typescript@7.0.2)(zod@4.6.6):
+  viem@2.58.10(typescript@7.0.2)(zod@4.6.6):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0

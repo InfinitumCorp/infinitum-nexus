@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cumulus://Cloud — preview</title>
+<link rel="stylesheet" href="app-shell.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="app-bar">
+  <a class="app-wordmark" href="/">Cumulus://Cloud<sup class="tm">™</sup></a>
+  <nav class="app-nav" aria-label="Main">
+    <a href="/" aria-current="page">Files</a>
+    <a href="/shared">Shared</a>
+    <a href="/trash">Trash</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <div class="app-actions">
+    <span class="app-meta">48 GB of 128 GB</span>
+    <button class="btn small" type="button">Sign out</button>
+  </div>
+</header>
+<main id="main" class="app-main">
+  <div class="app-head">
+    <div>
+      <span class="eyebrow">Cumulus://Cloud · Drive</span>
+      <h1>Everything you keep, in one place.</h1>
+      <p>Files are sealed per account with a per-file key. Share a folder and the key travels with the invitation, never with the file.</p>
+    </div>
+    <button class="btn primary" type="button">Upload</button>
+  </div>
+
+  <p class="notice" role="status">A notice: monochrome, with an ink rule on the left.</p>
+
+  <section class="app-section">
+    <span class="eyebrow">Recent</span>
+    <h2>Three files changed today</h2>
+    <label class="field"><span>Filter by name</span><input name="q" placeholder="Invoices, surveys, drafts"></label>
+    <table class="table">
+      <thead><tr><th>Name</th><th>Owner</th><th>Size</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Q4-security-assessment.pdf</td><td>You</td><td>2.4 MB</td><td>Sealed</td></tr>
+        <tr><td>Supplier-survey.xlsx</td><td>m.reyes</td><td>318 KB</td><td>Shared</td></tr>
+        <tr><td>curlum-readme.md</td><td>You</td><td>6 KB</td><td>Draft</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="app-section">
+    <span class="eyebrow">Shared with you</span>
+    <ul class="rows">
+      <li>Contracts · invited 2 days ago · 12 files</li>
+      <li>Site survey photos · invited last week · 240 files</li>
+    </ul>
+  </section>
+
+  <div class="empty">
+    <h3>Nothing in the trash</h3>
+    <p>Deleted files stay for 30 days, then the key is destroyed and the ciphertext goes with it.</p>
+  </div>
+</main>
+<footer class="app-footer">© The Infinitum Corporation</footer>
+</body>
+</html>

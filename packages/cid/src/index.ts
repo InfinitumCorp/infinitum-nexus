@@ -84,3 +84,7 @@ export type { CidReadOp, CidWriteOp, CidReader } from "./remote-repository.ts";
 
 export { cidGraphFromEnv, neo4jGraph, neo4jHttpOrigin } from "./graph.ts";
 export type { CidGraph } from "./graph.ts";
+
+/** CUMULUS://OPID: MIL product sign-in, assurance levels and single-use passes (see opid.ts). */
+export { OpidIssuer, OPID_CLIENT, OPID_ORIGINS, assuranceOf, atLeast, stronger } from "./opid.ts";
+export type { AssuranceLevel, OpidPass, OpidOrganization, OpidRefusal, OpidVerdict, OpidMintOptions } from "./opid.ts";

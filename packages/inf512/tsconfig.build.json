@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "rootDir": "../../third_party/inf512-v1/src",
+    "outDir": "../../third_party/inf512-v1/dist/src",
+    "declaration": true,
+    "sourceMap": false
+  },
+  "include": ["../../third_party/inf512-v1/src"]
+}

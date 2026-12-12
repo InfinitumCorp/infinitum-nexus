@@ -47,8 +47,9 @@ export class Watchdog {
   }
 }
 
-export function geofenceStatus(position: Point, fence: Polygon): "inside" | "outside" {
-  return inside(position, fence) ? "inside" : "outside";
+/** `marginM` is the 95% position error, plus any lost-link standoff, in metres. */
+export function geofenceStatus(position: Point, fence: Polygon, marginM = 0): "inside" | "outside" {
+  return inside(position, fence, marginM) ? "inside" : "outside";
 }
 
 /** Cruise speed, or the personnel cap when anyone is inside the radius. */

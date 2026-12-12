@@ -15,8 +15,12 @@ test("resupply, CASEVAC and relay run against a mock ODIN feed", () => {
   assert.ok(resupply.occupied >= 1);
   assert.ok(odin.accepted.some((report) => report.kind === "position" && report.callsign === "SLUG-001"));
   assert.ok(odin.accepted.some((report) => report.kind === "resupply-request"));
-  assert.equal(summarizeMcap(resupply.mcap).messageCount, 1);
-  assert.equal(summarizeMcap(resupply.mcap).engagement, "none");
+  const mcap = summarizeMcap(resupply.mcap);
+  assert.equal(mcap.messageCount, 3);
+  assert.ok(mcap.channels.some((channel) => channel.topic === "slug/nav/covariance"));
+  assert.ok(mcap.channels.some((channel) => channel.topic === "slug/nav/kalman_gain"));
+  assert.equal(mcap.engagement, "none");
+  assert.ok(odin.accepted.some((report) => report.kind === "position" && report.navState === "nominal" && (report.positionSigma95M ?? 0) > 0));
 
   const casevac = simulateCasevac();
   odin.ingest({ reports: casevac.reports });

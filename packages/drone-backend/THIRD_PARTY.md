@@ -66,7 +66,7 @@ was copied. GPL, MPL and unlicensed trees were not copied.
 
 | Repo | Path | Commit | License | Port |
 |---|---|---|---|---|
-| [anduril/mcap-rs](https://github.com/anduril/mcap-rs) | `src/lib.rs` (`MAGIC`), `src/records.rs` (opcodes and little-endian record framing), `LICENSE.md` | `b4b7de7c18bbaf3e9df3c2a4fdc2aff3a9789734` | Apache-2.0 | `src/mcap.ts` summarizes an uncompressed MCAP (header, channels, top-level message count). Chunks are not decompressed. GitHub's SPDX field is `NOASSERTION`; the repository `LICENSE.md` is Apache-2.0 and was read before use. |
+| [anduril/mcap-rs](https://github.com/anduril/mcap-rs) | `src/lib.rs` (`MAGIC`), `src/records.rs` (opcodes and little-endian record framing), `LICENSE.md` | `b4b7de7c18bbaf3e9df3c2a4fdc2aff3a9789734` | Apache-2.0 | `src/mcap.ts` summarizes an uncompressed MCAP and `encodeNavMcap` writes header, channel, and message records with the same opcodes. Chunks are not compressed. GitHub's SPDX field is `NOASSERTION`; the repository `LICENSE.md` is Apache-2.0 and was read before use. |
 
 ### Rejected
 

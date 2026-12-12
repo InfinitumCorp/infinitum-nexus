@@ -12,6 +12,7 @@ import {
   type OdinExternalReport,
   type PublishBundle,
 } from "@infinitum/drone-backend";
+import { createVehicleFilter, navHealth, type NavHealth } from "@infinitum/nav";
 import { writeStatusMcap } from "./comms.ts";
 import { cargoSummary, type GroundMission } from "./missions.ts";
 import type { VehicleState } from "./vehicle.ts";
@@ -30,6 +31,8 @@ export interface CommandCoreReport {
   confidence?: number;
   affiliation?: Affiliation;
   time?: string;
+  positionSigma95M?: number;
+  navState?: "nominal" | "degraded";
 }
 
 const KINDS: readonly CommandKind[] = ["contact", "field-report", "comms-degraded", "resupply-request", "casevac-request", "position"];
@@ -56,6 +59,8 @@ export function checkCommandCoreReport(raw: unknown): { ok: true; report: Comman
   if (report.callsign !== undefined && !isStr(report.callsign, 64)) return { ok: false, reason: "bad callsign" };
   if (report.time !== undefined && (typeof report.time !== "string" || Number.isNaN(Date.parse(report.time)))) return { ok: false, reason: "bad time" };
   if (report.kind === "position" && report.callsign === undefined) return { ok: false, reason: "position report without callsign" };
+  const navState = report.navState === "nominal" || report.navState === "degraded" ? report.navState : undefined;
+  const sigma = typeof report.positionSigma95M === "number" && Number.isFinite(report.positionSigma95M) ? report.positionSigma95M : undefined;
   return {
     ok: true,
     report: {
@@ -69,6 +74,8 @@ export function checkCommandCoreReport(raw: unknown): { ok: true; report: Comman
       confidence: report.confidence as number | undefined,
       affiliation: report.affiliation as Affiliation | undefined,
       time: report.time as string | undefined,
+      positionSigma95M: sigma,
+      navState,
     },
   };
 }
@@ -101,6 +108,7 @@ export interface SlugPublishInput {
   mission: GroundMission | null;
   state: VehicleState;
   linkQuality: number;
+  nav?: NavHealth & { kalmanGain: number[][] | null; gnssDenied?: boolean };
 }
 
 export interface SlugPublication {
@@ -112,13 +120,36 @@ export interface SlugPublication {
   advisoryOnly: true;
 }
 
+function navigationOf(input: SlugPublishInput): NavHealth & { kalmanGain: number[][] | null; gnssDenied: boolean } {
+  if (input.nav) return { gnssDenied: input.nav.gnssDenied ?? true, ...input.nav };
+  const filter = createVehicleFilter({
+    axes: 2,
+    heading: false,
+    position: [input.x, input.y],
+    positionVariance: 4,
+    velocityVariance: 1,
+    processNoise: 0.3,
+    degradedSigma95M: 25,
+  });
+  return { ...navHealth(filter), kalmanGain: null, gnssDenied: true };
+}
+
 export function publishSlug(input: SlugPublishInput): SlugPublication {
+  const nav = navigationOf(input);
   const bundle = publishPerception(input.map, [{
     vehicle: input.callsign,
     pose: { position: { x: input.x, y: input.y, z: 0 }, yaw: input.yaw, pitch: 0, roll: 0 },
     datum: input.datum,
     sensorId: "slug-lidar",
     timestampMs: input.timestampMs,
+    nav: {
+      sigma95M: nav.sigma95M,
+      navState: nav.navState,
+      gnssDenied: nav.gnssDenied,
+      positionCovariance: nav.positionCovariance,
+      ellipse95: nav.ellipse95,
+      kalmanGain: nav.kalmanGain,
+    },
   }], input.advisory, input.nowIso);
   if (bundle.engagement !== "none" || bundle.advisoryOnly !== true) throw new Error("SLUG publish lost its advisory flag");
   for (const observation of bundle.argus.observations) {
@@ -154,7 +185,10 @@ export function publishSlug(input: SlugPublishInput): SlugPublication {
     if (!checked.ok) throw new Error(checked.reason);
     reports.push(checked.report);
   }
-  const mcap = writeStatusMcap(JSON.stringify({ reports, engagement: "none", advisoryOnly: true }), BigInt(input.timestampMs) * 1_000_000n);
+  const mcap = writeStatusMcap(JSON.stringify({ reports, engagement: "none", advisoryOnly: true, navState: nav.navState, sigma95M: nav.sigma95M }), BigInt(input.timestampMs) * 1_000_000n, "slug/status", {
+    covarianceJson: JSON.stringify({ positionCovariance: nav.positionCovariance, ellipse95: nav.ellipse95, sigma95M: nav.sigma95M, navState: nav.navState, engagement: "none" }),
+    gainJson: JSON.stringify({ gain: nav.kalmanGain, navState: nav.navState, engagement: "none" }),
+  });
   const summary = summarizeMcap(mcap);
   if (summary.engagement !== "none" || summary.messageCount < 1) throw new Error("MCAP status log was not readable");
   return { bundle, reports, argus: bundle.argus.observations, mcap, engagement: "none", advisoryOnly: true };

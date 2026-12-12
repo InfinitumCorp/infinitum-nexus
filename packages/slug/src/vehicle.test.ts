@@ -142,3 +142,32 @@ test("recon logs an observation and does not accept an engagement field", () => 
   assert.equal(slug.state, "returning");
   assert.ok(slug.audit.entries().some((entry) => entry.reason.includes("CASEVAC")));
 });
+
+test("degraded navigation holds, and a lost link widens its standoff", () => {
+  const degraded = new SlugVehicle("SLUG-009", { degradedSigma95M: 0.5, watchdogMs: 60_000 });
+  degraded.loadMission(resupplyMission({
+    id: "wide",
+    home: { x: 0, y: 0 },
+    fence: FENCE,
+    manifest: [{ sku: "water", qty: 1, massKg: 1 }],
+    drops: [{ id: "d1", x: 10, y: 0 }],
+  }));
+  degraded.approve("op-a", "mission-start");
+  assert.equal(degraded.navState, "degraded");
+  degraded.tick({ dtS: 1, nowMs: 1_000, linkSilentS: 0, battery: 0.9 });
+  assert.equal(degraded.state, "holding");
+  assert.ok(degraded.audit.entries().some((entry) => entry.reason === "degraded navigation"));
+
+  const quiet = new SlugVehicle("SLUG-010", { lostLinkHoldMarginM: 4, holdAfterS: 2, returnAfterS: 30, watchdogMs: 60_000 });
+  quiet.loadMission(resupplyMission({
+    id: "quiet",
+    home: { x: 0, y: 0 },
+    fence: FENCE,
+    manifest: [{ sku: "water", qty: 1, massKg: 1 }],
+    drops: [{ id: "d1", x: 10, y: 0 }],
+  }));
+  quiet.approve("op-a", "mission-start");
+  quiet.tick({ dtS: 1, nowMs: 1_000, linkSilentS: 3, battery: 0.9 });
+  assert.equal(quiet.state, "holding");
+  assert.ok(quiet.holdMarginM > 4);
+});

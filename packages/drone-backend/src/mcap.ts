@@ -117,3 +117,103 @@ export function summarizeMcap(bytes: Uint8Array): McapSummary {
     engagement: "none",
   };
 }
+
+export interface NavMcapSample {
+  vehicle: string;
+  pose: { x: number; y: number; z: number };
+  nav: {
+    sigma95M: number;
+    navState: "nominal" | "degraded";
+    gnssDenied: boolean;
+    positionCovariance: number[][];
+    ellipse95: { majorM: number; minorM: number; angleRad: number };
+    kalmanGain: number[][] | null;
+  };
+}
+
+/**
+ * Uncompressed MCAP with pose, position-covariance, and Kalman-gain channels.
+ * Record opcodes and magic match the reader above. This does not grant control.
+ */
+export function encodeNavMcap(samples: readonly NavMcapSample[], logTimeNs = 0n): Uint8Array {
+  if (!samples.length || samples.length > 64) throw new Error("MCAP navigation sample count is out of range");
+  const text = new TextEncoder();
+  const stringField = (value: string) => {
+    const body = text.encode(value);
+    const out = new Uint8Array(4 + body.length);
+    new DataView(out.buffer).setUint32(0, body.length, true);
+    out.set(body, 4);
+    return out;
+  };
+  const record = (opcode: number, data: Uint8Array) => {
+    const out = new Uint8Array(9 + data.length);
+    out[0] = opcode;
+    new DataView(out.buffer).setUint32(1, data.length, true);
+    out.set(data, 9);
+    return out;
+  };
+  const u16 = (value: number) => {
+    const out = new Uint8Array(2);
+    new DataView(out.buffer).setUint16(0, value, true);
+    return out;
+  };
+  const u32 = (value: number) => {
+    const out = new Uint8Array(4);
+    new DataView(out.buffer).setUint32(0, value, true);
+    return out;
+  };
+  const u64 = (value: bigint) => {
+    const out = new Uint8Array(8);
+    new DataView(out.buffer).setBigUint64(0, value, true);
+    return out;
+  };
+  const concat = (parts: Uint8Array[]) => {
+    const size = parts.reduce((sum, part) => sum + part.length, 0);
+    const out = new Uint8Array(size);
+    let offset = 0;
+    for (const part of parts) {
+      out.set(part, offset);
+      offset += part.length;
+    }
+    return out;
+  };
+  const channels = [
+    { id: 1, topic: "/nav/pose" },
+    { id: 2, topic: "/nav/covariance" },
+    { id: 3, topic: "/nav/kalman_gain" },
+  ];
+  const header = record(0x01, concat([stringField(""), stringField("infinitum-drone-backend")]));
+  const channelRecords = channels.map((channel) => record(0x04, concat([
+    u16(channel.id), u16(0), stringField(channel.topic), stringField("json"), u32(0),
+  ])));
+  const messages: Uint8Array[] = [];
+  samples.forEach((sample, index) => {
+    const bodies = [
+      JSON.stringify({
+        vehicle: sample.vehicle,
+        position: sample.pose,
+        sigma95M: sample.nav.sigma95M,
+        navState: sample.nav.navState,
+        gnssDenied: sample.nav.gnssDenied,
+        engagement: "none",
+        controlAuthority: false,
+      }),
+      JSON.stringify({
+        vehicle: sample.vehicle,
+        positionCovariance: sample.nav.positionCovariance,
+        ellipse95: sample.nav.ellipse95,
+        sigma95M: sample.nav.sigma95M,
+      }),
+      JSON.stringify({
+        vehicle: sample.vehicle,
+        gain: sample.nav.kalmanGain,
+        navState: sample.nav.navState,
+      }),
+    ];
+    bodies.forEach((body, channel) => {
+      const payload = text.encode(body);
+      messages.push(record(0x05, concat([u16(channel + 1), u32(index), u64(logTimeNs), u64(logTimeNs), payload])));
+    });
+  });
+  return concat([MCAP_MAGIC, header, ...channelRecords, ...messages, MCAP_MAGIC]);
+}

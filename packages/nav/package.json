@@ -1,0 +1,21 @@
+{
+  "name": "@infinitum/nav",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vehicle-state Kalman filter for GNSS and GNSS-denied navigation. Estimates only. No commands and no engagement.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\"",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "@types/node": "^26.6.11"
+  }
+}

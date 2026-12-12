@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MCAP_MAGIC, summarizeMcap } from "./mcap.ts";
+import { encodeNavMcap, MCAP_MAGIC, summarizeMcap } from "./mcap.ts";
 
 function stringField(text: string): Buffer {
   const body = Buffer.from(text, "utf8");
@@ -44,4 +44,27 @@ test("an uncompressed MCAP lists the lidar channel and does not grant control", 
   assert.equal(summary.controlAuthority, false);
   assert.equal(summary.engagement, "none");
   assert.throws(() => summarizeMcap(Uint8Array.from([1, 2, 3])), /magic|16 bytes/);
+});
+
+test("navigation MCAP carries covariance and Kalman gain channels", () => {
+  const bytes = encodeNavMcap([{
+    vehicle: "unit-1",
+    pose: { x: 1, y: 2, z: 3 },
+    nav: {
+      sigma95M: 4.5,
+      navState: "nominal",
+      gnssDenied: true,
+      positionCovariance: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+      ellipse95: { majorM: 4.5, minorM: 4, angleRad: 0 },
+      kalmanGain: [[0.2], [0.1], [0], [0.4], [0.3], [0]],
+    },
+  }]);
+  const summary = summarizeMcap(bytes);
+  assert.deepEqual(summary.channels.map((channel) => channel.topic), ["/nav/pose", "/nav/covariance", "/nav/kalman_gain"]);
+  assert.equal(summary.messageCount, 3);
+  assert.equal(summary.controlAuthority, false);
+  assert.equal(summary.engagement, "none");
+  const text = Buffer.from(bytes).toString("utf8");
+  assert.ok(text.includes("\"kalman_gain\"") || text.includes("/nav/kalman_gain"));
+  assert.ok(text.includes("positionCovariance"));
 });

@@ -23,6 +23,8 @@ test("watchdog trips only after the timeout", () => {
 test("geofence and personnel speed", () => {
   assert.equal(geofenceStatus({ x: 0, y: 0 }, FENCE), "inside");
   assert.equal(geofenceStatus({ x: 11, y: 0 }, FENCE), "outside");
+  assert.equal(geofenceStatus({ x: 8, y: 0 }, FENCE), "inside");
+  assert.equal(geofenceStatus({ x: 8, y: 0 }, FENCE, 3), "outside");
   assert.equal(speedLimitMs(2.5, { x: 0, y: 0 }, [{ x: 3, y: 0 }], 8, 0.5), 0.5);
   assert.equal(speedLimitMs(2.5, { x: 0, y: 0 }, [{ x: 20, y: 0 }], 8, 0.5), 2.5);
 });

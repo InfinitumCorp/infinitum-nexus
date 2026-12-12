@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="brand.css" />
   <style>
     :root {
-  --brand-accent: #111820; --ink: #111820; --ink-2: #232c36; --paper: #ffffff; --accent: #111820; color-scheme: light; --bg: #ffffff; --fg: #111820; --muted: #52606b; --line: #d6dce1; --card: #ffffff; --good: #1a7f37; --warn: #9a6700; --bad: #c62828; }
+  --brand-accent: #111820; --ink: #111820; --ink-2: #232c36; --paper: #ffffff; --accent: #111820; color-scheme: light; --bg: #ffffff; --fg: #111820; --muted: #52606b; --line: #d6dce1; --card: #ffffff; --good: #111820; --warn: #52606b; --bad: #000000; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--fg); font-size: 14px; }
     header { padding: 0.75rem 1rem 0; border-bottom: 1px solid var(--line); }
@@ -15,7 +15,7 @@
     h1 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: 0.06em; }
     .chip { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 0; border: 1px solid var(--line); white-space: nowrap; }
     .chip.anon { color: var(--good); border-color: var(--line); }
-    .chip.auth { color: var(--warn); border-color: var(--line); }
+    .chip.auth { color: var(--warn); border-color: var(--line); border-style: dashed; }
     nav { display: flex; gap: 0.25rem; margin-top: 0.5rem; overflow-x: auto; }
     nav button { background: transparent; color: var(--muted); border: none; padding: 0.4rem 0.5rem; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; }
     nav button.active { color: var(--fg); border-bottom-color: var(--fg); }
@@ -31,14 +31,15 @@
     textarea { width: 100%; min-height: 4.5rem; background: #fff; color: var(--fg); border: 1px solid var(--line); border-radius: 0; padding: 0.5rem; font: inherit; resize: vertical; }
     button.btn { background: var(--fg); color: #fff; border: none; padding: 0.45rem 0.9rem; border-radius: 0; cursor: pointer; font: inherit; }
     button.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
-    button.danger { background: var(--bad); color: #fff; }
+    button.danger { background: var(--bad); color: #fff; outline: 2px solid var(--bad); outline-offset: 1px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .muted { color: var(--muted); font-size: 0.85rem; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; word-break: break-all; }
     pre { white-space: pre-wrap; font-size: 0.8rem; max-height: 14rem; overflow: auto; margin: 0.5rem 0 0; }
     .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 0.4rem; background: var(--muted); }
+    /* Shape + label carry status, not hue: on = filled disc, blocked = filled square. */
     .dot.on { background: var(--good); }
-    .dot.bad { background: var(--bad); }
+    .dot.bad { background: var(--bad); border-radius: 0; }
     .bar { height: 6px; background: var(--line); border-radius: 0; overflow: hidden; margin-top: 0.4rem; }
     .bar > div { height: 100%; background: var(--good); width: 0; }
     label.check { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.5rem; }

@@ -6,7 +6,7 @@
   <title>VEIL</title>
   <style>
     :root {
-  --brand-accent: #111820; --ink: #111820; --ink-2: #232c36; --paper: #ffffff; --accent: #111820; color-scheme: light; --bg: #ffffff; --fg: #111820; --muted: #52606b; --line: #d6dce1; --card: #ffffff; --good: #1a7f37; --warn: #9a6700; --bad: #c62828; }
+  --brand-accent: #111820; --ink: #111820; --ink-2: #232c36; --paper: #ffffff; --accent: #111820; color-scheme: light; --bg: #ffffff; --fg: #111820; --muted: #52606b; --line: #d6dce1; --card: #ffffff; --good: #111820; --warn: #52606b; --bad: #000000; }
     * { box-sizing: border-box; }
     body { margin: 0; width: 380px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background: var(--bg); color: var(--fg); font-size: 14px; }
     header, main, footer { padding: 0.85rem 1rem; }
@@ -15,9 +15,10 @@
     .brand { color: var(--muted); font-size: 0.75rem; margin-top: 0.2rem; }
     .status { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.7rem; font-weight: 600; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    /* Status is shown by shape + the label next to it, never by hue: on = filled disc, checking = hollow ring, blocked = filled square. */
     .dot.on { background: var(--good); }
-    .dot.block { background: var(--bad); }
-    .dot.warn { background: var(--warn); }
+    .dot.block { background: var(--bad); border-radius: 0; }
+    .dot.warn { background: transparent; box-shadow: inset 0 0 0 2px var(--warn); }
     .modes { display: grid; grid-template-columns: 1.2fr 1fr 0.8fr; gap: 0.35rem; margin-top: 0.75rem; }
     .modes button { background: transparent; color: var(--fg); border: 1px solid var(--line); }
     .modes button.active { background: var(--fg); color: #fff; }
@@ -37,7 +38,7 @@
     .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-top: 0.55rem; font-variant-numeric: tabular-nums; }
     .counts div { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.5rem; }
     .counts b { display: block; font-size: 1.1rem; }
-    .issue { border: 1px solid var(--bad); background: #fdecec; border-radius: 6px; padding: 0.55rem; margin-top: 0.55rem; }
+    .issue { border: 1px solid var(--bad); border-left-width: 4px; background: var(--subtle, #f4f6f8); border-radius: 6px; padding: 0.55rem; margin-top: 0.55rem; }
     .issue b { color: var(--bad); }
     input[type=text], input[type=password] { width: 100%; background: #fff; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem; font: inherit; margin-top: 0.3rem; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }

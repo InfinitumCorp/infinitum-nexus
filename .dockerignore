@@ -14,3 +14,4 @@ artifacts
 **/.env.*
 *.key
 **/*.key
+!third_party/inf512-v1/dist

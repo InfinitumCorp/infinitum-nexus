@@ -11,7 +11,7 @@
 |---|---|
 | `inf512-v1/src/*.ts` | Verbatim copy of upstream `src/` — the frozen envelope contract. Byte-identical (`diff -r` verified); do not edit. |
 | `inf512-v1/vectors/inf512-v1.json` | Verbatim cross-language known-answer vectors. The contract for every platform test; envelope bytes are frozen. |
-| `inf512-v1/dist/src/*` | Upstream's own `tsc` build output of those sources. This repo runs TypeScript with `node --experimental-strip-types`, which does not resolve a `.js` specifier to a `.ts` file, so packages that exercise the frozen-envelope path import from `dist/`. Regenerate from the `.ts` sources if upstream ever changes; keep them in sync. |
+| `inf512-v1/dist/src/*` | Upstream's own `tsc` build output of those sources. This repo runs TypeScript with `node --experimental-strip-types`, which does not resolve a `.js` specifier to a `.ts` file, so packages that exercise the frozen-envelope path import from `dist/`. Committed despite the repo-wide `dist` ignore. Regenerate with `pnpm --filter @infinitum/inf512 build:vendor` if upstream ever changes; a test fails if it drifts. |
 | `inf512-v1/README.md`, `inf512-v1/SECURITY-ENCRYPTION.md` | Verbatim upstream docs. |
 
 ## Rules

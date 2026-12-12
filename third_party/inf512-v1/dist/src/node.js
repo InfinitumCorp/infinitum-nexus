@@ -1,0 +1,169 @@
+"use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.randomMaster = exports.hmacSha512 = exports.sha512 = void 0;
+exports.hkdfSha512 = hkdfSha512;
+exports.ctEqual = ctEqual;
+exports.sealGcm = sealGcm;
+exports.openGcm = openGcm;
+exports.assertXtsHalvesDiffer = assertXtsHalvesDiffer;
+exports.tweakFromSector = tweakFromSector;
+exports.xtsRaw = xtsRaw;
+exports.sealXts = sealXts;
+exports.openXts = openXts;
+exports.argon2idMaster = argon2idMaster;
+exports.migrateToGcm = migrateToGcm;
+const c = __importStar(require("node:crypto"));
+const F = __importStar(require("./format.js"));
+const u8 = (b) => new Uint8Array(b.buffer, b.byteOffset, b.length);
+function hkdfSha512(ikm, salt, info, len) {
+    return u8(Buffer.from(c.hkdfSync("sha512", ikm, salt, Buffer.from(info, "utf8"), len)));
+}
+const sha512 = (d) => u8(c.createHash("sha512").update(d).digest());
+exports.sha512 = sha512;
+const hmacSha512 = (k, d) => u8(c.createHmac("sha512", k).update(d).digest());
+exports.hmacSha512 = hmacSha512;
+const randomMaster = () => u8(c.randomBytes(F.MASTER_LEN));
+exports.randomMaster = randomMaster;
+function ctEqual(a, b) {
+    return a.length === b.length && c.timingSafeEqual(a, b);
+}
+function checkMaster(m) {
+    if (m.length !== F.MASTER_LEN)
+        throw new F.Inf5Error("master key must be 64 bytes");
+}
+const cat = (...p) => u8(Buffer.concat(p));
+function sealGcm(master, info, pt, o = {}) {
+    checkMaster(master);
+    const salt = o.salt ?? u8(c.randomBytes(F.SALT_LEN));
+    const nonce = o.nonce ?? u8(c.randomBytes(F.GCM_NONCE_LEN));
+    const h = F.header(F.ALG_GCM);
+    const key = hkdfSha512(master, salt, info, 32);
+    const ci = c.createCipheriv("aes-256-gcm", key, nonce);
+    ci.setAAD(cat(h, Buffer.from(info, "utf8")));
+    const ct = Buffer.concat([ci.update(pt), ci.final()]);
+    return cat(h, salt, nonce, ct, ci.getAuthTag());
+}
+function openGcm(master, info, env) {
+    checkMaster(master);
+    F.parseHeader(env);
+    if (env[5] !== F.ALG_GCM)
+        throw new F.Inf5Error("not a GCM envelope");
+    const min = F.HEADER_LEN + F.SALT_LEN + F.GCM_NONCE_LEN + F.GCM_TAG_LEN;
+    if (env.length < min)
+        throw new F.Inf5Error("short envelope");
+    let o = F.HEADER_LEN;
+    const salt = env.subarray(o, (o += F.SALT_LEN));
+    const nonce = env.subarray(o, (o += F.GCM_NONCE_LEN));
+    const ct = env.subarray(o, env.length - F.GCM_TAG_LEN);
+    const tag = env.subarray(env.length - F.GCM_TAG_LEN);
+    const key = hkdfSha512(master, salt, info, 32);
+    const d = c.createDecipheriv("aes-256-gcm", key, nonce);
+    d.setAAD(cat(env.subarray(0, F.HEADER_LEN), Buffer.from(info, "utf8")));
+    d.setAuthTag(tag);
+    try {
+        return u8(Buffer.concat([d.update(ct), d.final()]));
+    }
+    catch {
+        throw new F.Inf5Error("authentication failed");
+    }
+}
+function assertXtsHalvesDiffer(k) {
+    if (k.length !== 64)
+        throw new F.Inf5Error("XTS key must be 64 bytes");
+    if (c.timingSafeEqual(k.subarray(0, 32), k.subarray(32)))
+        throw new F.Inf5Error("XTS key halves are equal");
+}
+/** 16-byte little-endian tweak from a sector/offset number (IEEE 1619 convention). */
+function tweakFromSector(sector) {
+    const t = Buffer.alloc(16);
+    t.writeBigUInt64LE(sector & 0xffffffffffffffffn, 0);
+    t.writeBigUInt64LE(sector >> 64n, 8);
+    return u8(t);
+}
+function xtsRaw(key, tweak, data, enc) {
+    assertXtsHalvesDiffer(key);
+    if (tweak.length !== 16)
+        throw new F.Inf5Error("tweak must be 16 bytes");
+    if (data.length < F.XTS_MIN_LEN)
+        throw new F.Inf5Error("XTS needs >= 16 bytes");
+    const x = enc ? c.createCipheriv("aes-256-xts", key, tweak) : c.createDecipheriv("aes-256-xts", key, tweak);
+    return u8(Buffer.concat([x.update(data), x.final()]));
+}
+function sealXts(master, info, pt, tweak, o = {}) {
+    checkMaster(master);
+    const salt = o.salt ?? u8(c.randomBytes(F.SALT_LEN));
+    const h = F.header(F.ALG_XTS);
+    const okm = hkdfSha512(master, salt, info, 128);
+    const ct = xtsRaw(okm.subarray(0, 64), tweak, pt, true);
+    const body = cat(h, salt, tweak, ct);
+    return cat(body, (0, exports.hmacSha512)(okm.subarray(64), cat(body, Buffer.from(info, "utf8"))));
+}
+function openXts(master, info, env) {
+    checkMaster(master);
+    F.parseHeader(env);
+    if (env[5] !== F.ALG_XTS)
+        throw new F.Inf5Error("not an XTS envelope");
+    if (env.length < F.HEADER_LEN + F.SALT_LEN + F.XTS_TWEAK_LEN + F.XTS_MIN_LEN + F.MAC_LEN)
+        throw new F.Inf5Error("short envelope");
+    const salt = env.subarray(F.HEADER_LEN, F.HEADER_LEN + F.SALT_LEN);
+    const okm = hkdfSha512(master, salt, info, 128);
+    const body = env.subarray(0, env.length - F.MAC_LEN);
+    const want = (0, exports.hmacSha512)(okm.subarray(64), cat(body, Buffer.from(info, "utf8")));
+    if (!ctEqual(want, env.subarray(env.length - F.MAC_LEN)))
+        throw new F.Inf5Error("authentication failed");
+    const t0 = F.HEADER_LEN + F.SALT_LEN;
+    return xtsRaw(okm.subarray(0, 64), body.subarray(t0, t0 + 16), body.subarray(t0 + 16), false);
+}
+/** Argon2id (RFC 9106) -> 64-byte master via HKDF-SHA-512. Defaults: m=64MiB,t=3,p=1. */
+function argon2idMaster(password, salt, info, p = {}) {
+    if (salt.length < 16)
+        throw new F.Inf5Error("salt must be >= 16 bytes");
+    const tag = c.argon2Sync("argon2id", {
+        message: password, nonce: salt, parallelism: p.parallelism ?? 1,
+        tagLength: 64, memory: p.memory ?? 65536, passes: p.passes ?? 3,
+    });
+    return hkdfSha512(u8(tag), salt, info, F.MASTER_LEN);
+}
+/** Wrap legacy/plaintext data: returns env if already INF5, else seals plaintext. */
+function migrateToGcm(master, info, data) {
+    let isInf5 = false;
+    try {
+        F.parseHeader(data);
+        isInf5 = true;
+    }
+    catch { /* legacy/plaintext */ }
+    return isInf5 ? data : sealGcm(master, info, data);
+}

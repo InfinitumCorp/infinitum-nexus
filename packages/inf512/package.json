@@ -12,6 +12,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
+    "build:vendor": "tsc -p tsconfig.vendor.json",
     "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "devDependencies": {

@@ -102,6 +102,48 @@ test("HTTP rejects unknown actions/products, bad content, identity claims, overs
   assert.equal(malformed.status, 400); assert.equal(malformed.headers.get("cache-control"), "no-store");
 });
 
+test("LiDAR and sonar archives stay advisory and publish ODIN and ARGUS feeds", async () => {
+  const s = await setup();
+  const registration = await (await s.register()).json();
+  const pose = { x: 0, y: 0, z: 1, yaw: 0, pitch: 0, roll: 0 };
+  const datum = { originLat: 38.9, originLon: -77.2, originAltM: 50 };
+  const lidar = await s.request({
+    action: "lidar", repo: s.owner.repo, expectedHead: registration.id, vehicle: "unit-1", registrationCommit: registration.id, log: "scan-1",
+    frame: { model: "generic", sensorId: "lidar-1", timestampMs: 1700000000000, pose, datum, points: [[4, 0, 0], [4, 0.5, 0]] },
+  });
+  assert.equal(lidar.status, 200);
+  const lidarBody = await lidar.json();
+  assert.equal(lidarBody.perception.controlAuthority, false);
+  assert.equal(lidarBody.perception.engagement, "none");
+  assert.equal(lidarBody.perception.converged, true);
+  assert.ok(lidarBody.perception.occupied >= 1);
+  const sonar = await s.request({
+    action: "sonar", repo: s.owner.repo, expectedHead: lidarBody.id, vehicle: "unit-1", registrationCommit: registration.id, log: "sonar-1", phase: "landing",
+    frame: { kind: "ultrasonic", sensorId: "sonar-1", timestampMs: 1700000001000, pose, datum: null, beams: [{ id: "down", azimuthDeg: 0, elevationDeg: -90, rangeM: 0.35, maxRangeM: 6 }] },
+  });
+  assert.equal(sonar.status, 200);
+  const sonarBody = await sonar.json();
+  assert.equal(sonarBody.perception.advisory.recommendation, "abort-landing");
+  assert.equal(sonarBody.perception.advisory.needsApproval, true);
+  assert.equal(sonarBody.perception.advisory.controlAuthority, false);
+  const map = await s.request({ action: "map", repo: s.owner.repo, commit: sonarBody.id, vehicle: "unit-1", format: "pcd", at: { x: 4, y: 0, z: 1 } });
+  assert.equal(map.status, 200);
+  const mapBody = await map.json();
+  assert.match(mapBody.text, /DATA ascii/);
+  assert.equal(mapBody.cellOccupied, true);
+  assert.equal(mapBody.engagement, "none");
+  const published = await s.request({ action: "publish", repo: s.owner.repo, commit: sonarBody.id, vehicle: "unit-1" });
+  assert.equal(published.status, 200);
+  const feed = await published.json();
+  assert.equal(feed.transport, "none");
+  assert.equal(feed.engagement, "none");
+  assert.equal(feed.needsApproval, true);
+  assert.ok(feed.odin.reports.some((report: { kind: string }) => report.kind === "position"));
+  assert.ok(feed.argus.observations.every((item: { is_potential_threat: boolean }) => item.is_potential_threat === false));
+  assert.equal((await s.request({ action: "arm", repo: s.owner.repo })).status, 400);
+  assert.equal((await s.request({ action: "publish", repo: s.owner.repo, commit: sonarBody.id, vehicle: "unit-1", format: "pcd" })).status, 400);
+});
+
 test("chunked bodies cannot bypass the byte cap and malformed UTF-8 is refused", async () => {
   const s = await setup();
   const stream = new ReadableStream<Uint8Array>({start(controller) {controller.enqueue(new Uint8Array(70000)); controller.enqueue(new Uint8Array(70000)); controller.close();}});

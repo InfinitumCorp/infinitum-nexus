@@ -109,10 +109,12 @@ new deployed apps. [Full inventory, identity mapping and rollout gaps](docs/LBRN
 ### Drone inventory and historical telemetry backend
 
 `packages/drone-backend` and the existing +SPCTR CID host now provide backend-only
-private inventory, bounded selected MAVLink observation archival, historical reads
-and product-filtered lineage for DAEMON, SLUG, ORBIS, POLLEN and Flower.
+private inventory, bounded selected MAVLink observation archival, historical reads,
+product-filtered lineage, and archival LiDAR/sonar occupancy with advisory
+clearance for DAEMON, SLUG, ORBIS, POLLEN and Flower.
 This is administrative/retrospective software, not flight control or mission
-planning, and does not integrate military editions or change existing autonomy.
+planning. Mapping does not command a vehicle, approve an engagement, or integrate
+military editions, and it does not change existing autonomy.
 No hardware compatibility, deployment or operational readiness is claimed.
 [API, provenance and remaining gaps](packages/drone-backend/README.md).
 

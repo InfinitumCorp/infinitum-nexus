@@ -4,6 +4,9 @@
   "description": "Hardware product interface stubs (tasking, telemetry, evidence).",
   "type": "module",
   "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "engines": {
     "node": ">=22.18"
   },

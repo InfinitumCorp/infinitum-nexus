@@ -16,6 +16,8 @@ export {
   registerPointToPlane,
   registerScan,
   selectLandingSite,
+  slopeDegrees,
+  SonarFilter,
   toPcd,
   toPly,
 } from "./mapping/index.ts";

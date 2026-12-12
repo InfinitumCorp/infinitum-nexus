@@ -4,6 +4,13 @@
   "description": "Mission safety for DAEMON, SLUG, ORBIS, POLLEN and Flower: geofences, energy reserve, runtime interlocks, swarm coverage and dock scheduling.",
   "type": "module",
   "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./geo.ts": "./src/geo.ts",
+    "./mission.ts": "./src/mission.ts",
+    "./interlock.ts": "./src/interlock.ts",
+    "./platforms.ts": "./src/platforms.ts"
+  },
   "engines": {
     "node": ">=22.18"
   },

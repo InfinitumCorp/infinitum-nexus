@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inside, legEntersPolygon, legInsidePolygon, type Polygon } from "./geo.ts";
+import { boundaryClearance, inside, legEntersPolygon, legInsidePolygon, type Polygon } from "./geo.ts";
 import { checkMission } from "./mission.ts";
 import { evaluate } from "./interlock.ts";
 import { planCoverage, scheduleDocking } from "./swarm.ts";
@@ -78,6 +78,46 @@ test("interlock escalates to the most severe action", () => {
   assert.equal(crit.action, "land_now");
   assert.ok(crit.reasons.length >= 2);
   assert.equal(evaluate("SLUG", { position: { x: 1900, y: 0 }, battery: 0.0, linkSilentS: 0 }, cfg).action, "hold");
+  const near = evaluate("SLUG", { position: { x: 1990, y: 0 }, battery: 0.9, linkSilentS: 0, positionSigma95M: 20 }, cfg);
+  assert.equal(near.action, "return_to_base");
+  assert.ok(near.reasons.some((reason) => reason.includes("uncertainty")));
+  const held = evaluate("SLUG", { position: { x: 0, y: 0 }, battery: 0.9, linkSilentS: 5, positionSigma95M: 12 }, { ...cfg, holdMarginM: 5 });
+  assert.equal(held.action, "hold");
+  assert.ok(held.holdMarginM >= 17);
+  assert.ok(boundaryClearance({ x: 0, y: 0 }, FENCE) > 20);
+});
+
+test("mission check insets the fence and grows no-go zones by position uncertainty", () => {
+  const tight = checkMission({
+    id: "edge",
+    platform: "SLUG",
+    home: HOME,
+    waypoints: [{ x: 1990, y: 0 }],
+    fence: FENCE,
+    positionSigma95M: 20,
+  });
+  assert.ok(tight.issues.some((issue) => issue.code === "leaves_fence"));
+  const clear = checkMission({ id: "mid", platform: "SLUG", home: HOME, waypoints: [{ x: 100, y: 0 }], fence: FENCE, positionSigma95M: 20 });
+  assert.equal(clear.ok, true);
+  const beside = checkMission({
+    id: "near-nogo",
+    platform: "DAEMON",
+    home: { x: 0, y: 30 },
+    waypoints: [{ x: 80, y: 30, altM: 10 }],
+    fence: FENCE,
+    noGo: [square(10)],
+    positionSigma95M: 25,
+  });
+  assert.ok(beside.issues.some((issue) => issue.code === "enters_no_go"));
+  const clearOfZone = checkMission({
+    id: "clear-nogo",
+    platform: "DAEMON",
+    home: { x: 0, y: 30 },
+    waypoints: [{ x: 80, y: 30, altM: 10 }],
+    fence: FENCE,
+    noGo: [square(10)],
+  });
+  assert.equal(clearOfZone.issues.some((issue) => issue.code === "enters_no_go"), false);
 });
 
 test("POLLEN coverage shares lanes in contiguous blocks and checks every route", () => {

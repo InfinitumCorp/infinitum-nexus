@@ -2,6 +2,11 @@
  * Constant-velocity Kalman filter in 2D.
  * State: [x, y, vx, vy] in metres and metres per second.
  * Measurements: position [x, y] with an isotropic variance per sensor.
+ *
+ * The vehicle-state filter in `@infinitum/nav` uses this same transition and
+ * discrete white-acceleration process noise, then a Joseph-form update so a
+ * velocity measurement can tighten position when GNSS is absent. This file
+ * stays the target tracker.
  */
 export type Vec4 = [number, number, number, number];
 export type Mat4 = [Vec4, Vec4, Vec4, Vec4];

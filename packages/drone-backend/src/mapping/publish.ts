@@ -17,6 +17,7 @@ import type { OccupiedCell, OccupancyMap } from "./octree.ts";
 import { localToGeodetic, type LocalDatum, type Pose, type Vec3 } from "./math.ts";
 import { selectLandingSite, type LandingAdvisory } from "./landing.ts";
 import type { AvoidanceAdvisory } from "./sonar.ts";
+import { encodeNavMcap } from "../mcap.ts";
 
 /** Below ODIN command-core DECISION_CONFIDENCE (0.55). */
 export const ODIN_CONTACT_CONFIDENCE = 0.5;
@@ -36,6 +37,13 @@ export interface OdinExternalReport {
   confidence?: number;
   affiliation?: "friendly" | "neutral" | "unknown";
   time?: string;
+  /** Dropped by command-core's current gate. Also written into `detail`. */
+  positionSigma95M?: number;
+  navState?: "nominal" | "degraded";
+  gnssDenied?: boolean;
+  positionCovariance?: number[][];
+  ellipse95?: PositionEllipse;
+  kalmanGain?: number[][] | null;
 }
 
 export interface ArgusObservation {
@@ -101,6 +109,24 @@ export interface PublishBundle {
   mapLayer: OdinMapLayer;
   /** Slope advisory. Not a landing command. */
   landing: LandingAdvisory;
+  /** Uncompressed MCAP of pose, covariance, and Kalman gain. Null when no vehicle carried a filter. */
+  navMcapBase64: string | null;
+}
+
+export interface PositionEllipse {
+  majorM: number;
+  minorM: number;
+  angleRad: number;
+}
+
+/** Covariance carried on a pose. Unknown to command-core, so the detail string repeats the summary. */
+export interface PoseNav {
+  sigma95M: number;
+  navState: "nominal" | "degraded";
+  gnssDenied: boolean;
+  positionCovariance: number[][];
+  ellipse95: PositionEllipse;
+  kalmanGain: number[][] | null;
 }
 
 export interface PublishVehicle {
@@ -109,6 +135,7 @@ export interface PublishVehicle {
   datum: LocalDatum;
   sensorId: string;
   timestampMs: number;
+  nav?: PoseNav | null;
 }
 
 function detail(text: string): string {
@@ -139,16 +166,26 @@ export function publishPerception(map: OccupancyMap, vehicles: PublishVehicle[],
   const reports: OdinExternalReport[] = [];
   for (const vehicle of vehicles) {
     const position = geo(datum, vehicle.pose.position);
+    const nav = vehicle.nav ?? null;
+    const poseDetail = nav
+      ? `pose report gnss=${nav.gnssDenied ? "denied" : "valid"} nav=${nav.navState} sigma95=${nav.sigma95M.toFixed(1)}m ellipse95=${nav.ellipse95.majorM.toFixed(1)}x${nav.ellipse95.minorM.toFixed(1)}m`
+      : "pose report";
     reports.push({
       source: "json:drone-lidar",
       kind: "position",
       lat: position.lat,
       lon: position.lon,
-      detail: detail("pose report"),
+      detail: detail(poseDetail),
       callsign: vehicle.vehicle,
-      confidence: 1,
+      confidence: nav?.navState === "degraded" ? 0.4 : 1,
       affiliation: "friendly",
       time: new Date(vehicle.timestampMs).toISOString(),
+      positionSigma95M: nav?.sigma95M,
+      navState: nav?.navState,
+      gnssDenied: nav?.gnssDenied,
+      positionCovariance: nav?.positionCovariance,
+      ellipse95: nav?.ellipse95,
+      kalmanGain: nav?.kalmanGain ?? null,
     });
   }
   if (trackPoint) {
@@ -223,7 +260,18 @@ export function publishPerception(map: OccupancyMap, vehicles: PublishVehicle[],
     localArgus: { detections: local },
     mapLayer: layer,
     landing: selectLandingSite(map, primary.pose),
+    navMcapBase64: navMcap(vehicles),
   };
+}
+
+function navMcap(vehicles: PublishVehicle[]): string | null {
+  const samples = vehicles.flatMap((vehicle) => vehicle.nav ? [{
+    vehicle: vehicle.vehicle,
+    pose: vehicle.pose.position,
+    nav: vehicle.nav,
+  }] : []);
+  if (!samples.length) return null;
+  return Buffer.from(encodeNavMcap(samples)).toString("base64");
 }
 
 function observation(cell: OccupiedCell, index: number, sensor: string, timestamp: string, lat: number, lon: number, altM: number): ArgusObservation {

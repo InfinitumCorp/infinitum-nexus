@@ -20,8 +20,38 @@ export function pathLength(points: readonly Point[]): number {
   return total;
 }
 
-/** Ray-casting point-in-polygon. Points on an edge count as inside. */
-export function inside(p: Point, poly: Polygon): boolean {
+/** Signed distance to the boundary. Positive inside, negative outside. */
+export function boundaryClearance(p: Point, poly: Polygon): number {
+  if (poly.length < 2) return Number.NEGATIVE_INFINITY;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    best = Math.min(best, pointSegmentDistance(p, poly[j]!, poly[i]!));
+  }
+  if (!Number.isFinite(best)) return Number.NEGATIVE_INFINITY;
+  return insideRay(p, poly) ? best : -best;
+}
+
+function pointSegmentDistance(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/**
+ * Ray-casting point-in-polygon. Points on an edge count as inside.
+ * A positive `marginM` requires that much clearance inside the boundary, so a
+ * position whose 95% error disk crosses the fence is outside.
+ */
+export function inside(p: Point, poly: Polygon, marginM = 0): boolean {
+  if (!Number.isFinite(marginM) || marginM < 0) throw new Error("invalid margin");
+  if (marginM === 0) return insideRay(p, poly);
+  return boundaryClearance(p, poly) + 1e-9 >= marginM;
+}
+
+function insideRay(p: Point, poly: Polygon): boolean {
   if (poly.length < 3) return false;
   let hit = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -49,24 +79,35 @@ export function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boole
     (o3 === 0 && onSegment(a, c, d)) || (o4 === 0 && onSegment(b, c, d));
 }
 
-/** Does the leg a→b enter the polygon at any point? */
-export function legEntersPolygon(a: Point, b: Point, poly: Polygon): boolean {
-  if (inside(a, poly) || inside(b, poly)) return true;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    if (segmentsIntersect(a, b, poly[j]!, poly[i]!)) return true;
+/** Does the leg a→b enter the polygon at any point? `marginM` grows the polygon. */
+export function legEntersPolygon(a: Point, b: Point, poly: Polygon, marginM = 0): boolean {
+  if (!Number.isFinite(marginM) || marginM < 0) throw new Error("invalid margin");
+  if (marginM === 0) {
+    if (inside(a, poly) || inside(b, poly)) return true;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      if (segmentsIntersect(a, b, poly[j]!, poly[i]!)) return true;
+    }
+    return false;
+  }
+  const steps = Math.max(2, Math.ceil(distance(a, b)));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    if (boundaryClearance(point, poly) >= -marginM) return true;
   }
   return false;
 }
 
-/** Does the leg a→b stay inside the polygon the whole way? */
-export function legInsidePolygon(a: Point, b: Point, poly: Polygon): boolean {
-  if (!inside(a, poly) || !inside(b, poly)) return false;
+/** Does the leg a→b stay inside the polygon the whole way? `marginM` shrinks it. */
+export function legInsidePolygon(a: Point, b: Point, poly: Polygon, marginM = 0): boolean {
+  if (!Number.isFinite(marginM) || marginM < 0) throw new Error("invalid margin");
+  if (!inside(a, poly, marginM) || !inside(b, poly, marginM)) return false;
   // Sample the leg: a straight leg between two inside points can still leave
   // a concave fence.
   const steps = Math.max(2, Math.ceil(distance(a, b) / 5));
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
-    if (!inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, poly)) return false;
+    if (!inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, poly, marginM)) return false;
   }
   return true;
 }

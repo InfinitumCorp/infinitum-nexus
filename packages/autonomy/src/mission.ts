@@ -25,6 +25,11 @@ export interface Mission {
   noGo?: Polygon[];
   /** Battery at launch, 0–1. Defaults to full. */
   batteryAtLaunch?: number;
+  /**
+   * 95% position error, metres. The fence is inset and no-go zones are grown
+   * by this much so a route that only clears the boundary on the mean is refused.
+   */
+  positionSigma95M?: number;
 }
 
 export type IssueCode =
@@ -59,9 +64,11 @@ export function checkMission(m: Mission): MissionReport {
   const env = ENVELOPES[m.platform];
   const issues: MissionIssue[] = [];
   const route: Point[] = [m.home, ...m.waypoints, m.home];
+  const margin = m.positionSigma95M ?? 0;
+  if (!Number.isFinite(margin) || margin < 0) throw new Error("position uncertainty must be a non-negative finite number");
 
   if (m.waypoints.length === 0) issues.push({ code: "empty_route", detail: "The mission has no waypoints." });
-  if (!legInsidePolygon(m.home, m.home, m.fence)) {
+  if (!legInsidePolygon(m.home, m.home, m.fence, margin)) {
     issues.push({ code: "home_outside_fence", detail: "Home is outside the operating fence." });
   }
 
@@ -69,9 +76,9 @@ export function checkMission(m: Mission): MissionReport {
     const a = route[i - 1]!;
     const b = route[i]!;
     const leg = i;
-    if (!legInsidePolygon(a, b, m.fence)) issues.push({ code: "leaves_fence", leg, detail: `Leg ${leg} leaves the operating fence.` });
+    if (!legInsidePolygon(a, b, m.fence, margin)) issues.push({ code: "leaves_fence", leg, detail: `Leg ${leg} leaves the operating fence.` });
     for (const [z, zone] of (m.noGo ?? []).entries()) {
-      if (legEntersPolygon(a, b, zone)) issues.push({ code: "enters_no_go", leg, detail: `Leg ${leg} enters no-go zone ${z + 1}.` });
+      if (legEntersPolygon(a, b, zone, margin)) issues.push({ code: "enters_no_go", leg, detail: `Leg ${leg} enters no-go zone ${z + 1}.` });
     }
   }
 

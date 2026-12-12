@@ -175,8 +175,13 @@ export function diagnostic(level: DiagnosticStatus["level"], name: string, messa
   return { level, name, message, hardwareId, values: [{ key: "engagement", value: "none" }] };
 }
 
+export interface NavMcapSample {
+  covarianceJson: string;
+  gainJson: string;
+}
+
 /** Uncompressed MCAP the shared reader can summarize. Magic and opcodes match that reader. */
-export function writeStatusMcap(json: string, logTimeNs: bigint, topic = "slug/status"): Uint8Array {
+export function writeStatusMcap(json: string, logTimeNs: bigint, topic = "slug/status", nav?: NavMcapSample): Uint8Array {
   const text = new TextEncoder();
   const stringField = (value: string) => {
     const body = text.encode(value);
@@ -210,11 +215,20 @@ export function writeStatusMcap(json: string, logTimeNs: bigint, topic = "slug/s
   const header = record(0x01, concatBytes([stringField(""), stringField("infinitum-slug")]));
   const schemaBody = text.encode('{"type":"object"}');
   const schema = record(0x03, concatBytes([u16(1), stringField("slug.Status"), stringField("jsonschema"), u32(schemaBody.length), schemaBody]));
-  const channel = record(0x04, concatBytes([u16(1), u16(1), stringField(topic), stringField("json"), u32(0)]));
-  const payload = text.encode(json);
-  const message = record(0x05, concatBytes([u16(1), u32(0), u64(logTimeNs), u64(logTimeNs), payload]));
+  const topics = nav
+    ? [
+        { id: 1, topic, body: json },
+        { id: 2, topic: "slug/nav/covariance", body: nav.covarianceJson },
+        { id: 3, topic: "slug/nav/kalman_gain", body: nav.gainJson },
+      ]
+    : [{ id: 1, topic, body: json }];
+  const channels = topics.map((item) => record(0x04, concatBytes([u16(item.id), u16(1), stringField(item.topic), stringField("json"), u32(0)])));
+  const messages = topics.map((item, index) => {
+    const payload = text.encode(item.body);
+    return record(0x05, concatBytes([u16(item.id), u32(index), u64(logTimeNs), u64(logTimeNs), payload]));
+  });
   const footer = record(0x02, new Uint8Array(20));
-  return concatBytes([MCAP_MAGIC, header, schema, channel, message, footer, MCAP_MAGIC]);
+  return concatBytes([MCAP_MAGIC, header, schema, ...channels, ...messages, footer, MCAP_MAGIC]);
 }
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {

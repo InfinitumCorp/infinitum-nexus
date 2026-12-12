@@ -2,13 +2,14 @@
  * Turn LiDAR and sonar uploads into one versioned occupancy artifact.
  * The artifact is archival. It does not command a vehicle.
  */
+import { createVehicleFilter, predict, restoreFilter, snapshotFilter, updateAltitude, updateVelocity, type FilterSnapshot, type VehicleFilter } from "@infinitum/nav";
 import { toPcd, toPly } from "./export.ts";
 import { registerScan } from "./icp.ts";
 import { decodeLidar } from "./lidar.ts";
 import { flattenPose, parsePose, sameDatum, type LocalDatum, type Vec3 } from "./math.ts";
 import { OccupancyMap } from "./octree.ts";
-import { publishPerception, type PublishBundle } from "./publish.ts";
-import { avoidanceHook, beamEnd, decodeSonar, isFlightPhase, SonarFilter, type AvoidanceAdvisory, type FlightPhase } from "./sonar.ts";
+import { publishPerception, type PoseNav, type PublishBundle } from "./publish.ts";
+import { avoidanceHook, beamEnd, decodeSonar, isFlightPhase, SonarFilter, type AvoidanceAdvisory, type FlightPhase, type SonarBeam } from "./sonar.ts";
 
 const RESOLUTION_M = 0.5;
 const DEPTH = 8;
@@ -42,6 +43,8 @@ export interface StoredMap {
   sensorId: string;
   edges: number;
   planes: number;
+  /** Vehicle-state filter. Null on artifacts written before navigation snapshots. */
+  nav: FilterSnapshot | null;
 }
 
 export interface UploadContext {
@@ -84,7 +87,54 @@ function seal(advisory: AvoidanceAdvisory | null): AvoidanceAdvisory | null {
   return { ...advisory, controlAuthority: false, engagement: "none", needsApproval: true, operatorApprovalRequired: true, advisoryOnly: true };
 }
 
-function finish(ctx: UploadContext, map: OccupancyMap, pose: ReturnType<typeof flattenPose>, scan: { fitnessM: number | null; converged: boolean; edges: number; planes: number }, cloud: Vec3[], kind: "lidar" | "sonar", datum: LocalDatum | null, advisory: AvoidanceAdvisory | null, history: Record<string, number[]>, sensorId: string, timestampMs: number): StoredMap {
+function freshFilter(product: string, pose: { x: number; y: number; z: number }): VehicleFilter {
+  const land = product === "slug";
+  return createVehicleFilter({
+    axes: land ? 2 : 3,
+    heading: false,
+    position: land ? [pose.x, pose.y] : [pose.x, pose.y, pose.z],
+    positionVariance: 4,
+    velocityVariance: 1,
+    processNoise: 0.3,
+    degradedSigma95M: land ? 20 : 40,
+  });
+}
+
+function loadFilter(product: string, pose: { x: number; y: number; z: number }, nav: FilterSnapshot | null): VehicleFilter {
+  if (!nav) return freshFilter(product, pose);
+  return restoreFilter(nav);
+}
+
+function motionDt(previous: StoredMap | null, timestampMs: number): number | null {
+  if (!previous) return null;
+  const dt = (timestampMs - previous.timestampMs) / 1000;
+  return dt > 0 && dt <= 30 ? dt : null;
+}
+
+/** ICP pose delta as a velocity measurement. A scan that did not converge is not a measurement. */
+function applyIcpVelocity(filter: VehicleFilter, previous: { x: number; y: number; z: number }, next: { x: number; y: number; z: number }, dt: number, fitnessM: number | null, converged: boolean): VehicleFilter {
+  const predicted = predict(filter, { dt });
+  if (!converged) return predicted;
+  const velocity = [(next.x - previous.x) / dt, (next.y - previous.y) / dt, (next.z - previous.z) / dt];
+  const measured = predicted.axes === 2 ? velocity.slice(0, 2) : velocity;
+  const variance = Math.max(fitnessM ?? 0, 0.05) ** 2;
+  return updateVelocity(predicted, measured, variance, "icp").filter;
+}
+
+function downwardBeam(beams: readonly SonarBeam[]): SonarBeam | null {
+  const down = beams.filter((beam) => beam.elevationRad < -1);
+  down.sort((a, b) => a.elevationRad - b.elevationRad);
+  return down[0] ?? null;
+}
+
+function applySonar(filter: VehicleFilter, dt: number | null, beams: readonly SonarBeam[]): VehicleFilter {
+  let next = dt ? predict(filter, { dt }) : filter;
+  const down = downwardBeam(beams);
+  if (!down || next.axes !== 3) return next;
+  return updateAltitude(next, down.rangeM, 0.25).filter;
+}
+
+function finish(ctx: UploadContext, map: OccupancyMap, pose: ReturnType<typeof flattenPose>, scan: { fitnessM: number | null; converged: boolean; edges: number; planes: number }, cloud: Vec3[], kind: "lidar" | "sonar", datum: LocalDatum | null, advisory: AvoidanceAdvisory | null, history: Record<string, number[]>, sensorId: string, timestampMs: number, nav: FilterSnapshot | null): StoredMap {
   const voxels = map.voxels();
   if (voxels.length > 8192) throw new Error("Occupancy cap exceeded");
   return {
@@ -115,6 +165,7 @@ function finish(ctx: UploadContext, map: OccupancyMap, pose: ReturnType<typeof f
     sensorId,
     edges: scan.edges,
     planes: scan.planes,
+    nav,
   };
 }
 
@@ -123,7 +174,11 @@ export function integrateLidar(previous: StoredMap | null, frame: unknown, ctx: 
   const map = mapOf(previous);
   const scan = registerScan(cloudOf(previous), decoded.points.map((point) => point.position), decoded.pose);
   for (const point of scan.cloud) map.insertRay(scan.pose.position, point, true, ctx.vehicle);
-  const stored = finish(ctx, map, flattenPose(scan.pose), scan, scan.cloud, "lidar", datumOf(previous?.datum ?? null, decoded.datum), previous?.advisory ?? null, previous?.sonarHistory ?? {}, decoded.sensorId, decoded.timestampMs);
+  const dt = motionDt(previous, decoded.timestampMs);
+  const filter = previous && dt
+    ? applyIcpVelocity(loadFilter(ctx.product, previous.pose, previous.nav), previous.pose, scan.pose.position, dt, scan.fitnessM, scan.converged)
+    : freshFilter(ctx.product, scan.pose.position);
+  const stored = finish(ctx, map, flattenPose(scan.pose), scan, scan.cloud, "lidar", datumOf(previous?.datum ?? null, decoded.datum), previous?.advisory ?? null, previous?.sonarHistory ?? {}, decoded.sensorId, decoded.timestampMs, snapshotFilter(filter));
   return { stored, occupied: map.occupied().length, fitnessM: scan.fitnessM, converged: scan.converged };
 }
 
@@ -140,6 +195,7 @@ export function integrateSonar(previous: StoredMap | null, frame: unknown, phase
     map.insertRay(decoded.pose.position, beamEnd(decoded.pose, beam), hit, ctx.vehicle);
   }
   const pose = decoded.pose;
+  const navFilter = applySonar(loadFilter(ctx.product, pose.position, previous?.nav ?? null), motionDt(previous, decoded.timestampMs), filtered.beams);
   const stored = finish(
     ctx,
     map,
@@ -152,6 +208,7 @@ export function integrateSonar(previous: StoredMap | null, frame: unknown, phase
     filter.snapshot(),
     decoded.sensorId,
     decoded.timestampMs,
+    snapshotFilter(navFilter),
   );
   return { stored, advisory, occupied: map.occupied().length };
 }
@@ -184,7 +241,30 @@ export function parseStoredMap(text: string): StoredMap {
     (raw.sonarHistory as Record<string, number[]>) ?? {},
     String(raw.sensorId),
     Number(raw.timestampMs),
+    parseNav(raw.nav),
   );
+}
+
+function parseNav(value: unknown): FilterSnapshot | null {
+  if (value == null) return null;
+  try {
+    const nav = value as FilterSnapshot;
+    restoreFilter(nav);
+    return nav;
+  } catch {
+    throw new Error("Invalid occupancy artifact");
+  }
+}
+
+function poseNav(nav: FilterSnapshot): PoseNav {
+  return {
+    sigma95M: nav.sigma95M,
+    navState: nav.navState,
+    gnssDenied: true,
+    positionCovariance: nav.positionCovariance,
+    ellipse95: nav.ellipse95,
+    kalmanGain: nav.lastGain,
+  };
 }
 
 export function occupancyFromStored(stored: StoredMap): OccupancyMap {
@@ -258,5 +338,6 @@ export function publishStored(maps: StoredMap[], nowIso: string): PublishBundle 
     datum: stored.datum!,
     sensorId: stored.sensorId,
     timestampMs: stored.timestampMs,
+    nav: stored.nav ? poseNav(stored.nav) : null,
   })), advisory, nowIso);
 }

@@ -10,6 +10,7 @@ import { checkMission } from "@infinitum/autonomy/mission.ts";
 
 /** Same cruise speed as `ENVELOPES.SLUG` in `@infinitum/autonomy`. */
 const CRUISE_MS = 2.5;
+import { createVehicleFilter, navHealth, navigationMargins, predict, type VehicleFilter } from "@infinitum/nav";
 import { lossOfLink } from "./comms.ts";
 import type { GroundMission } from "./missions.ts";
 import { AuditLog, geofenceStatus, releaseCasevac, speedLimitMs, Watchdog } from "./safety.ts";
@@ -48,6 +49,12 @@ export class SlugVehicle {
   mission: GroundMission | null = null;
   position: Point = { x: 0, y: 0 };
   speedMs = 0;
+  /** 95% horizontal position error from the vehicle-state filter, metres. */
+  navSigma95M = 0;
+  /** Raised once that error passes the configured threshold. */
+  navState: "nominal" | "degraded" = "nominal";
+  /** Lost-link standoff after uncertainty is added, metres. */
+  holdMarginM = 0;
   readonly audit = new AuditLog();
   private leg = 0;
   private picked = false;
@@ -59,10 +66,12 @@ export class SlugVehicle {
   private readonly returnAfterS: number;
   private readonly personnelRadiusM: number;
   private readonly nearSpeedMs: number;
+  private readonly lostLinkHoldMarginM: number;
+  private filter: VehicleFilter;
 
   constructor(
     callsign: string,
-    options: { holdAfterS?: number; returnAfterS?: number; watchdogMs?: number; personnelRadiusM?: number; nearSpeedMs?: number } = {},
+    options: { holdAfterS?: number; returnAfterS?: number; watchdogMs?: number; personnelRadiusM?: number; nearSpeedMs?: number; degradedSigma95M?: number; lostLinkHoldMarginM?: number } = {},
   ) {
     this.callsign = callsign;
     this.holdAfterS = options.holdAfterS ?? 5;
@@ -71,6 +80,18 @@ export class SlugVehicle {
     this.watchdog = new Watchdog(options.watchdogMs ?? 10_000);
     this.personnelRadiusM = options.personnelRadiusM ?? 8;
     this.nearSpeedMs = options.nearSpeedMs ?? 0.5;
+    this.lostLinkHoldMarginM = options.lostLinkHoldMarginM ?? 0;
+    if (!Number.isFinite(this.lostLinkHoldMarginM) || this.lostLinkHoldMarginM < 0) throw new Error("invalid hold margin");
+    this.filter = createVehicleFilter({
+      axes: 2,
+      heading: false,
+      position: [0, 0],
+      positionVariance: 0.25,
+      velocityVariance: 0.25,
+      processNoise: 0.02,
+      degradedSigma95M: options.degradedSigma95M ?? 25,
+    });
+    this.publishNav();
   }
 
   loadMission(mission: GroundMission): void {
@@ -231,6 +252,28 @@ export class SlugVehicle {
 
   tick(input: TickInput): void {
     if (!(input.dtS > 0) || input.dtS > 5) throw new Error("tick dt is out of range");
+    const x0 = this.position.x;
+    const y0 = this.position.y;
+    try {
+      this.tickBody(input);
+    } finally {
+      this.observeMotion(this.position.x - x0, this.position.y - y0, input.dtS);
+    }
+  }
+
+  private publishNav(): void {
+    const health = navHealth(this.filter);
+    this.navSigma95M = health.sigma95M;
+    this.navState = health.navState;
+  }
+
+  /** Odometry of the step the state machine just took. Covariance grows; the pose stays the kinematic one. */
+  private observeMotion(dx: number, dy: number, dtS: number): void {
+    this.filter = predict(this.filter, { dt: dtS, odometry: [dx, dy] });
+    this.publishNav();
+  }
+
+  private tickBody(input: TickInput): void {
     if (this.watchdog.kick(input.nowMs) === "expired" && this.state !== "e-stop") {
       this.speedMs = 0;
       this.transition("fault", "watchdog");
@@ -244,6 +287,8 @@ export class SlugVehicle {
       return;
     }
     const link = lossOfLink(input.linkSilentS, this.holdAfterS, this.returnAfterS);
+    const margins = navigationMargins(this.navSigma95M, { holdMarginM: link === "continue" ? 0 : this.lostLinkHoldMarginM });
+    this.holdMarginM = link === "continue" ? this.lostLinkHoldMarginM : margins.holdMarginM;
     if (link === "return") {
       this.pending = null;
       if (this.state !== "returning") this.transition("returning", "link lost");
@@ -255,11 +300,13 @@ export class SlugVehicle {
         position: this.position,
         battery: input.battery,
         linkSilentS: 0,
+        positionSigma95M: this.navSigma95M,
       }, {
         fence: this.mission.fence,
         home: this.mission.home,
         holdAfterS: this.holdAfterS,
         returnAfterS: this.returnAfterS,
+        holdMarginM: link === "continue" ? 0 : this.lostLinkHoldMarginM,
       });
       if (decision.action === "hold" && (this.state === "en-route" || this.state === "returning")) {
         this.transition("holding", decision.reasons.join("; ") || "safety hold");
@@ -267,8 +314,12 @@ export class SlugVehicle {
         this.transition("returning", decision.reasons.join("; ") || "safety return");
       }
     }
-    if ((this.state === "en-route" || this.state === "returning") && this.mission && geofenceStatus(this.position, this.mission.fence) === "outside") {
+    const fenceMargin = this.navSigma95M + (link === "continue" ? 0 : this.lostLinkHoldMarginM);
+    if ((this.state === "en-route" || this.state === "returning") && this.mission && geofenceStatus(this.position, this.mission.fence, fenceMargin) === "outside") {
       if (this.state !== "returning") this.transition("returning", "outside the geofence");
+    }
+    if (this.navState === "degraded" && link === "continue" && this.state === "en-route") {
+      this.transition("holding", "degraded navigation");
     }
     if (this.state !== "en-route" && this.state !== "returning") {
       this.speedMs = 0;

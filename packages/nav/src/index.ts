@@ -1,0 +1,28 @@
+export {
+  createVehicleFilter,
+  navHealth,
+  navigationMargins,
+  predict,
+  restoreFilter,
+  snapshotFilter,
+  stateLength,
+  updateAirspeed,
+  updateAltitude,
+  updateGnss,
+  updateHeading,
+  updateVelocity,
+  wrapAngle,
+} from "./vehicle.ts";
+export type {
+  AxisCount,
+  Ellipse,
+  FilterSnapshot,
+  NavHealth,
+  NavStateName,
+  NisGate,
+  PredictInput,
+  UpdateOutcome,
+  VehicleFilter,
+  VehicleFilterOptions,
+  VelocitySource,
+} from "./vehicle.ts";

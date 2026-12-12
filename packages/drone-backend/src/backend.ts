@@ -1,4 +1,5 @@
 import { CidLabyrinth, LabyrinthError } from "@infinitum/lbrnth";
+import { integrateLidar, integrateSonar, parseStoredMap, publishStored, renderFused, renderStored, type StoredMap } from "./mapping/archive.ts";
 import { decodeTelemetry } from "./mavlink.ts";
 
 /** Administrative inventory/archival only. No control, planning, navigation or targeting. */
@@ -58,6 +59,25 @@ async function readBody(request: Request): Promise<ObjectValue> {
   return object(JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(Buffer.concat(chunks))));
 }
 const headers = {"content-type":"application/json", "cache-control":"no-store", "x-content-type-options":"nosniff"};
+function point(value: ObjectValue) {
+  exact(value, ["x", "y", "z"]);
+  if (["x", "y", "z"].some((key) => typeof value[key] !== "number" || !Number.isFinite(value[key] as number))) invalid("Invalid map point");
+  return { x: value.x as number, y: value.y as number, z: value.z as number };
+}
+function readMap(client: { load: (repo: string, commit: string, path: string) => Uint8Array }, repo: string, commit: string, vehicle: string): StoredMap | null {
+  try { return parseStoredMap(Buffer.from(client.load(repo, commit, `maps/${vehicle}.json`)).toString("utf8")); }
+  catch (error) {
+    if (error instanceof LabyrinthError && error.code === "not_found") return null;
+    if (error instanceof LabyrinthError) throw error;
+    return invalid("Invalid occupancy artifact");
+  }
+}
+function listMaps(client: { load: (repo: string, commit: string, path: string) => Uint8Array }, repo: string, product: string, commit: { id: string; tree: Record<string, unknown> }): StoredMap[] {
+  const prefix = `products/${product}/maps/`;
+  const paths = Object.keys(commit.tree).filter((path) => path.startsWith(prefix) && path.endsWith(".json") && !path.slice(prefix.length, -5).includes("/"));
+  if (paths.length > 64) invalid("Map listing limit exceeded");
+  return paths.map((path) => readMap(client, repo, commit.id, path.slice(prefix.length, -5)) ?? invalid("Missing occupancy map"));
+}
 /** Mount behind a TLS host with rate/connection/deadline limits. No network listener is opened. */
 export function droneBackend(auth: CidLabyrinth) {
   return async (request: Request): Promise<Response> => {
@@ -111,6 +131,44 @@ export function droneBackend(auth: CidLabyrinth) {
         if (body.kind !== "fleet" && body.kind !== "logs") invalid("Unknown artifact kind");
         const path = body.kind === "fleet" ? `fleet/${vehicle}.json` : `logs/${vehicle}/${identifier(body.artifact)}.json`;
         result = JSON.parse(Buffer.from(client.load(repo, commit, path)).toString("utf8"));
+      } else if (body.action === "lidar" || body.action === "sonar") {
+        const fields = ["action", "repo", "expectedHead", "vehicle", "registrationCommit", "log", "frame"];
+        if (body.action === "sonar") fields.push("phase");
+        exact(body, fields);
+        const vehicle = identifier(body.vehicle), log = identifier(body.log);
+        const registrationCommit = hash(body.registrationCommit);
+        const registration = object(JSON.parse(Buffer.from(client.load(repo, registrationCommit, `fleet/${vehicle}.json`)).toString("utf8")));
+        if (registration.product !== product || registration.vehicle !== vehicle) invalid("Registration mismatch");
+        const expected = head();
+        const previous = expected ? readMap(client, repo, expected, vehicle) : null;
+        const integrated = (() => {
+          try {
+            if (body.action === "lidar") {
+              const scan = integrateLidar(previous, body.frame, { product, vehicle, registrationCommit, log, updatedAt: now() });
+              return { stored: scan.stored, perception: { occupied: scan.occupied, fitnessM: scan.fitnessM, converged: scan.converged } };
+            }
+            const scan = integrateSonar(previous, body.frame, body.phase, { product, vehicle, registrationCommit, log, updatedAt: now() });
+            return { stored: scan.stored, perception: { occupied: scan.occupied, advisory: scan.advisory } };
+          } catch (error) { return invalid(error instanceof Error ? error.message : "Invalid perception frame"); }
+        })();
+        const commit = client.save(repo, `maps/${vehicle}.json`, JSON.stringify(integrated.stored), expected, body.action === "lidar" ? "Archive LiDAR occupancy map" : "Archive sonar occupancy map");
+        result = { ...commit, perception: { ...integrated.perception, controlAuthority: false as const, senderVerified: false as const, operatorApprovalRequired: true as const, advisoryOnly: true as const, engagement: "none" as const } };
+      } else if (body.action === "map" || body.action === "publish") {
+        exact(body, body.action === "map" ? ["action", "repo", "commit", "vehicle", "format", "at"] : ["action", "repo", "commit", "vehicle"]);
+        const selected = body.commit === null ? null : hash(body.commit);
+        const history = client.history(repo, "main", 100);
+        const chosen = selected === null ? history[0] : history.find((item) => item.id === selected);
+        if (!chosen) return invalid(selected === null ? "No repository head" : "Commit is outside the readable window");
+        const maps = body.vehicle === null ? listMaps(client, repo, product, chosen) : [readMap(client, repo, chosen.id, identifier(body.vehicle)) ?? invalid("No occupancy map")];
+        if (!maps.length) invalid("No occupancy map");
+        if (body.action === "publish") {
+          try { result = publishStored(maps, now()); }
+          catch (error) { return invalid(error instanceof Error ? error.message : "Map cannot be published"); }
+        } else {
+          const format = body.format === "json" || body.format === "pcd" || body.format === "ply" ? body.format : invalid("Unknown map format");
+          const at = body.at === null ? null : point(object(body.at));
+          result = body.vehicle === null ? renderFused(maps, format, at) : renderStored(maps[0]!, format, at);
+        }
       } else if (body.action === "lineage") {
         exact(body, ["action", "repo"]);
         const history = client.history(repo, "main", 100);

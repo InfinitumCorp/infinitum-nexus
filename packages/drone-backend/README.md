@@ -9,8 +9,10 @@ specifications. Flower is a base station. A namespace is not a hardware integrat
 
 This is **not** a ground-control station, autopilot, combat integration or flight
 operations service. It has no outbound vehicle transport, commands, mission upload,
-routing, targeting, swarm coordination, EW resilience or firmware actions. Military
+routing, targeting, swarm tasking, EW resilience or firmware actions. Military
 product editions are not integrated. No existing mission/autonomy code is changed.
+LiDAR and sonar support below is archival occupancy and advisory clearance. It
+does not arm a vehicle, approve a course of action, or open a socket to ODIN or ARGUS.
 
 ## Real runtime
 
@@ -62,6 +64,61 @@ existing authenticated repository API first.
 | `load` | `repo`, `vehicle`, `commit`, `kind: "fleet"` | Historical registration JSON |
 | `load` | `repo`, `vehicle`, `commit`, `kind: "logs"`, `artifact` | Historical selected-observation JSON |
 | `lineage` | `repo` | Product-filtered changed paths, author, time and commit/parent IDs within latest 100 main commits |
+| `lidar` | `repo`, `vehicle`, `registrationCommit`, `log`, `expectedHead`, `frame` | Commit of `maps/<vehicle>.json`. `frame.model` is `generic` (metres `[x,y,z]`), `velodyne` (azimuth/elevation/range), `ouster` (ring, azimuth, range millimetres, beam altitudes) or `livox` (cartesian millimetres plus offset). At most 1024 returns, 0.3–40 m |
+| `sonar` | `repo`, `vehicle`, `registrationCommit`, `log`, `expectedHead`, `phase`, `frame` | Same map file. `phase` is `cruise`, `low-altitude`, `landing` or `close-quarters`. Multi-beam ultrasonic ranges. Response includes an advisory |
+| `map` | `repo`, `commit` (hash or null for latest head), `vehicle` (id or null to fuse), `format` (`json`, `pcd` or `ply`), `at` (`{x,y,z}` or null) | Occupancy query or ASCII PCD/PLY of occupied cell centres. Readable commits are the latest 100 on `main` |
+| `publish` | `repo`, `commit`, `vehicle` (id or null to fuse) | ODIN external reports, ARGUS observations and a map layer. `transport` is `none`: nothing is sent |
+
+`arm`, `launch`, `navigate`, `mission`, `target` and `setMode` stay rejected.
+Map artifacts set `controlAuthority: false`, `senderVerified: false`,
+`engagement: "none"` and `operatorApprovalRequired: true`. A sonar advisory
+(`clear`, `hold`, `abort-landing`) is a label for an operator. It does not grant
+approval and it is not a vehicle command.
+
+## LiDAR and sonar mapping
+
+Perception lives in `src/mapping/` and is archived beside fleet records. A scan
+is decoded into a sensor-frame cloud, registered to the previous cloud with
+point-to-point ICP (Horn), and inserted into an octree occupancy map (log-odds
+hits and misses, 0.5 m leaves, 128 m cube). Curvature splits the scan into edge
+and planar points in the LOAM style; those counts are stored, and the aligner
+itself is ICP. Sonar beams are median- and jump-filtered, then carved into the
+same octree. Near-field, landing and close-quarters returns become obstacles.
+
+Several vehicles fuse by adding log-odds in one shared local east-north-up frame.
+This package does not estimate a global datum. The uploader supplies
+`frame.datum` (`originLat`, `originLon`, `originAltM`) when a geographic feed is
+required. Poses are unverified uploads (`senderVerified: false`).
+
+`publish` also attaches a landing-slope advisory (`candidate` or `no-site`).
+That advisory uses the Ames Stereo Pipeline centered slope and does not command
+a landing. `registerPointToPlane` is the Astrobee-style point-to-plane aligner.
+`decodeSpacePacket` reads a CCSDS telemetry primary header and refuses command
+packets. `summarizeMcap` reads an uncompressed MCAP using the record layout
+from Anduril `mcap-rs` (Apache-2.0). Lattice SDK files were not copied: that
+license is not Apache, BSD, or MIT. Sources, commits and licenses are in
+[THIRD_PARTY.md](THIRD_PARTY.md).
+
+`publish` builds three payloads and stops:
+
+- **ODIN command-core** `ExternalReport` records (`json:drone-lidar` position for
+  a callsign that ODIN already knows, plus one `contact` at confidence 0.5).
+  Command-core opens an unidentified-contact decision only at confidence 0.55
+  after reports fuse, and only a commander signature approves a course of action.
+  One contact at 0.5 is drawn as a track and does not open that decision. This
+  service never emits `approve`.
+- **ARGUS Observe** observations in the reference detector shape (`detection_id`,
+  `sensor`, `lat`, `lon`, `alt_m`, `raw_class`, `confidence`, `is_potential_threat`).
+  Obstacles are `unknown` and `is_potential_threat: false`, so the reference
+  fusion engine does not raise a defense alert. `localArgus.detections` matches
+  `@infinitum/argus` (`x` east, `y` north, label `obstacle`) for the in-repo tracker.
+- **Map layer** `infinitum.drone-backend.map-layer.v1`: occupied cell centres in
+  local metres and WGS84. ODIN's current feed gate drops unknown fields, so this
+  layer is not ingested until ODIN adds one. See [DRONE-BACKEND.md](../../docs/DRONE-BACKEND.md).
+
+No Open3D, PCL or OctoMap package is linked. The octree, ICP and exporters are
+independent. Tesla's public GitHub organization had no reusable LiDAR, sonar or
+mapping source; nothing from it is vendored. See [THIRD_PARTY.md](THIRD_PARTY.md).
 
 All paths have the server prefix `products/<product>/`. Identifiers contain only
 ASCII letters/digits/underscore/hyphen, maximum 64 characters. Device IDs must be

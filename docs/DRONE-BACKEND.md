@@ -86,6 +86,64 @@ review, not endorsement or aircraft compatibility certification.
 Operational mission planning, autonomous deconfliction, swarm control, combat
 sensor/entity fusion, EW-resilient communications and weapon-specific adaptations
 are deliberately not implemented. Existing autonomy packages remain unchanged.
+LiDAR and sonar occupancy added later is archival and advisory; it does not
+command a vehicle or approve an engagement. See the mapping section below.
+
+## LiDAR, sonar and ODIN / ARGUS feeds (2026-12-12)
+
+Scope stayed in `@infinitum/drone-backend`. Sister repositories were cloned
+read-only under `/tmp` for their message shapes and were not modified:
+
+| Repository | What was read | What this package emits |
+|---|---|---|
+| `InfinitumCorp/odin-command-core` | `ExternalReport` in `src/core/feeds.ts` (`source`, `kind`, `lat`, `lon`, `detail`, optional `callsign`, `confidence`, `affiliation`, `time`). `checkReport` drops unknown fields. `orient.ts` opens an unidentified-contact decision only when fused confidence is at least `0.55`. `decide.ts` `approve` requires a commander and a signature before any task. | `publish` → `odin.reports`: one `position` per vehicle and at most one `contact` at confidence `0.5`. No `approve`, no task, no socket. |
+| `InfinitumCorp/odin` | Exercise picture tracks are grid strings (`TrackView`). Feeds project those tracks. There is no occupancy layer. Human approval remains `decide(role, course, "approve")` for a commander. | No exercise-picture writer. Command-core is the feed boundary. |
+| `InfinitumCorp/argus-odin-reference` and `InfinitumCorp/argus-military-reference` | `sim/feeds.py` / `datasets/sample_observations.jsonl` observations: `detection_id`, `sensor`, `lat`, `lon`, `alt_m`, `velocity_mps`, `heading_deg`, `raw_class`, `confidence`, `spectrum_anomaly`, `is_potential_threat`. `SimulatedDetector.detect` reads those fields. `ArgusFusionEngine` raises a defense alert only for `is_threat` or class `uas`, and the alert text stays advisory. | `publish` → `argus.observations` with `is_potential_threat: false`. Obstacles use `raw_class: "unknown"`. Own pose uses `raw_class: "vehicle"`. |
+| `packages/argus` in this repo | `Detection` is `{ sensorId, t, x, y, label? }` into `FusionEngine.ingest`. The engine has no engagement API. | `publish` → `localArgus.detections` with label `obstacle` or `vehicle`. |
+
+`mapLayer` (`infinitum.drone-backend.map-layer.v1`) carries occupied cell centres.
+ODIN will ignore it until the follow-ups below exist. Geographic conversion uses
+the same equirectangular scale as command-core `project` (110574 m/deg latitude,
+111320 m/deg longitude) so a datum inside the default exercise area stays inside
+that area. The formula is reimplemented here; the command-core file is not copied.
+
+### Changes required on the ODIN / ARGUS side (not made here)
+
+1. **Occupancy overlay.** Command-core should accept `infinitum.drone-backend.map-layer.v1` as a picture layer and draw it without calling `orient.ingest`, so voxels do not become unidentified-contact decisions.
+2. **Callsign registry.** A `position` report is rejected unless `callsign` is already an own asset (`no own asset called …`). Register the drone callsign in ODIN. This package does not create assets.
+3. **Optional obstacle class.** ARGUS reference fusion has no occupancy class. `unknown` plus `is_potential_threat: false` is the compatible feed. A dedicated `obstacle` class would be an ARGUS change.
+4. **Exercise ODIN picture.** `InfinitumCorp/odin` still has no voxel track. Wiring the command-core map layer into that picture is separate work.
+5. **Approval stays put.** Do not auto-approve decision points that a later, higher-confidence feed might open. `approve` remains a commander action.
+
+### Tesla and other mapping code
+
+Public `github.com/teslamotors` repositories were listed and searched for LiDAR,
+sonar, ultrasonic, octomap and point-cloud terms. No reusable permissive mapping
+source was found. GPL kernel trees were not copied. OctoMap, PCL, Open3D and
+LOAM were not added as dependencies; the octree, ICP and PCD/PLY writers in
+`src/mapping/` are independent. Details: [THIRD_PARTY.md](../packages/drone-backend/THIRD_PARTY.md).
+
+### Verification for this slice
+
+`pnpm --filter @infinitum/drone-backend test` and `typecheck`. Synthetic clouds
+and sonar returns cover decode, occupancy, ICP, fusion, export, advisories, the
+HTTP archive/publish actions, and a fixture of the ODIN feed gate plus
+`@infinitum/argus` `FusionEngine`. No vehicle, radio or ODIN deployment was contacted.
+
+## Space-software survey (2026-12-12)
+
+Only Apache-2.0, BSD, MIT and NOSA-compatible code was eligible. Nothing
+ITAR/EAR-marked was copied. GPL, MPL, ISC and unlicensed trees were not copied.
+
+| Source | Commit | License | What was ported |
+|---|---|---|---|
+| [nasa/astrobee](https://github.com/nasa/astrobee) `localization/point_cloud_common/include/point_cloud_common/point_to_plane_icp_params.h` | `bf43a42d5f89bf0679e51ab25e7a9b7800313e9c` | Apache-2.0 | Median-distance and surface-normal correspondence gates, plus a point-to-plane linear step, in `src/mapping/point-to-plane.ts`. PCL is not linked. |
+| [NeoGeographyToolkit/StereoPipeline](https://github.com/NeoGeographyToolkit/StereoPipeline) `src/asp/PcAlign/SlopeAspect.cc` | `f028d112ae32cc4643f568c136fd4e779d1f54f5` | Apache-2.0 | Zevenbergen-Thorne slope (the file's GDAL MIT approximation) in `src/mapping/landing.ts`. Advisory only. |
+| [nasa/cFE](https://github.com/nasa/cFE) `modules/msg/fsw/src/cfe_msg_ccsdspri.c` | `7a319cd2e18cf77dc6d854962935b2b0d2cc654a` | Apache-2.0 | CCSDS primary-header masks and size offset in `src/ccsds.ts`. Command packets are rejected. |
+
+Reviewed and not ported: `github.com/spacex` is a personal account (not SpaceX) with no mapping code. `esa/pykep` is MPL-2.0. `AVSLab/basilisk` is ISC. `nasa/trick` and `nasa/nos3` have no SPDX license. `nasa/GMAT` and `CS-SI/orekit` (Apache-2.0) are mission-design libraries and were not copied. `nasa/fprime` `Svc/Health` is a component ping watchdog, not a mapping algorithm. ESA GPL trees (`pagmo2`, `polyhedral-gravity-model`) were skipped. No Ingenuity flight-software repository was found under `nasa` or `nasa-jpl`. DLR-RM public repos reviewed in this pass are robotics utilities, not a permissive hazard or LiDAR library to vendor.
+
+Anduril Lattice SDKs were re-read on 2026-12-12. Their LICENSE is the Lattice SDK Agreement (not Apache/BSD/MIT): use is limited to Lattice-compatible implementations, derivative works of the SDK are forbidden, and section 14.5 states US export restrictions. No Lattice file was copied. `anduril/mcap-rs` `LICENSE.md` is Apache-2.0; `summarizeMcap` follows its magic, opcodes, and little-endian record framing and does not decompress chunks. Palantir Blueprint, Plottable, Conjure, and the Foundry/Gotham SDKs were not added: the UI and chart libraries do not serve this backend, and the service clients expect Palantir credentials. The MIT alerting-strategy framework maps detections to MITRE ATT&CK and was not applied to occupancy advisories.
 
 ## Verification and remaining work
 

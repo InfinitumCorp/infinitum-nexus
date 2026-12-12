@@ -99,6 +99,12 @@ from Anduril `mcap-rs` (Apache-2.0). Lattice SDK files were not copied: that
 license is not Apache, BSD, or MIT. Sources, commits and licenses are in
 [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## GNSS-denied vehicle state
+
+LiDAR registration feeds `@infinitum/nav`. Each converged scan after the first is a velocity measurement (`velocity:icp`) from the pose delta over the timestamp gap. A scan that does not converge is predicted and not corrected, so the covariance keeps growing. A downward sonar beam (elevation below about −60°) is an altitude measurement on a 3D filter, treated as height above the local datum plane. SLUG uploads use the 2D filter. The filter does not move the occupancy rays; those still use the registered pose. It does not command the vehicle.
+
+`publish` copies the position covariance, the 95% error ellipse, and the last Kalman gain onto the ODIN position report. Command-core drops unknown fields, so the same summary is also in `detail` (`sigma95`, `nav`, `ellipse95`). `navMcapBase64` is an uncompressed MCAP with `/nav/pose`, `/nav/covariance`, and `/nav/kalman_gain`. `summarizeMcap` lists those channels. A 95% position error at or above the filter threshold is `navState: "degraded"`.
+
 `publish` builds three payloads and stops:
 
 - **ODIN command-core** `ExternalReport` records (`json:drone-lidar` position for

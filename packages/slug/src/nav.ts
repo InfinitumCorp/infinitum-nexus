@@ -1,10 +1,27 @@
 /**
- * Ground route planning on a 2D cost map.
+ * Ground route planning on a 2D cost map, and GNSS / GNSS-denied navigation.
  * A* plans a route. D*-Lite replans when cells become blocked.
  * Both are original implementations of the published algorithms
  * (Hart, Nilsson, Raphael; Koenig and Likhachev). No upstream source is copied.
+ * An optional clearance grows blocked cells by the vehicle's position uncertainty.
+ *
+ * fuseNavigation predicts with wheel odometry and corrects with GNSS when the
+ * fix is valid. A denied fix does not snap to the stale sample. Velocity
+ * measurements (wheel, visual odometry, optical flow, ICP, airspeed) correct
+ * the filter; the position-velocity covariance from prediction lets that
+ * correction tighten position. The result is an estimate, not a drive command.
  */
 import { inside, type Point, type Polygon } from "@infinitum/autonomy/geo.ts";
+import {
+  createVehicleFilter,
+  navHealth,
+  predict,
+  updateGnss,
+  updateVelocity,
+  type NavHealth,
+  type VehicleFilter,
+  type VelocitySource,
+} from "@infinitum/nav";
 
 export interface Cell {
   x: number;
@@ -43,6 +60,27 @@ export function getCost(map: CostMap, x: number, y: number): number {
   return map.cost[y * map.width + x] ?? Infinity;
 }
 
+function hardBlocked(map: CostMap, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
+  return !Number.isFinite(map.cost[y * map.width + x]!);
+}
+
+/** True when the cell is blocked, or within `clearanceM` of a blocked cell. */
+export function blockedWithClearance(map: CostMap, x: number, y: number, clearanceM: number): boolean {
+  if (!Number.isFinite(clearanceM) || clearanceM < 0) throw new Error("invalid clearance");
+  if (x < 0 || y < 0 || x >= map.width || y >= map.height) return true;
+  if (hardBlocked(map, x, y)) return true;
+  if (clearanceM === 0) return false;
+  const reach = Math.ceil(clearanceM / map.resolutionM);
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      if (Math.hypot(dx, dy) * map.resolutionM <= clearanceM + 1e-9 && hardBlocked(map, x + dx, y + dy)) return true;
+    }
+  }
+  return false;
+}
+
 /** Mark cell centres that fall inside a no-go polygon as blocked. */
 export function rasterNoGo(map: CostMap, zones: readonly Polygon[]): void {
   for (let y = 0; y < map.height; y++) {
@@ -63,18 +101,19 @@ function heuristic(ax: number, ay: number, bx: number, by: number): number {
   return diagonal * Math.SQRT2 + (Math.max(dx, dy) - diagonal);
 }
 
-function stepCost(map: CostMap, ax: number, ay: number, bx: number, by: number): number {
+function stepCost(map: CostMap, ax: number, ay: number, bx: number, by: number, clearanceM = 0): number {
+  if (blockedWithClearance(map, ax, ay, clearanceM) || blockedWithClearance(map, bx, by, clearanceM)) return Infinity;
+  if (ax !== bx && ay !== by) {
+    if (blockedWithClearance(map, ax, by, clearanceM) || blockedWithClearance(map, bx, ay, clearanceM)) return Infinity;
+  }
   const ca = getCost(map, ax, ay);
   const cb = getCost(map, bx, by);
   if (!Number.isFinite(ca) || !Number.isFinite(cb)) return Infinity;
-  if (ax !== bx && ay !== by) {
-    if (!Number.isFinite(getCost(map, ax, by)) || !Number.isFinite(getCost(map, bx, ay))) return Infinity;
-  }
   return Math.hypot(bx - ax, by - ay) * ((ca + cb) / 2);
 }
 
-export function planAStar(map: CostMap, start: Cell, goal: Cell): Cell[] | null {
-  if (!Number.isFinite(getCost(map, start.x, start.y)) || !Number.isFinite(getCost(map, goal.x, goal.y))) return null;
+export function planAStar(map: CostMap, start: Cell, goal: Cell, clearanceM = 0): Cell[] | null {
+  if (blockedWithClearance(map, start.x, start.y, clearanceM) || blockedWithClearance(map, goal.x, goal.y, clearanceM)) return null;
   if (start.x === goal.x && start.y === goal.y) return [{ x: start.x, y: start.y }];
   const key = (x: number, y: number) => y * map.width + x;
   const gScore = new Float64Array(map.width * map.height).fill(Infinity);
@@ -103,7 +142,7 @@ export function planAStar(map: CostMap, start: Cell, goal: Cell): Cell[] | null 
     for (const [dx, dy] of DIRS) {
       const nx = current.x + dx;
       const ny = current.y + dy;
-      const move = stepCost(map, current.x, current.y, nx, ny);
+      const move = stepCost(map, current.x, current.y, nx, ny, clearanceM);
       if (!Number.isFinite(move)) continue;
       const nextKey = key(nx, ny);
       const nextG = current.g + move;
@@ -137,14 +176,16 @@ export class DStarLite {
   private readonly queue: QueueEntry[] = [];
   private readonly map: CostMap;
   private readonly goal: Cell;
+  private readonly clearanceM: number;
 
-  constructor(map: CostMap, start: Cell, goal: Cell) {
+  constructor(map: CostMap, start: Cell, goal: Cell, clearanceM = 0) {
     this.map = map;
     this.goal = goal;
+    this.clearanceM = clearanceM;
     this.g = new Float64Array(map.width * map.height).fill(Infinity);
     this.rhs = new Float64Array(map.width * map.height).fill(Infinity);
     this.start = { x: start.x, y: start.y };
-    if (!Number.isFinite(getCost(map, goal.x, goal.y))) throw new Error("goal is blocked");
+    if (blockedWithClearance(map, goal.x, goal.y, clearanceM)) throw new Error("goal is blocked");
     this.rhs[this.id(goal)] = 0;
     this.insert(goal);
     this.compute();
@@ -163,7 +204,7 @@ export class DStarLite {
       let best: Cell | null = null;
       let bestValue = Infinity;
       for (const neighbor of this.neighbors(current)) {
-        const cost = stepCost(this.map, current.x, current.y, neighbor.x, neighbor.y);
+        const cost = stepCost(this.map, current.x, current.y, neighbor.x, neighbor.y, this.clearanceM);
         if (!Number.isFinite(cost)) continue;
         const value = cost + this.g[this.id(neighbor)]!;
         if (value < bestValue) {
@@ -207,7 +248,7 @@ export class DStarLite {
   }
 
   private neighbors(cell: Cell): Cell[] {
-    return this.neighborsIncludingBlocked(cell).filter((next) => Number.isFinite(getCost(this.map, next.x, next.y)));
+    return this.neighborsIncludingBlocked(cell).filter((next) => !blockedWithClearance(this.map, next.x, next.y, this.clearanceM));
   }
 
   private neighborsIncludingBlocked(cell: Cell): Cell[] {
@@ -217,7 +258,7 @@ export class DStarLite {
       const ny = cell.y + dy;
       if (nx < 0 || ny < 0 || nx >= this.map.width || ny >= this.map.height) continue;
       if (dx !== 0 && dy !== 0) {
-        if (!Number.isFinite(getCost(this.map, cell.x, ny)) || !Number.isFinite(getCost(this.map, nx, cell.y))) continue;
+        if (blockedWithClearance(this.map, cell.x, ny, this.clearanceM) || blockedWithClearance(this.map, nx, cell.y, this.clearanceM)) continue;
       }
       out.push({ x: nx, y: ny });
     }
@@ -230,7 +271,7 @@ export class DStarLite {
     if (!isGoal) {
       let minimum = Infinity;
       for (const neighbor of this.neighbors(cell)) {
-        const cost = stepCost(this.map, cell.x, cell.y, neighbor.x, neighbor.y);
+        const cost = stepCost(this.map, cell.x, cell.y, neighbor.x, neighbor.y, this.clearanceM);
         if (!Number.isFinite(cost)) continue;
         minimum = Math.min(minimum, cost + this.g[this.id(neighbor)]!);
       }
@@ -312,6 +353,8 @@ export interface GnssFix {
   x: number;
   y: number;
   valid: boolean;
+  /** Position variance, m². Defaults to 1. */
+  variance?: number;
 }
 
 export interface Odometry {
@@ -319,23 +362,92 @@ export interface Odometry {
   headingRad: number;
 }
 
-/**
- * GNSS when the fix is valid. Otherwise dead reckoning from odometry.
- * A denied fix never invents a position from the stale GNSS sample.
- */
-export function fuseNavigation(previous: Pose2, gnss: GnssFix | null, odom: Odometry): { pose: Pose2; source: "gnss" | "dead-reckoning" } {
+export interface VelocityReading {
+  vx: number;
+  vy: number;
+  variance: number;
+  source: VelocitySource;
+}
+
+export interface FuseOptions {
+  filter?: VehicleFilter;
+  /** Seconds covered by this odometry sample. Defaults to 1. */
+  dtS?: number;
+  velocity?: VelocityReading;
+  /** 95% position error at or above this, metres, is degraded navigation. */
+  degradedSigma95M?: number;
+}
+
+export interface FuseResult extends NavHealth {
+  pose: Pose2;
+  source: "gnss" | "gnss-denied";
+  filter: VehicleFilter;
+  kalmanGain: number[][] | null;
+  rejected: boolean;
+}
+
+/** Open-loop odometry integral. The GNSS-denied branch used to return this and stop. */
+export function deadReckonPose(previous: Pose2, odom: Odometry): Pose2 {
   if (!Number.isFinite(odom.distanceM) || odom.distanceM < 0 || !Number.isFinite(odom.headingRad)) throw new Error("invalid odometry");
+  return {
+    x: previous.x + odom.distanceM * Math.cos(odom.headingRad),
+    y: previous.y + odom.distanceM * Math.sin(odom.headingRad),
+    headingRad: odom.headingRad,
+  };
+}
+
+/**
+ * GNSS when the fix is valid. Otherwise the vehicle-state filter.
+ * A denied fix never invents a position from the stale GNSS sample.
+ * Pass `options.filter` from the previous result so covariance carries forward.
+ */
+export function fuseNavigation(previous: Pose2, gnss: GnssFix | null, odom: Odometry, options: FuseOptions = {}): FuseResult {
+  const open = deadReckonPose(previous, odom);
+  const dt = options.dtS ?? 1;
+  if (!Number.isFinite(dt) || dt <= 0 || dt > 5) throw new Error("tick dt is out of range");
+  let filter = options.filter ?? createVehicleFilter({
+    axes: 2,
+    heading: true,
+    position: [previous.x, previous.y],
+    velocity: [0, 0],
+    headingRad: previous.headingRad,
+    positionVariance: 4,
+    velocityVariance: 1,
+    headingVariance: 0.05,
+    processNoise: 0.3,
+    headingProcessNoise: 0.01,
+    degradedSigma95M: options.degradedSigma95M ?? 25,
+  });
+  let rejected = false;
+  let gain: number[][] | null = null;
+  filter = predict(filter, {
+    dt,
+    odometry: [open.x - previous.x, open.y - previous.y],
+    headingRad: odom.headingRad,
+  });
+  let source: FuseResult["source"] = "gnss-denied";
   if (gnss?.valid) {
     if (!Number.isFinite(gnss.x) || !Number.isFinite(gnss.y)) throw new Error("invalid GNSS fix");
-    return { pose: { x: gnss.x, y: gnss.y, headingRad: odom.headingRad }, source: "gnss" };
+    const position = updateGnss(filter, [gnss.x, gnss.y], gnss.variance ?? 1);
+    filter = position.filter;
+    source = "gnss";
+    if (position.accepted) gain = position.gain;
+    else rejected = true;
   }
+  if (options.velocity) {
+    const velocity = updateVelocity(filter, [options.velocity.vx, options.velocity.vy], options.velocity.variance, options.velocity.source);
+    filter = velocity.filter;
+    if (velocity.accepted) gain = velocity.gain;
+    else rejected = true;
+  }
+  const health = navHealth(filter);
   return {
-    pose: {
-      x: previous.x + odom.distanceM * Math.cos(odom.headingRad),
-      y: previous.y + odom.distanceM * Math.sin(odom.headingRad),
-      headingRad: odom.headingRad,
-    },
-    source: "dead-reckoning",
+    pose: { x: filter.x[0]!, y: filter.x[1]!, headingRad: filter.x[4]! },
+    source,
+    filter,
+    kalmanGain: gain ?? filter.lastGain,
+    rejected,
+    ...health,
   };
 }
 

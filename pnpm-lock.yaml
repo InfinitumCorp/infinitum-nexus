@@ -623,6 +623,9 @@ importers:
       '@infinitum/lbrnth':
         specifier: workspace:*
         version: link:../lbrnth
+      '@infinitum/nav':
+        specifier: workspace:*
+        version: link:../nav
     devDependencies:
       '@infinitum/cid':
         specifier: workspace:*
@@ -932,6 +935,15 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/nav:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   packages/scalus:
     dependencies:
       '@infinitum/ai':
@@ -971,6 +983,9 @@ importers:
       '@infinitum/drone-backend':
         specifier: workspace:*
         version: link:../drone-backend
+      '@infinitum/nav':
+        specifier: workspace:*
+        version: link:../nav
     devDependencies:
       '@types/node':
         specifier: ^26.6.11

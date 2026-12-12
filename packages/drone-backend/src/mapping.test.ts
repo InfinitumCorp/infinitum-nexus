@@ -6,7 +6,8 @@ import { flattenPose, matrixToYpr, transformPoint, yprToMatrix, type Pose, type 
 import { OccupancyMap } from "./mapping/octree.ts";
 import { avoidanceHook, decodeSonar, SonarFilter } from "./mapping/sonar.ts";
 import { toPcd, toPly } from "./mapping/export.ts";
-import { integrateLidar, integrateSonar } from "./mapping/archive.ts";
+import { integrateLidar, integrateSonar, parseStoredMap, publishStored } from "./mapping/archive.ts";
+import { summarizeMcap } from "./mcap.ts";
 
 const pose = (yaw = 0, x = 0, y = 0, z = 0): Pose => ({ position: { x, y, z }, yaw, pitch: 0, roll: 0 });
 
@@ -179,4 +180,35 @@ test("sonar returns occupy the same map as LiDAR", () => {
   assert.equal(sonar.advisory.needsApproval, true);
   assert.ok(sonar.occupied >= lidar.occupied);
   assert.equal(sonar.stored.datum?.originLat, 38.9);
+  assert.equal(sonar.stored.nav?.lastMeasurement, "altitude");
+  assert.ok((sonar.stored.nav?.sigma95M ?? 0) > 0);
+});
+
+test("ICP motion between scans is a gated velocity update", () => {
+  const ctx = { product: "daemon", vehicle: "unit-1", registrationCommit: "d".repeat(64), log: "scan", updatedAt: "2026-12-12T00:00:00.000Z" };
+  const datum = { originLat: 38.9, originLon: -77.2, originAltM: 50 };
+  const cloud = corner().map((point) => [point.x, point.y, point.z]);
+  const first = integrateLidar(null, {
+    model: "generic", sensorId: "lidar-1", timestampMs: 1_000, pose: flattenPose(pose(0, 0, 0, 1)), datum, points: cloud,
+  }, ctx);
+  assert.equal(first.stored.nav?.lastMeasurement, null);
+  const second = integrateLidar(first.stored, {
+    model: "generic", sensorId: "lidar-1", timestampMs: 2_000, pose: flattenPose(pose(0, 0.4, 0, 1)), datum, points: cloud,
+  }, { ...ctx, log: "scan-2" });
+  assert.equal(second.converged, true);
+  assert.equal(second.stored.nav?.lastMeasurement, "velocity:icp");
+  assert.ok(second.stored.nav?.lastGain && second.stored.nav.lastGain.length >= 4);
+  const vx = second.stored.nav?.x[3] ?? 0;
+  assert.ok(Math.abs(vx - 0.4) < 0.15, `vx ${vx}`);
+  const roundTrip = parseStoredMap(JSON.stringify(second.stored));
+  assert.equal(roundTrip.nav?.lastMeasurement, "velocity:icp");
+  const bundle = publishStored([roundTrip], "2026-12-12T00:00:02.000Z");
+  const position = bundle.odin.reports.find((report) => report.kind === "position");
+  assert.ok(position?.detail.includes("sigma95="));
+  assert.equal(position?.gnssDenied, true);
+  assert.equal(position?.navState, "nominal");
+  assert.ok(bundle.navMcapBase64);
+  const summary = summarizeMcap(Buffer.from(bundle.navMcapBase64, "base64"));
+  assert.deepEqual(summary.channels.map((channel) => channel.topic), ["/nav/pose", "/nav/covariance", "/nav/kalman_gain"]);
+  assert.equal(summary.engagement, "none");
 });

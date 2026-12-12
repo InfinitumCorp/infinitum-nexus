@@ -10,9 +10,11 @@ export {
   planAStar,
   DStarLite,
   fuseNavigation,
+  deadReckonPose,
+  blockedWithClearance,
   avoidStep,
 } from "./nav.ts";
-export type { Cell, CostMap, Pose2, GnssFix, Odometry } from "./nav.ts";
+export type { Cell, CostMap, Pose2, GnssFix, Odometry, FuseOptions, FuseResult, VelocityReading } from "./nav.ts";
 export { resupplyMission, casevacMission, reconMission, relayMission, cargoSummary } from "./missions.ts";
 export type { GroundMission, MissionKind, CargoItem, DropPoint, ReconObservation, CasevacPriority } from "./missions.ts";
 export { columnHeights, classifyGround, traversabilityCost, integrateLidar, decodeAndIntegrate, correctWithIcp, groundAvoidance } from "./perception.ts";

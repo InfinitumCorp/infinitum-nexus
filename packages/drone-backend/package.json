@@ -14,8 +14,9 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
+    "@infinitum/geo-dat": "workspace:*",
     "@infinitum/lbrnth": "workspace:*",
-    "@infinitum/geo-dat": "workspace:*"
+    "@infinitum/nav": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

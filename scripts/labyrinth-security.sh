@@ -94,6 +94,8 @@ function walk(dir) {
     for (const pattern of patterns) {
       lines.forEach((line, index) => {
         if (!pattern.re.test(line)) return;
+        // A lockfile "integrity: sha512-<base64>" digest can contain a token shape by chance (AIza...).
+        if (/\bintegrity\b.{0,4}sha(?:256|384|512)-[A-Za-z0-9+\/=]+/.test(line)) return;
         // The matched token itself says EXAMPLE: a fixture, not a live credential.
         if (example.test((pattern.re.exec(line) ?? [""])[0])) return;
         hits.push(`${rel}:${index + 1}:${pattern.name}`);

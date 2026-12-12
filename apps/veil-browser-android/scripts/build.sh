@@ -22,6 +22,16 @@ SEP=":"; [ -n "$EXT" ] && SEP=";"   # javac.exe wants ; between classpath entrie
 OUT=build
 
 if [ "${1:-}" = "test" ]; then
+  # The URL-rule tests need only javac and java, not the Android SDK. CI installs a JDK
+  # (actions/setup-java in ci.yml) and must fail loudly if it is missing. A machine with no
+  # JDK skips with a visible notice instead of breaking the monorepo-wide "pnpm -r test".
+  if ! command -v javac >/dev/null 2>&1 || ! command -v java >/dev/null 2>&1; then
+    if [ -n "${CI:-}" ] || [ -n "${VEIL_REQUIRE_JDK:-}" ]; then
+      echo "veil-browser-android tests need a JDK 17+ (javac and java on PATH)" >&2; exit 1
+    fi
+    echo "SKIPPED veil-browser-android tests: no JDK on PATH (set VEIL_REQUIRE_JDK=1 to fail instead)" >&2
+    exit 0
+  fi
   rm -rf "$OUT/test" && mkdir -p "$OUT/test"
   javac -d "$OUT/test" src/main/java/app/infinitum/veil/browser/Privacy.java src/main/java/app/infinitum/veil/browser/Blocklist.java src/test/java/app/infinitum/veil/browser/PrivacyTest.java
   java -cp "$OUT/test" app.infinitum.veil.browser.PrivacyTest ../veil/lib/privacy.js

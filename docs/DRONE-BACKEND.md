@@ -143,6 +143,8 @@ ITAR/EAR-marked was copied. GPL, MPL, ISC and unlicensed trees were not copied.
 
 Reviewed and not ported: `github.com/spacex` is a personal account (not SpaceX) with no mapping code. `esa/pykep` is MPL-2.0. `AVSLab/basilisk` is ISC. `nasa/trick` and `nasa/nos3` have no SPDX license. `nasa/GMAT` and `CS-SI/orekit` (Apache-2.0) are mission-design libraries and were not copied. `nasa/fprime` `Svc/Health` is a component ping watchdog, not a mapping algorithm. ESA GPL trees (`pagmo2`, `polyhedral-gravity-model`) were skipped. No Ingenuity flight-software repository was found under `nasa` or `nasa-jpl`. DLR-RM public repos reviewed in this pass are robotics utilities, not a permissive hazard or LiDAR library to vendor.
 
+Anduril Lattice SDKs were re-read on 2026-12-12. Their LICENSE is the Lattice SDK Agreement (not Apache/BSD/MIT): use is limited to Lattice-compatible implementations, derivative works of the SDK are forbidden, and section 14.5 states US export restrictions. No Lattice file was copied. `anduril/mcap-rs` `LICENSE.md` is Apache-2.0; `summarizeMcap` follows its magic, opcodes, and little-endian record framing and does not decompress chunks. Palantir Blueprint, Plottable, Conjure, and the Foundry/Gotham SDKs were not added: the UI and chart libraries do not serve this backend, and the service clients expect Palantir credentials. The MIT alerting-strategy framework maps detections to MITRE ATT&CK and was not applied to occupancy advisories.
+
 ## Verification and remaining work
 
 The new package tests protocol corruption/length/signature rejection, units,

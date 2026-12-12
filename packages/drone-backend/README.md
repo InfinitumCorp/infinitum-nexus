@@ -94,7 +94,10 @@ required. Poses are unverified uploads (`senderVerified: false`).
 That advisory uses the Ames Stereo Pipeline centered slope and does not command
 a landing. `registerPointToPlane` is the Astrobee-style point-to-plane aligner.
 `decodeSpacePacket` reads a CCSDS telemetry primary header and refuses command
-packets. Sources, commits and licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
+packets. `summarizeMcap` reads an uncompressed MCAP using the record layout
+from Anduril `mcap-rs` (Apache-2.0). Lattice SDK files were not copied: that
+license is not Apache, BSD, or MIT. Sources, commits and licenses are in
+[THIRD_PARTY.md](THIRD_PARTY.md).
 
 `publish` builds three payloads and stops:
 

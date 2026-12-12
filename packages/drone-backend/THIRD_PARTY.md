@@ -60,3 +60,28 @@ was copied. GPL, MPL and unlicensed trees were not copied.
 | DLR-RM public repos sampled | various | No permissive LiDAR occupancy or hazard library vendored. |
 | `nasa-gibs`, `NASA-AMMOS/MMGIS` | Apache-2.0 for MMGIS | Map viewers, not a point-cloud registerer. Not copied. |
 
+## Anduril and Palantir (reviewed 2026-12-12)
+
+### Used
+
+| Repo | Path | Commit | License | Port |
+|---|---|---|---|---|
+| [anduril/mcap-rs](https://github.com/anduril/mcap-rs) | `src/lib.rs` (`MAGIC`), `src/records.rs` (opcodes and little-endian record framing), `LICENSE.md` | `b4b7de7c18bbaf3e9df3c2a4fdc2aff3a9789734` | Apache-2.0 | `src/mcap.ts` summarizes an uncompressed MCAP (header, channels, top-level message count). Chunks are not decompressed. GitHub's SPDX field is `NOASSERTION`; the repository `LICENSE.md` is Apache-2.0 and was read before use. |
+
+### Rejected
+
+| Repo | License read | Why it was not added |
+|---|---|---|
+| `anduril/lattice-sdk-python`, `lattice-sdk-javascript`, and the other `lattice-sdk-*` trees | Anduril Lattice SDK License Agreement, updated 2026-07-31. GitHub SPDX is `NOASSERTION`. | Not Apache/BSD/MIT. Section 3.1 limits use to Lattice-compatible implementations at Anduril's discretion. Section 3.4 forbids copy, modification, and derivative works of the SDK. Section 14.5 states export restrictions. No entity schema, sample app, or SDK file was copied. A Lattice adapter was not added, because building it from the SDK would be a prohibited derivative. |
+| `anduril/sample-app-*`, `lattice-sdk-ai` | Same SDK agreement or no separate permissive LICENSE | Not copied. |
+| `anduril/nixel` | MIT | Bazel/Nix registry tool. Not a mapping, tracking, or telemetry library for this package. |
+| `anduril/jetpack-nixos` | MIT | NixOS module for NVIDIA Jetson. Not used by this Node backend. |
+| `anduril/golangci-lint` | GPL-3.0 | GPL. Not copied. |
+| `palantir/blueprint` | Apache-2.0 | React UI toolkit. This package is a backend with no React app. Not added as a dependency. |
+| `palantir/plottable` | MIT | Browser chart library. Not used by occupancy, sonar, or the ODIN feed. |
+| `palantir/conjure`, `conjure-typescript`, `conjure-typescript-runtime` | Apache-2.0 | Typed HTTP/JSON codegen and a client bridge aimed at Palantir services. Adding it would pull a service client this backend does not call. Not added. |
+| `palantir/foundry-platform-python`, `gotham-platform-python`, `palantir-python-sdk` | Apache-2.0 | Official platform SDKs that talk to Palantir APIs and expect credentials. Not added. No credentials were committed. |
+| `palantir/alerting-detection-strategy-framework` | MIT (`3e07261458672f6fc3ce1bbee46383c2a96857f2`) | Incident-response template that maps alerts onto MITRE ATT&CK. That categorization does not fit occupancy or landing advisories, and those advisories must not become engagements. Not copied. |
+| `palantir/tslint` | Apache-2.0 | Retired linter. Not added. |
+
+

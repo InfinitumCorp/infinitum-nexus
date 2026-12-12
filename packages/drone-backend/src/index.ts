@@ -3,6 +3,8 @@ export { decodeTelemetry } from "./mavlink.ts";
 export type { Observation } from "./mavlink.ts";
 export { decodeSpacePacket } from "./ccsds.ts";
 export type { SpacePacket } from "./ccsds.ts";
+export { summarizeMcap, MCAP_MAGIC } from "./mcap.ts";
+export type { McapChannel, McapSummary } from "./mcap.ts";
 export { serveNodeDroneBackend } from "./node.ts";
 export {
   avoidanceHook,

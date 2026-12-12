@@ -130,6 +130,19 @@ and sonar returns cover decode, occupancy, ICP, fusion, export, advisories, the
 HTTP archive/publish actions, and a fixture of the ODIN feed gate plus
 `@infinitum/argus` `FusionEngine`. No vehicle, radio or ODIN deployment was contacted.
 
+## Space-software survey (2026-12-12)
+
+Only Apache-2.0, BSD, MIT and NOSA-compatible code was eligible. Nothing
+ITAR/EAR-marked was copied. GPL, MPL, ISC and unlicensed trees were not copied.
+
+| Source | Commit | License | What was ported |
+|---|---|---|---|
+| [nasa/astrobee](https://github.com/nasa/astrobee) `localization/point_cloud_common/include/point_cloud_common/point_to_plane_icp_params.h` | `bf43a42d5f89bf0679e51ab25e7a9b7800313e9c` | Apache-2.0 | Median-distance and surface-normal correspondence gates, plus a point-to-plane linear step, in `src/mapping/point-to-plane.ts`. PCL is not linked. |
+| [NeoGeographyToolkit/StereoPipeline](https://github.com/NeoGeographyToolkit/StereoPipeline) `src/asp/PcAlign/SlopeAspect.cc` | `f028d112ae32cc4643f568c136fd4e779d1f54f5` | Apache-2.0 | Zevenbergen-Thorne slope (the file's GDAL MIT approximation) in `src/mapping/landing.ts`. Advisory only. |
+| [nasa/cFE](https://github.com/nasa/cFE) `modules/msg/fsw/src/cfe_msg_ccsdspri.c` | `7a319cd2e18cf77dc6d854962935b2b0d2cc654a` | Apache-2.0 | CCSDS primary-header masks and size offset in `src/ccsds.ts`. Command packets are rejected. |
+
+Reviewed and not ported: `github.com/spacex` is a personal account (not SpaceX) with no mapping code. `esa/pykep` is MPL-2.0. `AVSLab/basilisk` is ISC. `nasa/trick` and `nasa/nos3` have no SPDX license. `nasa/GMAT` and `CS-SI/orekit` (Apache-2.0) are mission-design libraries and were not copied. `nasa/fprime` `Svc/Health` is a component ping watchdog, not a mapping algorithm. ESA GPL trees (`pagmo2`, `polyhedral-gravity-model`) were skipped. No Ingenuity flight-software repository was found under `nasa` or `nasa-jpl`. DLR-RM public repos reviewed in this pass are robotics utilities, not a permissive hazard or LiDAR library to vendor.
+
 ## Verification and remaining work
 
 The new package tests protocol corruption/length/signature rejection, units,

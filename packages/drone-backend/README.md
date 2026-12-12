@@ -90,6 +90,12 @@ This package does not estimate a global datum. The uploader supplies
 `frame.datum` (`originLat`, `originLon`, `originAltM`) when a geographic feed is
 required. Poses are unverified uploads (`senderVerified: false`).
 
+`publish` also attaches a landing-slope advisory (`candidate` or `no-site`).
+That advisory uses the Ames Stereo Pipeline centered slope and does not command
+a landing. `registerPointToPlane` is the Astrobee-style point-to-plane aligner.
+`decodeSpacePacket` reads a CCSDS telemetry primary header and refuses command
+packets. Sources, commits and licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
+
 `publish` builds three payloads and stops:
 
 - **ODIN command-core** `ExternalReport` records (`json:drone-lidar` position for

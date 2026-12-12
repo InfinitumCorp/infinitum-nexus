@@ -29,3 +29,34 @@ file, header or snippet is included here.
 
 MAVLink handling remains the independent decoder described in
 [DRONE-BACKEND.md](../../docs/DRONE-BACKEND.md).
+
+## NASA, Ames, cFE and other space software (reviewed 2026-12-12)
+
+Eligible licenses were Apache-2.0, BSD, MIT and NOSA. No ITAR/EAR-marked file
+was copied. GPL, MPL and unlicensed trees were not copied.
+
+### Ported
+
+| Repo | Path | Commit | License | Port |
+|---|---|---|---|---|
+| [nasa/astrobee](https://github.com/nasa/astrobee) | `localization/point_cloud_common/include/point_cloud_common/point_to_plane_icp_params.h` (gates used by `point_to_plane_icp.h`) | `bf43a42d5f89bf0679e51ab25e7a9b7800313e9c` | Apache-2.0 | `src/mapping/point-to-plane.ts`. Median-distance factor, normal-angle rejection, fitness limit, and a point-to-plane solve. Astrobee and PCL are not dependencies. |
+| [NeoGeographyToolkit/StereoPipeline](https://github.com/NeoGeographyToolkit/StereoPipeline) | `src/asp/PcAlign/SlopeAspect.cc` | `f028d112ae32cc4643f568c136fd4e779d1f54f5` | Apache-2.0 | `src/mapping/landing.ts`. Slope is `atan(hypot(dx, dy) / 2)` in degrees, the file's Zevenbergen-Thorne / GDAL (MIT) approximation. The landing result is advisory and does not command a landing. |
+| [nasa/cFE](https://github.com/nasa/cFE) | `modules/msg/fsw/src/cfe_msg_ccsdspri.c` and `modules/msg/fsw/inc/ccsds_hdr.h` | `7a319cd2e18cf77dc6d854962935b2b0d2cc654a` | Apache-2.0 | `src/ccsds.ts`. Primary-header masks and `length + 7` sizing. Docket GSC-19,200-1. Command packets are rejected. |
+
+### Reviewed and not reused
+
+| Source | License seen | Why it was not copied |
+|---|---|---|
+| `github.com/spacex` | n/a | Personal account (Michael Williams), not SpaceX. No LiDAR, sonar or mapping repository in the public listing. |
+| `github.com/teslamotors` | mixed | No LiDAR/sonar/mapping library. `linux` is GPL-2.0 and was not copied. See the Tesla section above. |
+| `esa/pykep`, `esa/pygmo2` | MPL-2.0 | Not in the allowed license set. Interplanetary design, not drone occupancy. |
+| `esa/pagmo2`, `esa/polyhedral-gravity-model`, `esa/NASA-breakup-model-cpp` | GPL-3.0 | GPL. Not copied. |
+| `AVSLab/basilisk` | ISC | Not in the allowed license set. |
+| `nasa/trick`, `nasa/nos3` | no SPDX (`NOASSERTION`) | No license to rely on. Not copied. |
+| `nasa/GMAT`, `CS-SI/orekit` | Apache-2.0 | Mission-design / orbit libraries. Not copied into this backend. |
+| `nasa/fprime` `Svc/Health` | Apache-2.0 | Component ping watchdog. Not a mapping or range filter. Not copied. |
+| `nasa/astrobee` PCL ICP class | Apache-2.0 wrapper around PCL | The wrapper was not vendored. Only the rejection gates and the point-to-plane objective were ported. |
+| Ingenuity / Mars Helicopter | none found | No public flight-software repository under `nasa` or `nasa-jpl` in this search. |
+| DLR-RM public repos sampled | various | No permissive LiDAR occupancy or hazard library vendored. |
+| `nasa-gibs`, `NASA-AMMOS/MMGIS` | Apache-2.0 for MMGIS | Map viewers, not a point-cloud registerer. Not copied. |
+

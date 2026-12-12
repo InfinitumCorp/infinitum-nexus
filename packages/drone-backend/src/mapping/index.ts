@@ -4,6 +4,9 @@ export { avoidanceHook, decodeSonar, detectObstacles, SonarFilter } from "./sona
 export type { AvoidanceAdvisory, FlightPhase, Obstacle, SonarFrame } from "./sonar.ts";
 export { OccupancyMap } from "./octree.ts";
 export { curvatureFeatures, registerPointToPoint, registerScan, rigidAlign } from "./icp.ts";
+export { registerPointToPlane } from "./point-to-plane.ts";
+export { selectLandingSite, slopeDegrees } from "./landing.ts";
+export type { LandingAdvisory } from "./landing.ts";
 export { toPcd, toPly } from "./export.ts";
 export { ODIN_CONTACT_CONFIDENCE, publishPerception } from "./publish.ts";
 export type { ArgusObservation, LocalArgusDetection, OdinExternalReport, OdinMapLayer, PublishBundle } from "./publish.ts";

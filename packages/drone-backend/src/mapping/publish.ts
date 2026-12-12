@@ -15,6 +15,7 @@
  */
 import type { OccupiedCell, OccupancyMap } from "./octree.ts";
 import { localToGeodetic, type LocalDatum, type Pose, type Vec3 } from "./math.ts";
+import { selectLandingSite, type LandingAdvisory } from "./landing.ts";
 import type { AvoidanceAdvisory } from "./sonar.ts";
 
 /** Below ODIN command-core DECISION_CONFIDENCE (0.55). */
@@ -98,6 +99,8 @@ export interface PublishBundle {
   argus: { observations: ArgusObservation[] };
   localArgus: { detections: LocalArgusDetection[] };
   mapLayer: OdinMapLayer;
+  /** Slope advisory. Not a landing command. */
+  landing: LandingAdvisory;
 }
 
 export interface PublishVehicle {
@@ -219,6 +222,7 @@ export function publishPerception(map: OccupancyMap, vehicles: PublishVehicle[],
     argus: { observations },
     localArgus: { detections: local },
     mapLayer: layer,
+    landing: selectLandingSite(map, primary.pose),
   };
 }
 

@@ -5,7 +5,7 @@
   "description": "Shared foundation for every Infinitum product: VEIL ID, Firmament Network, FIRM and product tokens.",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
-    "prepare": "node scripts/prepare.mjs",
+    "prepare": "node -e \"const fs=require('fs');if(!fs.existsSync('packages/inf512/node_modules/typescript')){console.log('prepare: packages/inf512 is not installed in this (filtered) install; skipping inf512-v1 dist build')}else{require('child_process').execSync('pnpm --filter @infinitum/inf512 run build',{stdio:'inherit'})}\"",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "brand:sync": "node scripts/brand-sync.mjs",

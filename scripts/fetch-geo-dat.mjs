@@ -35,16 +35,80 @@ export function assertSameHash(label, actual, official, locked) {
   throw error;
 }
 
-async function download(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+/** Hosts the pinned assets (and their release redirects) may come from. */
+export const ALLOWED_HOSTS = new Set([
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]);
+/** geoip.dat and dlc.dat are a few MB; anything far larger is not the pinned file. */
+export const MAX_DAT_BYTES = 64 * 1024 * 1024;
+export const MAX_SUM_BYTES = 4 * 1024;
+export const DOWNLOAD_TIMEOUT_MS = 120_000;
+
+export function assertAllowedUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(String(url));
+  } catch {
+    throw new Error(`geo-dat: not a valid URL: ${url}`);
+  }
+  if (parsed.protocol !== "https:") throw new Error(`geo-dat: only https URLs are allowed: ${url}`);
+  if (parsed.username || parsed.password) throw new Error(`geo-dat: URLs must not carry credentials`);
+  if (!ALLOWED_HOSTS.has(parsed.hostname)) throw new Error(`geo-dat: host ${parsed.hostname} is not allowed`);
+  return parsed;
 }
 
-export async function fetchEntry(entry) {
-  const officialText = new TextDecoder().decode(await download(entry.sha256sumUrl));
+/** Checks one geo-dat.lock.json entry before anything is downloaded or written. */
+export function validateLockEntry(key, entry) {
+  if (!entry || typeof entry !== "object") throw new Error(`geo-dat.lock.json: missing entry "${key}"`);
+  for (const field of ["asset", "filename", "url", "sha256sumUrl", "sha256"]) {
+    if (typeof entry[field] !== "string" || entry[field] === "") {
+      throw new Error(`geo-dat.lock.json: ${key}.${field} must be a non-empty string`);
+    }
+  }
+  if (!/^[a-f0-9]{64}$/i.test(entry.sha256)) throw new Error(`geo-dat.lock.json: ${key}.sha256 is not a SHA-256 hex digest`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.dat$/.test(entry.filename)) {
+    throw new Error(`geo-dat.lock.json: ${key}.filename must be a plain *.dat file name`);
+  }
+  const url = assertAllowedUrl(entry.url);
+  const sumUrl = assertAllowedUrl(entry.sha256sumUrl);
+  if (!url.pathname.endsWith("/" + entry.asset)) throw new Error(`geo-dat.lock.json: ${key}.url does not point at ${entry.asset}`);
+  if (sumUrl.pathname !== url.pathname + ".sha256sum") {
+    throw new Error(`geo-dat.lock.json: ${key}.sha256sumUrl must be the .sha256sum next to ${entry.asset}`);
+  }
+  return entry;
+}
+
+/** Reads a response body, refusing once it grows past maxBytes. */
+export async function readCapped(response, maxBytes, label) {
+  const declared = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`${label} is ${declared} bytes, over the ${maxBytes} byte limit`);
+  }
+  if (!response.body) return Buffer.alloc(0);
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of response.body) {
+    total += chunk.byteLength;
+    if (total > maxBytes) throw new Error(`${label} is over the ${maxBytes} byte limit`);
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+async function download(url, maxBytes, fetchImpl = fetch) {
+  assertAllowedUrl(url);
+  const response = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  if (response.url) assertAllowedUrl(response.url);
+  return readCapped(response, maxBytes, url);
+}
+
+export async function fetchEntry(entry, fetchImpl = fetch) {
+  const officialText = new TextDecoder().decode(await download(entry.sha256sumUrl, MAX_SUM_BYTES, fetchImpl));
   const official = parseSha256Sum(officialText, entry.asset);
-  const bytes = await download(entry.url);
+  const bytes = await download(entry.url, MAX_DAT_BYTES, fetchImpl);
   const actual = createHash("sha256").update(bytes).digest("hex");
   assertSameHash(entry.filename, actual, official, entry.sha256);
   return bytes;
@@ -54,7 +118,14 @@ async function main() {
   const lock = JSON.parse(readFileSync(join(root, "geo-dat.lock.json"), "utf8"));
   mkdirSync(outDir, { recursive: true });
   for (const key of ["geoip", "geosite"]) {
-    const entry = lock[key];
+    let entry;
+    try {
+      entry = validateLockEntry(key, lock[key]);
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : err);
+      process.exitCode = 1;
+      return;
+    }
     const dest = join(outDir, entry.filename);
     const tmp = dest + ".partial";
     try {

@@ -30,6 +30,12 @@ jobs:
           node-version: 22.23.4
           cache: pnpm
 
+      # veil-browser-android's JVM URL-rule tests (pnpm test) need javac and java.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Lockfile matches the manifests
         run: |
           git fetch --no-tags --deepen=50 origin

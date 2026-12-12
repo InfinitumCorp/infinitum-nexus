@@ -1,0 +1,6 @@
+{
+  "name": "inf512-v1",
+  "private": true,
+  "type": "module",
+  "description": "Vendored infinitum-crypto inf512-v1 reference. Marks src/ and the built dist/ as ES modules. Not a workspace package."
+}

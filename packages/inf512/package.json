@@ -11,6 +11,9 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "pretypecheck": "pnpm run build",
+    "pretest": "pnpm run build",
     "typecheck": "tsc -p . --noEmit",
     "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },

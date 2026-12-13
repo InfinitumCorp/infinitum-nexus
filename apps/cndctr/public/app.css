@@ -4,8 +4,8 @@
   --muted: #8a8a8a;
   --line: #222;
   --card: #101010;
-  --good: #4ade80;
-  --bad: #f87171;
+  --good: #f5f5f5;
+  --bad: #d4d4d4;
 }
 
 * { box-sizing: border-box; }
@@ -83,7 +83,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .who-row p { margin: 0; }
 
-.error { color: var(--bad); min-height: 1.2rem; }
+.error { color: var(--bad); font-weight: 600; min-height: 1.2rem; }
 
 pre {
   margin: 1rem 0 0;
@@ -96,8 +96,8 @@ pre {
   word-break: break-word;
 }
 
-#out[data-state="verified"] { border-color: var(--good); }
-#out[data-state="rejected"] { border-color: var(--bad); }
+#out[data-state="verified"] { border: 2px solid var(--good); }
+#out[data-state="rejected"] { border: 2px dashed var(--bad); }
 
 footer { border-top: 1px solid var(--line); padding-top: 1rem; font-size: 0.85rem; }
 

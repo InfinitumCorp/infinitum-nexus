@@ -108,6 +108,20 @@ test("the hardware MIL products match the catalog telemetry their samples borrow
   }
 });
 
+test("software MIL editions stay local while the public product still delivers", async () => {
+  const collector = await openExchange("veil");
+  const calls = spy(collector);
+  for (const product of ["spectre-mil", "eidetic-mil", "hrvst-mil", "cumulus-mil", "firmament-mil"]) {
+    const result = await offload(product, "cid_operator", collector, MIL_SAMPLES.eon);
+    assert.deepEqual(result, { delivered: false, reason: MIL_OFFLOAD_REASON }, product);
+    assert.equal(stripMilPrefix(product), product.slice(0, -4), product);
+  }
+  assert.deepEqual(calls, []);
+  const pub = await offload("spectre", "cid_operator", collector, MIL_SAMPLES.eon);
+  assert.equal(pub.delivered, true);
+  assert.deepEqual(calls, ["cid_operator"]);
+});
+
 test("a public product runs the collector and delivers an envelope", async () => {
   const collector = await openExchange("veil");
   const calls = spy(collector);

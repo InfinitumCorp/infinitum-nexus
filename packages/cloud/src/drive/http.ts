@@ -4,6 +4,7 @@ import type { DriveAuth, DrivePrincipal } from "./auth.ts";
 import { cleanId, cleanName, cleanSha256, declaredType, optionalId } from "./names.ts";
 import { RateLimiter } from "./rate-limit.ts";
 import { DriveError } from "./errors.ts";
+import { reviewMilShare } from "../mil.ts";
 import type { DriveService } from "./service.ts";
 
 type AuthMode = "none" | "session" | "read" | "write";
@@ -229,6 +230,9 @@ export function createDriveApp(opts: {
     if (!principal) return;
     const body = await readJson(req);
     rejectForeignOwner(body, principal.cid);
+    const classification = req.headers["x-cumulus-classification"];
+    const approver = req.headers["x-cumulus-approved-by"];
+    reviewMilShare(Array.isArray(classification) ? classification[0] : classification, Array.isArray(approver) ? approver[0] : approver);
     const share = await service.createShare(principal.cid, cleanId(params.id ?? "", "File"), body.expiresAt);
     send(res, 201, { share: { ...share, url: share.token ? `${publicOrigin}/v1/s/${share.token}` : undefined } });
   });

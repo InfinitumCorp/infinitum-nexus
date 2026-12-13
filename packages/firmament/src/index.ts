@@ -9,6 +9,7 @@ export { merkleRoot, merkleProof, verifyMerkleProof } from "./merkle.ts";
 export type { ProofStep } from "./merkle.ts";
 export { canonicalize, sha256Hex, commit, verifyCommitment } from "./canonical.ts";
 export { prepareAnchor, merkleRootPlaceholder } from "./anchoring.ts";
+export { hashesForPublicAnchor, isMilPayload, preparePublicAnchor } from "./mil.ts";
 export type { AnchorProof } from "./anchoring.ts";
 
 export { createFirmamentLabyrinth } from "./labyrinth.ts";

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeTelemetry } from "./mavlink.ts";
+import { decodeTelemetry, signMavlinkFrame } from "./mavlink.ts";
 
 import { crc, frame } from "./fixtures.ts";
 test("CRC oracle has standard MCRF4XX check value", () => assert.equal(crc(Buffer.from("123456789")), 0x6f91));
@@ -31,6 +31,21 @@ test("v2 trailing zeros are restored and SYS_STATUS unknown sentinels stay null"
 });
 test("signed or unknown-incompatibility packets are refused, never treated as authenticated", () => {
   for (const flag of [1, 2, 128]) assert.throws(() => decodeTelemetry(frame(0, undefined, true, flag)), /flags/);
+  const key = Buffer.alloc(32, 7);
+  assert.throws(() => decodeTelemetry(frame(0, undefined, true, 2), { signingKey: key }), /flags/);
+});
+test("a signed v2 heartbeat archives when the trailer matches and is rejected when it does not", () => {
+  const key = Buffer.alloc(32, 9);
+  const signed = signMavlinkFrame(frame(0, undefined, true, 1), key, 4, 20n);
+  const [beat] = decodeTelemetry(signed, { signingKey: key });
+  assert.equal(beat!.kind, "heartbeat");
+  assert.equal(beat!.signatureVerified, true);
+  assert.equal(beat!.data.armed, true);
+  const tampered = Buffer.from(signed);
+  tampered[tampered.length - 1] ^= 1;
+  assert.throws(() => decodeTelemetry(tampered, { signingKey: key }), /signature/);
+  assert.throws(() => decodeTelemetry(Buffer.concat([signed, signed]), { signingKey: key }), /replay/);
+  assert.throws(() => signMavlinkFrame(frame(0, undefined, true, 0), key, 4, 20n), /not marked signed/);
 });
 test("bad CRC, unknown ids, incomplete frames, noise and invalid lengths fail closed", () => {
   const broken = frame(); broken[8] ^= 1;

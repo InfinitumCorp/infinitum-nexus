@@ -4,6 +4,9 @@
   "description": "MIL edition contract: edition registry, MIL rules and public-exchange offload.",
   "type": "module",
   "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "engines": {
     "node": ">=22.18"
   },

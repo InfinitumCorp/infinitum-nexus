@@ -37,6 +37,10 @@ a drop reason, so "why was this not collected" always has an answer (`drops()`).
 | `hub.ts`, `monitor.ts`, `service.ts`, `api.ts` | The collector, the monitor, the service and the window API |
 | `push.ts`, `outbox` | Gateway delivery with retry and a parking queue |
 
+Military products (ÆTHER, E(O)N, ODIN) are held by `militaryHold`. Consent and a person are
+required before a hold is released, and the release is never exchangeable. The public +SPCTR
+product stays outside that list; its MIL workspace is `spectre-mil` in `@infinitum/mil`.
+
 Per-product heads sit next to the registry: `veil.ts`, `spectre.ts`, `eidetic.ts`, `fabric.ts`,
 `cumulus.ts`, `metatron.ts`, `eon.ts`, `aether.ts`, `odin.ts`, `architect.ts`, `scalvs.ts`,
 `firm.ts`, `firmament.ts`, `exchange.ts`.

@@ -28,7 +28,14 @@ file, header or snippet is included here.
 | ODIN / ARGUS feeds | JSON that matches the external report and observation fields those services already accept | No code from `InfinitumCorp/odin`, `odin-command-core`, `argus-odin-reference` or `argus-military-reference` is copied into this package |
 
 MAVLink handling remains the independent decoder described in
-[DRONE-BACKEND.md](../../docs/DRONE-BACKEND.md).
+[DRONE-BACKEND.md](../../docs/DRONE-BACKEND.md). The optional v2 signature trailer
+is the same SHA-256 construction as `@infinitum/slug` `comms.ts` in this
+repository (32-byte key, 6-byte tag, 13-byte tail). No MAVLink C sources, which
+are not uniformly MIT, and no Anduril Lattice SDK files were copied. The
+trailer check does not accept a frame whose signature was not supplied.
+
+ORBIS confined-space surveys use `@infinitum/nav` and the ODIN/ARGUS shapes
+already in this package. No indoor-localization library was imported.
 
 ## NASA, Ames, cFE and other space software (reviewed 2026-12-12)
 

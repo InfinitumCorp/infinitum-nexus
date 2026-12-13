@@ -1,10 +1,6 @@
 {
   "_comment": "Legacy accent colours still present in product UI. Only ever remove entries (grey the file, then delete its colours). Do not add new ones.",
   "files": {
-    "apps/cndctr/public/app.css": [
-      "#4ade80",
-      "#f87171"
-    ],
     "apps/cumulus-mail/public/app.css": [
       "#1a7f37",
       "#c62828"

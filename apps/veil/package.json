@@ -13,7 +13,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test \"test/*.test.js\" && node --test --experimental-strip-types \"server/*.test.ts\"",
+    "test": "node --test \"test/*.test.js\" && node --test --experimental-strip-types \"server/*.test.ts\" \"test/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "node scripts/lint.js",
     "package": "node scripts/package.js",

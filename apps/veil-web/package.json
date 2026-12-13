@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.js",
+    "test": "node --test test/*.test.js",
     "cf:build": "node scripts/build.js && cf build",
     "deploy": "node scripts/build.js && cf deploy"
   },

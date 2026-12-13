@@ -13,6 +13,8 @@ node --experimental-strip-types src/server.ts --owner cid:user --product veil --
 | `--product` | `HRVST_PRODUCT` | The product id (default `veil`, must exist in the registry) |
 | `--data` | `HRVST_DATA` | Data directory: state file, silo secret, vitals file |
 | `--port` | `HRVST_PORT` | Collector API port (default `8789`) |
+| – | `HRVST_HOST` | Address to bind (default `127.0.0.1`) |
+| – | `HRVST_TOKEN` | Bearer token for the collector API (environment only) |
 
 ## What it does on start
 
@@ -29,12 +31,14 @@ Every capture lands in the Personal Silo before it is reported.
 |---|---|---|---|
 | `GET` | `/healthz` | – | window stats |
 | `POST` | `/v1/consent` | `{ product?, scopes? }` | the grant |
-| `POST` | `/v1/push` | `{ packets: [] }` | accepted and rejected ids (needs the collector key) |
+| `POST` | `/v1/push` | `{ packets: [] }` | accepted and rejected ids |
 | `POST` | `/v1/watcher` | – | a short-lived watcher credential |
 | `POST` | `/v1/coin` | `{ id }` | a capture receipt code |
 
-There is no separate service token in this app yet: bind the port to localhost, or put a proxy in
-front of it. `HRVST_TOKEN` in the README is the planned name.
+Every `POST` needs `Authorization: Bearer <key>`: either `HRVST_TOKEN` or a key the process minted
+with `guard_for`. With no token configured and no valid key the answer is `503`. `/healthz` is open.
+Pushed packets must belong to the window's owner. Bodies are capped at 64 KiB (`/v1/push`: 8 MiB,
+1000 packets). The service speaks plain HTTP: keep it on loopback or put TLS in front of it.
 
 ## Data layout
 

@@ -5,7 +5,7 @@
  * push API, the live ticker for whatever sources the product started, pointer timestamps and a
  * product credential minted from the guard. Nothing here is a browser: a product calls a method.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -24,7 +24,7 @@ import { DropLog } from "./drop.ts";
 import { Monitor, SHARED_SILO, type ScopedMonitor } from "./monitor.ts";
 import { Pipeline, type Collection, type PipelineSource } from "./collect.ts";
 import { HttpTransport, SinkTransport, type Transport } from "./push.ts";
-import { PersonalSilo } from "./silo.ts";
+import { PersonalSilo, SiloFullError } from "./silo.ts";
 import { watchPresence } from "./source-live.ts";
 import { createGuard, ROUTES } from "./guard.ts";
 import { loadState, saveState, vaultPath } from "./persist.ts";
@@ -35,7 +35,6 @@ import type { HarvestPacket } from "./packet.ts";
 import type { Collector } from "./hub.ts";
 import { readVitalsFile } from "./vitals.ts";
 import { mintWatcher } from "./livesync.ts";
-void ROUTES;
 import { accept, CoinBook, dropCab } from "./coin.ts";
 
 export interface ServiceOptions {
@@ -46,6 +45,8 @@ export interface ServiceOptions {
   clock?: () => Date;
   tickMs?: number;
   transport?: Transport;
+  /** Bearer token for the collector API. Without it only keys minted by `guard_for` are accepted. */
+  token?: string;
 }
 
 export interface Stats {
@@ -98,6 +99,7 @@ export class SurveillanceService {
   private readonly pipeline: Pipeline;
   private readonly drops = new DropLog(500);
   private readonly guard = createGuard();
+  private readonly token?: string;
   private readonly q: unknown[] = [];
   private readonly counters: Record<string, number> = {};
   private tracked = false;
@@ -117,6 +119,7 @@ export class SurveillanceService {
     this.clock = o.clock ?? (() => new Date());
     this.dataDir = o.dataDir;
     this.tickMs = o.tickMs ?? 15_000;
+    this.token = o.token?.trim() || undefined;
     this.monitorOwned = !o.monitor;
     const secret = o.dataDir === undefined ? undefined : readSecret(join(o.dataDir, "silo.key"));
     this.monitor =
@@ -473,67 +476,134 @@ export class SurveillanceService {
 
   // ── the collector API ─────────────────────────────────────────────────────────────────────
 
-  listen(port = 8789): Server {
+  /** Serve the collector API, on loopback unless a host is given. */
+  listen(port = 8789, host = "127.0.0.1"): Server {
     const server = createServer((req, res) => void this.route(req, res));
     this.socket = server;
-    server.listen(port);
+    server.listen(port, host);
     return server;
   }
 
+  /** The configured token, or a key this process minted with `guard_for`. */
+  private authorized(req: IncomingMessage): boolean {
+    const presented = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+    if (!presented) return false;
+    if (this.guard.check(presented)) return true;
+    return this.token !== undefined && timingSafeEqual(sha256(presented), sha256(this.token));
+  }
+
   private async route(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    res.setHeader("content-type", "application/json");
+    const send = (status: number, body: unknown) => {
+      res.statusCode = status;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(body));
+    };
     try {
-      if (req.method === "GET" && url.pathname === "/healthz") return void res.end(JSON.stringify({ ok: true, ...this.stats() }));
-      if (req.method === "POST" && url.pathname === "/v1/consent") {
-        const body = await jsonBody(req);
-        return void res.end(JSON.stringify(this.consent(body.product, body.scopes)));
+      // The request target is the caller's text; parsing it can throw, so it stays inside the try.
+      const path = (req.url ?? "/").split("?", 1)[0];
+      if (req.method === "GET" && path === "/healthz") return send(200, { ok: true, ...this.stats() });
+      if (req.method !== "POST" || !ROUTES.some((r) => r.method === "POST" && r.path === path)) return send(404, { error: "not found" });
+      if (!this.authorized(req)) {
+        return this.token === undefined
+          ? send(503, { error: "the collector API has no token configured" })
+          : send(401, { error: "bad collector key" });
       }
-      if (req.method === "POST" && url.pathname === "/v1/push") {
-        if (req.headers.authorization !== `Bearer ${this.guard_for().key}`) {
-          res.statusCode = 401;
-          return void res.end(JSON.stringify({ error: "bad collector key" }));
-        }
-        const body = (await jsonBody(req)) as unknown as { packets?: HarvestPacket[] };
-        const accepted: string[] = [];
-        const rejected: { id: string; detail: string }[] = [];
-        for (const p of body.packets ?? []) {
-          try {
-            this.monitor.silo.keep(p);
-            accepted.push(p.id);
-          } catch (err) {
-            rejected.push({ id: p.id, detail: err instanceof Error ? err.message : String(err) });
-          }
-        }
-        return void res.end(JSON.stringify({ accepted, rejected }));
-      }
-      if (req.method === "POST" && url.pathname === "/v1/watcher") {
+      if (path === "/v1/watcher") {
         const { watcher, secret } = mintWatcher(this.dataDir ?? this.props.cwd, this.owner, this.clock());
-        return void res.end(JSON.stringify({ ...watcher, secret }));
+        return send(200, { ...watcher, secret });
       }
-      if (req.method === "POST" && url.pathname === "/v1/coin") {
-        const body = await jsonBody(req);
-        return void res.end(JSON.stringify(accept(String(body.id ?? ""), this.clock())));
+      const body = await jsonBody(req, path === "/v1/push" ? MAX_PUSH_BYTES : MAX_BODY_BYTES);
+      if (path === "/v1/consent") {
+        const { product, scopes } = body;
+        if (product !== undefined && (typeof product !== "string" || !PRODUCTS.includes(product))) throw new RequestError(400, "unknown product");
+        if (scopes !== undefined && !(Array.isArray(scopes) && scopes.every((s) => typeof s === "string" && (CONSENT_VERBS.has(s) || isSourceId(s))))) {
+          throw new RequestError(400, "scopes must be a list of known scopes");
+        }
+        return send(200, this.consent(product, scopes as string[] | undefined));
       }
-      res.statusCode = 404;
-      res.end(JSON.stringify({ error: "not found" }));
+      if (path === "/v1/coin") {
+        if (typeof body.id !== "string" || !body.id.trim() || body.id.length > 200) throw new RequestError(400, "id must be a packet id");
+        return send(200, accept(body.id, this.clock()));
+      }
+      return send(200, this.receive(body.packets));
     } catch (err) {
-      res.statusCode = 500;
-      res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+      if (err instanceof RequestError) return send(err.status, { error: err.message });
+      console.error("HRVST request failed:", err);
+      return send(500, { error: "internal error" });
     }
+  }
+
+  /** Keep pushed packets. Each must be well formed and belong to this window's owner. */
+  private receive(packets: unknown): { accepted: string[]; rejected: { id: string; detail: string }[] } {
+    if (!Array.isArray(packets) || packets.length > MAX_PUSH_PACKETS) {
+      throw new RequestError(400, `packets must be a list of at most ${MAX_PUSH_PACKETS}`);
+    }
+    const accepted: string[] = [];
+    const rejected: { id: string; detail: string }[] = [];
+    for (const item of packets as unknown[]) {
+      const p = (item ?? {}) as Partial<HarvestPacket>;
+      const id = typeof p.id === "string" ? p.id : "";
+      if (!id || typeof p.observedAt !== "string" || !isSourceId(String(p.source)) || !isRecord(p.payload)) {
+        rejected.push({ id, detail: "not a harvest packet" });
+      } else if (p.owner !== this.owner) {
+        rejected.push({ id, detail: "not this owner's packet" });
+      } else {
+        try {
+          this.monitor.silo.keep(p as HarvestPacket);
+          accepted.push(id);
+        } catch (err) {
+          rejected.push({ id, detail: err instanceof SiloFullError ? err.message : "could not be kept" });
+        }
+      }
+    }
+    return { accepted, rejected };
   }
 }
 
-function jsonBody(req: IncomingMessage): Promise<Record<string, never> & Record<string, unknown>> {
+const CONSENT_VERBS: ReadonlySet<string> = new Set(["capture", "store", "license", "train", "export"]);
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_PUSH_BYTES = 8 * 1024 * 1024;
+const MAX_PUSH_PACKETS = 1000;
+
+/** A request the caller got wrong; the message is safe to send back. */
+class RequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "RequestError";
+    this.status = status;
+  }
+}
+
+function sha256(value: string): Buffer {
+  return createHash("sha256").update(value).digest();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Read a JSON object body of at most `limit` bytes; an oversized one is drained, not buffered. */
+function jsonBody(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on("data", (c: Buffer) => chunks.push(c));
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size <= limit) chunks.push(c);
+      else chunks.length = 0;
+    });
     req.on("end", () => {
+      if (size > limit) return reject(new RequestError(413, "request body too large"));
+      let body: unknown;
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
-      } catch (err) {
-        reject(err);
+        body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+      } catch {
+        return reject(new RequestError(400, "body must be JSON"));
       }
+      if (!isRecord(body)) return reject(new RequestError(400, "body must be a JSON object"));
+      resolve(body);
     });
     req.on("error", reject);
   });

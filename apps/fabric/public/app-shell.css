@@ -5,7 +5,7 @@
 
    Rules: white paper, ink text, the system Helvetica stack, weight-400 headings,
    hairline rules. No gradients, shadows, glows or decorative color. The accent
-   is for focus and hover only. Each app shows its own product wordmark with
+   is ink: black, white and grey only, for focus and hover. Each app shows its own product wordmark with
    <sup class="tm">™</sup>, never the Infinitum logo.
 
    Scale follows infinitumcorporation.ai: display type set large and tight
@@ -18,7 +18,7 @@
   --ink: #111820;
   --muted: #52606b;
   --line: #d6dce1;
-  --accent: #2454dd;
+  --accent: #111820;
   --ease: cubic-bezier(.22, 1, .36, 1);
   --bar-blur: rgba(255, 255, 255, .96);
 
@@ -65,7 +65,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 :where(p) { margin: 0 0 1em; text-wrap: pretty; }
 
 a { color: inherit; }
-a:hover { color: var(--accent); }
+a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Focus: 2px accent, 5px offset — the brand's ring */
 a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible,
@@ -243,9 +243,9 @@ hr.rule { border: 0; border-top: 1px solid var(--line); margin: var(--rule-gap) 
 }
 .btn:hover, .btn-secondary:hover { background: var(--ink); color: var(--paper); }
 .btn.primary, .btn-primary { background: var(--ink); color: var(--paper); }
-.btn.primary:hover, .btn-primary:hover { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.btn.primary:hover, .btn-primary:hover { background: var(--muted); border-color: var(--muted); color: var(--paper); }
 .btn.ghost { border-color: transparent; padding-left: 0; padding-right: 0; }
-.btn.ghost:hover { background: none; color: var(--accent); }
+.btn.ghost:hover { background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .btn.small { min-height: 34px; padding: 0 14px; font-size: var(--text-sm); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; pointer-events: none; }
 
@@ -280,7 +280,7 @@ textarea.input, .field textarea { min-height: 104px; resize: vertical; }
   border-bottom: 1px solid var(--ink);
 }
 .table td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); vertical-align: top; transition: color .2s var(--ease); }
-.table tbody tr:hover td { color: var(--accent); }
+.table tbody tr:hover td { color: var(--accent); border-bottom-color: var(--ink); }
 
 /* Notices: monochrome, a heavy ink rule on the left */
 .notice { padding: 14px 18px; border: 1px solid var(--line); border-left: 2px solid var(--ink); background: var(--paper); color: var(--ink); }

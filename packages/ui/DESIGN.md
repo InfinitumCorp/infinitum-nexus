@@ -13,7 +13,7 @@ the tests are held to.
 | `--ink` | `#111820` | text, the emphasis rule, primary button |
 | `--muted` | `#52606b` | secondary text, resting nav and labels |
 | `--line` | `#d6dce1` | hairlines, input borders, card edges |
-| `--accent` | `#2454dd` | focus ring, hover only |
+| `--accent` | `#111820` | focus ring, hover only (ink; no colour accents) |
 
 `--bar-blur` is `rgba(255,255,255,.96)` (no new hex).
 

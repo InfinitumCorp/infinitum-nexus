@@ -13,7 +13,23 @@ const bar = readFileSync(join(pkg, "cumulus-bar.js"), "utf8");
 
 test("uses exactly the RULES palette", () => {
   const hexes = new Set((css.match(/#[0-9a-f]{3,8}\b/gi) ?? []).map((h) => h.toLowerCase()));
-  assert.deepEqual([...hexes].sort(), ["#111820", "#2454dd", "#52606b", "#d6dce1", "#ffffff"]);
+  assert.deepEqual([...hexes].sort(), ["#111820", "#52606b", "#d6dce1", "#ffffff"]);
+});
+
+test("is black, white and grey only: no colour accents anywhere in the shell", () => {
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const channels: number[][] = [];
+  for (const m of body.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
+    const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+    channels.push([0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
+  }
+  for (const m of body.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/gi)) channels.push([m[1], m[2], m[3]].map(Number));
+  assert.ok(channels.length > 0);
+  for (const [r, g, b] of channels) {
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 28, `chromatic colour rgb(${r}, ${g}, ${b}) in app-shell.css`);
+  }
+  assert.doesNotMatch(body, /\b(?:hsla?|oklch|oklab|lab|lch)\(/i, "use hex or rgb greys only");
+  assert.match(body, /--accent: #111820;/, "the accent is ink");
 });
 
 test("has no gradients, shadows or glows", () => {

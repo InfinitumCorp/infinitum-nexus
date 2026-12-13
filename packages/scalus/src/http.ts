@@ -31,12 +31,15 @@ import { sharedRouter, type AiRouter } from "@infinitum/ai";
 import { LlmError, runLlmAgent, type LlmTool } from "./llm.ts";
 import { FirmamentVault } from "./memory-firmament.ts";
 import { Team } from "./team.ts";
+import { VaultFullError } from "./vault.ts";
 import { defaultTools, searchFromProcessEnv } from "./tools.ts";
 import type { Search } from "@infinitum/ai/search";
 
 const BODY_LIMIT = 1_000_000;
 const TEXT_LIMIT = 16_000;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+/** What one account may hold in memory. The server keeps workspaces in process, so each is bounded. */
+const DEFAULT_LIMITS = { agents: 100, teams: 100, memoryEntries: 500, memoryBytes: 2_000_000 };
 
 const toolsByName = new Map(defaultTools.map((tool) => [tool.name, tool]));
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
@@ -70,6 +73,8 @@ export interface ScalvsServerOptions {
   search?: Search | null;
   /** AI router for POST /v1/llm/run. Defaults to the environment's providers; null turns it off. */
   router?: AiRouter | null;
+  /** Per-account caps on saved agents, teams and vault memory. */
+  limits?: Partial<typeof DEFAULT_LIMITS>;
 }
 
 /** What one Cumulus ID subject has saved. No request can reach another subject's workspace. */
@@ -92,11 +97,13 @@ class HttpError extends Error {
 export function createScalvsServer(options: ScalvsServerOptions) {
   const origin = options.origin;
   const auth = createCumulusAuth({ audience: options.audience, fetchImpl: options.fetchImpl, now: options.now });
+  const limits = { ...DEFAULT_LIMITS, ...options.limits };
   const workspaces = new Map<string, Workspace>();
   const workspaceFor = (subject: string): Workspace => {
     let workspace = workspaces.get(subject);
     if (!workspace) {
-      workspace = { vault: new FirmamentVault(), agents: new Map(), teams: new Map() };
+      const vault = new FirmamentVault({ maxEntries: limits.memoryEntries, maxBytes: limits.memoryBytes });
+      workspace = { vault, agents: new Map(), teams: new Map() };
       workspaces.set(subject, workspace);
     }
     return workspace;
@@ -106,7 +113,7 @@ export function createScalvsServer(options: ScalvsServerOptions) {
   const router = options.router === undefined ? sharedRouter() : options.router;
   const searchTimes = new Map<string, number[]>();
   return createServer((req, res) => {
-    void handle(req, res, { origin, auth, workspaceFor, search, searchTimes, router }).catch((err: unknown) => {
+    void handle(req, res, { origin, auth, workspaceFor, limits, search, searchTimes, router }).catch((err: unknown) => {
       if (!res.headersSent) send(res, 500, { error: "internal error" }, origin);
       console.error(JSON.stringify({ event: "error", message: err instanceof Error ? err.message : "error" }));
     });
@@ -120,6 +127,7 @@ async function handle(
     origin: string;
     auth: CumulusAuth;
     workspaceFor: (subject: string) => Workspace;
+    limits: typeof DEFAULT_LIMITS;
     search: Search | null;
     searchTimes: Map<string, number[]>;
     router: AiRouter | null;
@@ -199,6 +207,7 @@ async function handle(
       const body = asRecord(await readJson(req));
       const agent = describeAgent(body);
       if (workspace.agents.has(agent.id)) throw new HttpError(409, "agent already exists");
+      if (workspace.agents.size >= deps.limits.agents) throw new HttpError(409, "agent limit reached");
       workspace.agents.set(agent.id, agent);
       send(res, 201, agent, origin);
       return;
@@ -211,6 +220,7 @@ async function handle(
       const body = asRecord(await readJson(req));
       const team = describeTeam(body, workspace.agents);
       if (workspace.teams.has(team.id)) throw new HttpError(409, "team already exists");
+      if (workspace.teams.size >= deps.limits.teams) throw new HttpError(409, "team limit reached");
       workspace.teams.set(team.id, team);
       send(res, 201, team, origin);
       return;
@@ -323,6 +333,10 @@ async function handle(
     if (req.method !== "GET" && req.method !== "POST") throw new HttpError(405, "method not allowed", { allow: "GET, POST" });
     send(res, 404, { error: "not found" }, origin);
   } catch (err) {
+    if (err instanceof VaultFullError) {
+      if (!res.headersSent) send(res, 409, { error: "memory is full: clear an agent's memory first" }, origin);
+      return;
+    }
     if (err instanceof HttpError) {
       if (!res.headersSent) send(res, err.status, { error: err.message }, origin, "application/json; charset=utf-8", err.headers);
       return;

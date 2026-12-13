@@ -324,3 +324,41 @@ describe("ES256 access tokens", () => {
     await auth.authenticate(`Bearer ${token}`);
   });
 });
+
+describe("per-account limits on the SCALVS server", { concurrency: false }, () => {
+  const jwks = mockFetch([signer.jwk]);
+  const as = (sub: string) => ({ authorization: `Bearer ${signer.issue(claims({ sub }))}` });
+  const server = createScalvsServer({
+    origin: "http://localhost:3020",
+    fetchImpl: jwks.fetchImpl,
+    now: () => NOW,
+    search: null,
+    router: null,
+    limits: { agents: 1, teams: 1, memoryEntries: 2 },
+  });
+  let base = "";
+  after(() => server.close());
+
+  it("caps saved agents and teams per account", async () => {
+    base = await listen(server);
+    const agent = (id: string) => ({ id, tools: ["echo"] });
+    assert.equal((await call(base, "POST", "/v1/agents", agent("one"), as("cid_alex"))).status, 201);
+    assert.equal((await call(base, "POST", "/v1/agents", agent("two"), as("cid_alex"))).status, 409);
+    assert.equal((await call(base, "POST", "/v1/agents", agent("two"), as("cid_sam"))).status, 201);
+    assert.equal((await call(base, "POST", "/v1/teams", { id: "t1", agentIds: ["one"] }, as("cid_alex"))).status, 201);
+    assert.equal((await call(base, "POST", "/v1/teams", { id: "t2", agentIds: ["one"] }, as("cid_alex"))).status, 409);
+  });
+
+  it("answers 409 when the vault is full of saved memories, until one is cleared", async () => {
+    const save = (path: string, content: string) => call(base, "POST", path, { agentId: "keeper", content }, as("cid_alex"));
+    assert.equal((await save("/v1/memory", "one")).status, 200);
+    assert.equal((await save("/v1/memory/persist", "two")).status, 200);
+    for (const path of ["/v1/memory", "/v1/memory/persist"]) {
+      const full = await save(path, "three");
+      assert.equal(full.status, 409, path);
+      assert.match(full.body.error, /full/);
+    }
+    assert.equal((await call(base, "POST", "/v1/memory/keeper/clear", {}, as("cid_alex"))).status, 200);
+    assert.equal((await save("/v1/memory", "three")).status, 200);
+  });
+});

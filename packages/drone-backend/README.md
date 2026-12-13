@@ -68,8 +68,9 @@ existing authenticated repository API first.
 | `sonar` | `repo`, `vehicle`, `registrationCommit`, `log`, `expectedHead`, `phase`, `frame` | Same map file. `phase` is `cruise`, `low-altitude`, `landing` or `close-quarters`. Multi-beam ultrasonic ranges. Response includes an advisory |
 | `map` | `repo`, `commit` (hash or null for latest head), `vehicle` (id or null to fuse), `format` (`json`, `pcd` or `ply`), `at` (`{x,y,z}` or null) | Occupancy query or ASCII PCD/PLY of occupied cell centres. Readable commits are the latest 100 on `main` |
 | `publish` | `repo`, `commit`, `vehicle` (id or null to fuse) | ODIN external reports, ARGUS observations and a map layer. `transport` is `none`: nothing is sent |
+| `confined` | `repo`, `vehicle`, `registrationCommit`, `log`, `expectedHead`, `survey` | ORBIS only. Archives `surveys/<vehicle>/<log>.json`. `survey.task` is `map_interior` or `structure_scan` and `survey.operatorId` is required. GNSS is not applied. A clearance under 0.4 m is a hold advisory. An optional `survey.datum` adds ODIN position reports and ARGUS observations; without it the survey stays in local metres. `transport` is `none` |
 
-`arm`, `launch`, `navigate`, `mission`, `target` and `setMode` stay rejected.
+`arm`, `launch`, `navigate`, `mission`, `target`, `setMode` and `signal_sniff` stay rejected.
 Map artifacts set `controlAuthority: false`, `senderVerified: false`,
 `engagement: "none"` and `operatorApprovalRequired: true`. A sonar advisory
 (`clear`, `hold`, `abort-landing`) is a label for an operator. It does not grant
@@ -144,8 +145,11 @@ Independent receive-only MAVLink v1/v2 decoding supports:
 
 CRC and lengths are checked before decoding; v2 truncated trailing zeros are
 restored. Unknown messages and all v2 incompatibility flags, **including signed
-frames**, are rejected. There is no signature verifier: accepting signed frames
-without checking their signature would misrepresent authenticity.
+frames**, are rejected unless the request also sends `signingKey` (canonical
+base64 of 32 bytes) and the trailer matches. The check is the first-party SLUG
+heartbeat trailer. A mismatch, a missing key, or any other incompat bit is
+rejected. `signatureVerified` is true only when every frame in the batch
+matched. `senderVerified` stays false, and the key is not stored.
 
 A telemetry submission is a bounded datagram of complete frames, **not a raw TCP
 stream** or a `.ulg`/`.bin` flight log importer. A batch fails atomically on any bad

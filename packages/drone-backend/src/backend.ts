@@ -1,5 +1,6 @@
 import { CidLabyrinth, LabyrinthError } from "@infinitum/lbrnth";
 import { integrateLidar, integrateSonar, parseStoredMap, publishStored, renderFused, renderStored, type StoredMap } from "./mapping/archive.ts";
+import { surveyConfined } from "./mapping/confined.ts";
 import { decodeTelemetry } from "./mavlink.ts";
 
 /** Administrative inventory/archival only. No control, planning, navigation or targeting. */
@@ -36,6 +37,11 @@ function base64(value: unknown) {
   if (typeof value !== "string" || value.length > 43692 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return invalid("Invalid base64 telemetry");
   const bytes = Buffer.from(value, "base64");
   if (bytes.toString("base64") !== value) return invalid("Noncanonical base64 telemetry");
+  return bytes;
+}
+function signingKey(value: unknown) {
+  const bytes = base64(value);
+  if (bytes.length !== 32) return invalid("Invalid MAVLink signing key");
   return bytes;
 }
 class HttpError extends Error {
@@ -114,16 +120,20 @@ export function droneBackend(auth: CidLabyrinth) {
         const registration = {schema:1, product, domain:DRONE_PRODUCTS[product].domain, vehicle, systemId:sourceId(body.systemId), componentId:sourceId(body.componentId), registeredAt:now()};
         result = client.save(repo, `fleet/${vehicle}.json`, JSON.stringify(registration), head(), "Register fleet inventory record");
       } else if (body.action === "telemetry") {
-        exact(body, ["action", "repo", "expectedHead", "vehicle", "registrationCommit", "log", "frames"]);
+        const fields = ["action", "repo", "expectedHead", "vehicle", "registrationCommit", "log", "frames"];
+        if ("signingKey" in body) fields.push("signingKey");
+        exact(body, fields);
         const vehicle = identifier(body.vehicle), log = identifier(body.log);
         const registrationCommit = hash(body.registrationCommit);
         const registration = object(JSON.parse(Buffer.from(client.load(repo, registrationCommit, `fleet/${vehicle}.json`)).toString("utf8")));
         if (registration.product !== product || registration.vehicle !== vehicle) invalid("Registration mismatch");
+        const key = "signingKey" in body ? signingKey(body.signingKey) : undefined;
         let observations;
-        try { observations = decodeTelemetry(base64(body.frames)); }
+        try { observations = decodeTelemetry(base64(body.frames), key ? { signingKey: key } : {}); }
         catch { return invalid("Invalid or unsupported MAVLink telemetry"); }
         if (observations.some(frame => frame.systemId !== registration.systemId || frame.componentId !== registration.componentId)) invalid("Telemetry source differs from registration");
-        const artifact = {schema:1, product, vehicle, registrationCommit, receivedAt:now(), source:"authenticated-upload", senderVerified:false, controlAuthority:false, observations};
+        const signatureVerified = observations.length > 0 && observations.every((frame) => frame.signatureVerified === true);
+        const artifact = {schema:1, product, vehicle, registrationCommit, receivedAt:now(), source:"authenticated-upload", senderVerified:false, signatureVerified, controlAuthority:false, observations};
         result = client.save(repo, `logs/${vehicle}/${log}.json`, JSON.stringify(artifact), head(), "Archive selected telemetry observations");
       } else if (body.action === "load") {
         exact(body, ["action", "repo", "commit", "kind", "vehicle", "artifact"]);
@@ -153,6 +163,19 @@ export function droneBackend(auth: CidLabyrinth) {
         })();
         const commit = client.save(repo, `maps/${vehicle}.json`, JSON.stringify(integrated.stored), expected, body.action === "lidar" ? "Archive LiDAR occupancy map" : "Archive sonar occupancy map");
         result = { ...commit, perception: { ...integrated.perception, controlAuthority: false as const, senderVerified: false as const, operatorApprovalRequired: true as const, advisoryOnly: true as const, engagement: "none" as const } };
+      } else if (body.action === "confined") {
+        exact(body, ["action", "repo", "expectedHead", "vehicle", "registrationCommit", "log", "survey"]);
+        if (product !== "orbis") invalid("Confined-space recon is an ORBIS action");
+        const vehicle = identifier(body.vehicle), log = identifier(body.log);
+        const registrationCommit = hash(body.registrationCommit);
+        const registration = object(JSON.parse(Buffer.from(client.load(repo, registrationCommit, `fleet/${vehicle}.json`)).toString("utf8")));
+        if (registration.product !== product || registration.vehicle !== vehicle) invalid("Registration mismatch");
+        let survey;
+        try { survey = surveyConfined({ vehicle, survey: body.survey }); }
+        catch (error) { return invalid(error instanceof Error ? error.message : "Invalid confined survey"); }
+        const artifact = { ...survey, registrationCommit, log, receivedAt: now() };
+        const commit = client.save(repo, `surveys/${vehicle}/${log}.json`, JSON.stringify(artifact), head(), "Archive ORBIS confined-space survey");
+        result = { ...commit, survey: artifact };
       } else if (body.action === "map" || body.action === "publish") {
         exact(body, body.action === "map" ? ["action", "repo", "commit", "vehicle", "format", "at"] : ["action", "repo", "commit", "vehicle"]);
         const selected = body.commit === null ? null : hash(body.commit);

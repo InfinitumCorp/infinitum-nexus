@@ -169,4 +169,6 @@ export { odinCollector, captureMissionFix, captureMissionReading, captureOptic }
 export { inWire, inSink, inHttp } from "./inwire.ts";
 export type { InWireOptions, ProductTransport } from "./inwire.ts";
 export { PRODUCT_HEADS, coverage, militaryProducts } from "./wiring.ts";
+export { militaryHold } from "./mil.ts";
+export type { MilitaryHold } from "./mil.ts";
 export type { ProductWiring, WiredProductId } from "./wiring.ts";

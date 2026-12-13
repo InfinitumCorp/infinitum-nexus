@@ -22,4 +22,12 @@ recipient 6–13 hops apart: 1,100 of 1,100 messages delivered across 11 seeds, 
 time 2.5–5.6 minutes (the time is spent waiting for offline relays to come back).
 
 **Not encrypted yet.** Payloads are signed, not confidential. Noise XX link encryption and an
-audited end-to-end library come next; do not carry private content until then.
+audited end-to-end library come next; do not carry private content until then. The SPEC leaves
+that step to a vetted library, so this release does not add a cipher.
+
+## MIL edition
+
+`milNode` / `MilNode` is ÆTHER MIL. It relays only packets with `FLAG_MIL`, counts other relays
+as `dropped["non-mil"]`, and does not change the wire format. The edition does not report to the
+public Data Exchange and does not earn rewards (`packages/mil`, `docs/MIL.md`). Link encryption
+remains the gap above.

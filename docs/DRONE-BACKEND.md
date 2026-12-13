@@ -13,7 +13,7 @@ Evidence: [`hardware/catalog.ts`](../packages/hardware/src/catalog.ts),
 |---|---|---|
 | DAEMON | Autonomous aircraft family | Air-domain inventory, selected observation archival, historical reads and provenance |
 | SLUG | Autonomous land drone | Same, land-domain registration |
-| ORBIS | Collision-tolerant spherical drone | Same, air-domain registration; no indoor localization implementation |
+| ORBIS | Collision-tolerant spherical drone | Same, air-domain registration, plus confined-space interior surveys (`action: "confined"`) that coast on the shared GNSS-denied filter. `signal_sniff` is refused |
 | POLLEN | Palm-sized drone swarm | Same, per-unit records only; no swarm-control implementation |
 | Flower | Smart base station for POLLEN | Same, base-domain registration; no charging/docking firmware implementation |
 

@@ -58,5 +58,5 @@ All routes are under `/api/slug`. Authorization is `Bearer` token. The host supp
 
 - Command-core drops a position whose callsign is not one of its assets. Register `SLUG-###` there before treating the feed as an ownship track.
 - The occupancy map layer is still advisory. The exercise picture does not ingest it as a layer, same gap the drone-backend feed already documents.
-- `@infinitum/drone-backend` still rejects signed MAVLink frames. SLUG verifies its own heartbeats. Archiving those frames in the drone backend needs a verifier in that package.
+- `@infinitum/drone-backend` archives a signed MAVLink v2 frame only when the request includes `signingKey` and the 13-byte trailer matches this package's heartbeat signature. Without the key, a signed frame is still rejected. `senderVerified` stays false: the check is the archive trailer, not device enrollment. The key is not written into the log.
 - Do not task SLUG with intercept or engagement. This package will refuse a body that names one, and it has no such command.

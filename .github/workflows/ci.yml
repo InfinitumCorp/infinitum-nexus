@@ -56,10 +56,19 @@ jobs:
       - name: Pack Labyrinth packages
         run: bash scripts/pack-labyrinth.sh "$RUNNER_TEMP/labyrinth-packages"
 
+      - name: Pack MIL packages
+        run: bash scripts/pack-mil.sh "$RUNNER_TEMP/mil-packages"
+
       - uses: actions/upload-artifact@v7
         with:
           name: labyrinth-packages
           path: ${{ runner.temp }}/labyrinth-packages
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mil-packages
+          path: ${{ runner.temp }}/mil-packages
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7

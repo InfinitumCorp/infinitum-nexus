@@ -72,6 +72,15 @@ test("resolve: a throwing resolver is a skip, not a failure", async () => {
   assert.equal(r.confidence, 0);
 });
 
+test("a military feed answers a handle only after a person reviews it", async () => {
+  const held = await new Eidetic({ sources: SOURCES }).resolve({ subject: "@unit", purpose: "exercise", requester: "cid:o", now: T0 });
+  assert.equal(held.outcomes.find((row) => row.source === "mil-feed")?.reason, "human-review");
+  assert.equal(held.outcomes.find((row) => row.source === "mil-feed")?.found.handle, undefined);
+  const released = await new Eidetic({ sources: SOURCES }).resolve({ subject: "@unit", purpose: "exercise", requester: "cid:o", reviewer: "op-1", now: T0 });
+  assert.equal(released.outcomes.find((row) => row.source === "mil-feed")?.outcome, "answered");
+  assert.equal(released.outcomes.find((row) => row.source === "mil-feed")?.found.handle, "@unit");
+});
+
 test("explain: the sources and the reasons they would not be used", () => {
   const rows = new Eidetic({ sources: SOURCES }).explain("handle", T0);
   assert.ok(rows.some((r) => r.source === "licensed-broker" && r.reason === "unauthorized"));

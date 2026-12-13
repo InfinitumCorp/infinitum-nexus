@@ -2,7 +2,7 @@
 
 One layout for every Infinitum product app. Built from `RULES/BUILD_RULES.md` and `RULES/brand/infinitum.css`.
 
-- **`app-shell.css`** — the tokens (paper `#ffffff`, ink `#111820`, muted, line, accent `#2454dd`), the system Helvetica stack, weight-400 headings, hairline rules, and the shell and components below. No gradients, shadows, glows or decorative color. The accent is for focus and hover only.
+- **`app-shell.css`** — the tokens (paper `#ffffff`, ink `#111820`, muted, line, accent `#111820` (ink; greyscale only)), the system Helvetica stack, weight-400 headings, hairline rules, and the shell and components below. No gradients, shadows, glows or decorative color. The accent is for focus and hover only.
 - **`shell.html`** — reference markup. Copy its structure.
 
 ## Layout

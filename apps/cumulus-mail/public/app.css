@@ -1,7 +1,8 @@
 /* Cumulus://Mail layout on the shared app shell (app-shell.css): tokens, type and focus come from there. */
 @import url("/app-shell.css");
 :root {
-  /* App aliases onto the shared shell tokens, plus status colors. */
+  /* App aliases onto the shared shell tokens, plus status tokens. Greyscale only:
+     status is carried by its label ("not delivered", "Delete forever", 🔒, +/−) and weight. */
   --brand-accent: var(--accent);
   --bg: var(--paper);
   --side: var(--paper);
@@ -10,8 +11,8 @@
   --hover: rgba(17, 24, 32, .04);
   --chip: var(--paper);
   --on-accent: var(--paper);
-  --good: #1a7f37;
-  --bad: #c62828;
+  --good: var(--ink);
+  --bad: var(--ink);
   --radius: 0;
   --shadow: none;
   color-scheme: light;
@@ -47,7 +48,7 @@ header { display: flex; align-items: center; gap: 12px; height: var(--bar-height
 .quiet:hover { background: var(--hover); color: var(--text); }
 .icon { width: 36px; height: 36px; border-radius: 0; color: var(--muted); font-size: 18px; flex-shrink: 0; }
 .icon:hover { background: var(--hover); color: var(--text); }
-.danger { color: var(--bad); }
+.danger { color: var(--bad); font-weight: 700; }
 
 /* Layout: sidebar + one rounded panel */
 .layout { flex: 1; min-height: 0; display: flex; padding: 0 16px 16px 0; }
@@ -126,7 +127,7 @@ form.composer { display: flex; flex-direction: column; }
 .field textarea { min-height: 220px; padding: 12px 0; resize: vertical; line-height: 1.6; }
 .field.body { border-bottom: 0; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; }
-.error { color: var(--bad); font-size: 13px; }
+.error { color: var(--bad); font-size: 13px; font-weight: 700; }
 
 /* Clean, Wallet, People, Architect, Account */
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 20px 0 4px; }

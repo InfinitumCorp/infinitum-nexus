@@ -362,3 +362,63 @@ describe("per-account limits on the SCALVS server", { concurrency: false }, () =
     assert.equal((await save("/v1/memory", "three")).status, 200);
   });
 });
+
+describe("deleting saved agents and teams", { concurrency: false }, () => {
+  const jwks = mockFetch([signer.jwk]);
+  const as = (sub: string) => ({ authorization: `Bearer ${signer.issue(claims({ sub }))}` });
+  const alex = as("cid_alex");
+  const sam = as("cid_sam");
+  const server = createScalvsServer({
+    origin: "http://localhost:3020",
+    fetchImpl: jwks.fetchImpl,
+    now: () => NOW,
+    search: null,
+    router: null,
+    limits: { agents: 1, teams: 1 },
+  });
+  let base = "";
+  after(() => server.close());
+
+  const agent = { id: "writer", tools: ["echo"] };
+  const ids = async (path: string) => (await call(base, "GET", path, undefined, alex)).body.map((item: { id: string }) => item.id);
+
+  it("requires a token and allows DELETE in the preflight", async () => {
+    base = await listen(server);
+    assert.equal((await call(base, "DELETE", "/v1/agents/writer")).status, 401);
+    const preflight = await call(base, "OPTIONS", "/v1/agents/writer");
+    assert.match(preflight.headers.get("access-control-allow-methods") ?? "", /DELETE/);
+  });
+
+  it("deletes only the caller's own agent and team", async () => {
+    assert.equal((await call(base, "POST", "/v1/agents", agent, alex)).status, 201);
+    assert.equal((await call(base, "POST", "/v1/teams", { id: "desk", agentIds: ["writer"] }, alex)).status, 201);
+
+    assert.equal((await call(base, "DELETE", "/v1/teams/desk", undefined, sam)).status, 404);
+    assert.equal((await call(base, "DELETE", "/v1/agents/writer", undefined, sam)).status, 404);
+    assert.deepEqual(await ids("/v1/agents"), ["writer"]);
+    assert.deepEqual(await ids("/v1/teams"), ["desk"]);
+  });
+
+  it("keeps an agent that a team still names", async () => {
+    const res = await call(base, "DELETE", "/v1/agents/writer", undefined, alex);
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /team/);
+    assert.deepEqual(await ids("/v1/agents"), ["writer"]);
+  });
+
+  it("frees the capped slots once deleted", async () => {
+    const team = await call(base, "DELETE", "/v1/teams/desk", undefined, alex);
+    assert.deepEqual(team.body, { deleted: true, id: "desk" });
+    assert.equal((await call(base, "DELETE", "/v1/agents/writer", undefined, alex)).status, 200);
+    assert.equal((await call(base, "DELETE", "/v1/agents/writer", undefined, alex)).status, 404);
+    assert.equal((await call(base, "POST", "/v1/agents", { id: "editor", tools: ["echo"] }, alex)).status, 201);
+    assert.deepEqual(await ids("/v1/teams"), []);
+  });
+
+  it("can delete an agent saved with the id \"run\" and rejects a bad id", async () => {
+    assert.equal((await call(base, "DELETE", "/v1/agents/editor", undefined, alex)).status, 200);
+    assert.equal((await call(base, "POST", "/v1/agents", { id: "run", tools: ["echo"] }, alex)).status, 201);
+    assert.equal((await call(base, "DELETE", "/v1/agents/run", undefined, alex)).status, 200);
+    assert.equal((await call(base, "DELETE", "/v1/agents/%20", undefined, alex)).status, 400);
+  });
+});

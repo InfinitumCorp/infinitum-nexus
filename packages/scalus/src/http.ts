@@ -8,8 +8,10 @@
  *   GET  /firm-suite.js, /firm-suite.css   (FIRM Suite embed, public)
  *   GET  /v1/agents
  *   POST /v1/agents
+ *   DELETE /v1/agents/:id   409 while a saved team names the agent
  *   GET  /v1/teams
  *   POST /v1/teams
+ *   DELETE /v1/teams/:id
  *   GET  /v1/tools
  *   POST /v1/agents/run
  *   POST /v1/team/run
@@ -158,7 +160,7 @@ async function handle(
 
     if (req.method === "OPTIONS") {
       send(res, 204, "", origin, "text/plain; charset=utf-8", {
-        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
         "access-control-allow-headers": "content-type, authorization",
         "access-control-max-age": "600",
       });
@@ -223,6 +225,21 @@ async function handle(
       if (workspace.teams.size >= deps.limits.teams) throw new HttpError(409, "team limit reached");
       workspace.teams.set(team.id, team);
       send(res, 201, team, origin);
+      return;
+    }
+
+    // Before /v1/agents/run, so an agent saved as "run" can still be deleted.
+    const savedMatch = /^\/v1\/(agents|teams)\/([^/]+)$/.exec(url.pathname);
+    if (savedMatch && req.method === "DELETE") {
+      const [, kind, raw] = savedMatch;
+      const id = decodeId(raw, "id");
+      const saved = kind === "agents" ? workspace.agents : workspace.teams;
+      if (!saved.has(id)) throw new HttpError(404, kind === "agents" ? "agent not found" : "team not found");
+      if (kind === "agents" && [...workspace.teams.values()].some((team) => team.agentIds.includes(id))) {
+        throw new HttpError(409, "agent is in a team: delete the team first");
+      }
+      saved.delete(id);
+      send(res, 200, { deleted: true, id }, origin);
       return;
     }
 
@@ -450,12 +467,12 @@ function requireId(value: unknown, name: string): string {
   return value;
 }
 
-function decodeId(raw: string): string {
+function decodeId(raw: string, name = "agentId"): string {
   try {
-    return requireId(decodeURIComponent(raw), "agentId");
+    return requireId(decodeURIComponent(raw), name);
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    throw new HttpError(400, "agentId must be 1-64 letters, digits, or . _ : -");
+    throw new HttpError(400, `${name} must be 1-64 letters, digits, or . _ : -`);
   }
 }
 

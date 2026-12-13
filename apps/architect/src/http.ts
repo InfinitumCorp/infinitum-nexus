@@ -14,12 +14,17 @@ import { log } from "./config.ts";
 export const AUTONOMY: readonly Autonomy[] = ["rehearsal", "accompaniment", "autopilot"];
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_INTENT_CHARS = 16_000;
+export const DEFAULT_PERFORM_LIMIT = 60;
+const RATE_WINDOW_MS = 60_000;
 
 export interface HandlerDeps {
   ledger: Ledger;
   /** Upper bound set by the operator; a request can narrow it but never widen it. */
   allowedAutonomy?: ReadonlySet<Autonomy>;
   labyrinthEndpoint?: string;
+  /** /api/perform requests per client address per minute; 0 turns the limit off. */
+  performLimit?: number;
+  now?: () => number;
 }
 
 class HttpError extends Error {
@@ -45,8 +50,37 @@ export function allowedAutonomyFromEnv(value: string | undefined): Set<Autonomy>
   );
 }
 
+/** Parses ARCHITECT_RATE_LIMIT. Anything but a whole number refuses to start. */
+export function performLimitFromEnv(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") return DEFAULT_PERFORM_LIMIT;
+  if (!/^\d{1,6}$/.test(value.trim())) throw new Error("ARCHITECT_RATE_LIMIT: expected a whole number");
+  return Number(value);
+}
+
+/**
+ * Fixed window counter. All counts are dropped when the window rolls over, so
+ * memory stays bounded. Returns the seconds to wait, or 0 when allowed.
+ */
+function rateLimiter(limit: number, now: () => number): (client: string) => number {
+  const counts = new Map<string, number>();
+  let windowStart = now();
+  return (client) => {
+    if (limit === 0) return 0;
+    const time = now();
+    if (time - windowStart >= RATE_WINDOW_MS) {
+      counts.clear();
+      windowStart = time;
+    }
+    const count = counts.get(client) ?? 0;
+    if (count >= limit) return Math.ceil((windowStart + RATE_WINDOW_MS - time) / 1000);
+    counts.set(client, count + 1);
+    return 0;
+  };
+}
+
 export function createHandler(deps: HandlerDeps): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   const ceiling = deps.allowedAutonomy ?? new Set(AUTONOMY);
+  const throttle = rateLimiter(deps.performLimit ?? DEFAULT_PERFORM_LIMIT, deps.now ?? Date.now);
 
   return async (req, res) => {
     const start = Date.now();
@@ -69,6 +103,13 @@ export function createHandler(deps: HandlerDeps): (req: IncomingMessage, res: Se
       if (path === "/") return text(res, "text/html; charset=utf-8", webHtml);
       if (path === "/app-shell.css") return text(res, "text/css; charset=utf-8", appShellCss);
       if (path === "/api/perform" && req.method === "POST") {
+        // Keyed on the socket peer: forwarding headers are caller-controlled.
+        const wait = throttle(req.socket.remoteAddress ?? "");
+        if (wait > 0) {
+          req.resume();
+          res.setHeader("retry-after", String(wait));
+          return json(res, 429, { error: "too many requests" });
+        }
         const request = parsePerform(await readJson(req), ceiling);
         const score = planScore(request.intent, request.autonomy);
         const performance = await perform(score, new Set(["web:read"]), request.allowed);

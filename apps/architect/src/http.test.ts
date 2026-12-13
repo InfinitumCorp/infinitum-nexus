@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Ledger, MemoryStore } from "@infinitum/firmament";
-import { allowedAutonomyFromEnv, createHandler, MAX_BODY_BYTES, type HandlerDeps } from "./http.ts";
+import { allowedAutonomyFromEnv, createHandler, MAX_BODY_BYTES, performLimitFromEnv, type HandlerDeps } from "./http.ts";
 import { registerDefaultInstruments } from "./instruments.ts";
 
 process.env.ARCHITECT_RESEARCH_FIXTURE = "1";
@@ -76,6 +76,38 @@ test("a request can narrow the autonomy limit", async () => {
   await withServer({}, async (origin) => {
     const res = await post(origin, { intent: "a", autonomy: "autopilot", allowedAutonomy: ["rehearsal"] });
     assert.equal((await res.json() as any).performance.verified, false);
+  });
+});
+
+test("limits performances per client and resets after the window", async () => {
+  let time = 1_000;
+  await withServer({ performLimit: 2, now: () => time }, async (origin) => {
+    assert.equal((await post(origin, { intent: "a" })).status, 200);
+    // Rejected requests count too, so bad input cannot be sent without bound.
+    assert.equal((await post(origin, "{nope")).status, 400);
+    time += 15_000;
+    const limited = await fetch(`${origin}/api/perform`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
+      body: JSON.stringify({ intent: "a" }),
+    });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "45");
+    assert.deepEqual(await limited.json(), { error: "too many requests" });
+    assert.equal((await fetch(`${origin}/health`)).status, 200);
+    const status = await (await fetch(`${origin}/api/status`)).json() as any;
+    assert.equal(status.ledgerEntries, 1);
+    time += 45_000;
+    assert.equal((await post(origin, { intent: "a" })).status, 200);
+  });
+});
+
+test("the rate limit is configurable and rejects nonsense", async () => {
+  assert.equal(performLimitFromEnv(undefined), 60);
+  assert.equal(performLimitFromEnv("0"), 0);
+  for (const bad of ["-1", "1.5", "lots"]) assert.throws(() => performLimitFromEnv(bad), /whole number/);
+  await withServer({ performLimit: 0 }, async (origin) => {
+    for (let i = 0; i < 3; i++) assert.equal((await post(origin, { intent: "a" })).status, 200);
   });
 });
 

@@ -238,7 +238,8 @@ export class DataExchange {
       nextOnchainId: this.cdat.exportState().nextOnchainId,
       payouts: this.revshare.exportState(),
     };
-    this.pending = this.pending.then(() => writeSnapshot(file, snapshot));
+    // Each snapshot is complete, so an earlier failed write must not block this one.
+    this.pending = this.pending.catch(() => {}).then(() => writeSnapshot(file, snapshot));
   }
 
   async flush(): Promise<void> {

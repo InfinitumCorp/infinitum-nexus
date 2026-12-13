@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node --experimental-strip-types src/server.ts",
-    "typecheck": "tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit",
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@infinitum/data-exchange": "workspace:*",

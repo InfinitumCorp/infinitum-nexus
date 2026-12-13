@@ -151,7 +151,8 @@ and `guard.ts` (single-use collector keys). `apps/hrvst` runs the service over H
 
 ## Service API (`apps/hrvst`)
 
-`/healthz`, `/v1/consent`, `/v1/push` (collector key), `/v1/watcher`, `/v1/coin`. See
+`/healthz` is open. `/v1/consent`, `/v1/push`, `/v1/watcher` and `/v1/coin` need the `HRVST_TOKEN`
+bearer (or a guard-minted key); the service binds `127.0.0.1` unless `HRVST_HOST` is set. See
 [apps/hrvst/README.md](../apps/hrvst/README.md).
 
 ## Gateway contracts

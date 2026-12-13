@@ -2,7 +2,7 @@
  * Live sync. A short-lived credential lets the browser hand vitals over on a plain `localStorage`
  * bridge: the extension mints, the page receives, the service reads.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Props } from "./source-live.ts";
 
 export interface Watcher {
@@ -21,7 +21,7 @@ function digest(secret: string): string {
 }
 
 export function mintWatcher(base: string, owner: string, now: Date): { watcher: Watcher; secret: string } {
-  const secret = createHash("sha256").update(`${base}:${owner}:${now.getTime()}:${Math.random()}`).digest("base64url").slice(0, 24);
+  const secret = randomBytes(18).toString("base64url");
   const watcher: Watcher = {
     id: `wtc_${digest(`${base}:${secret}`).slice(0, 12)}`,
     digest: digest(secret),

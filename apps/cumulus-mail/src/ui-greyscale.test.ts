@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Infinitum product UI is black, white and grey only. These are the Mail client's own styles and
 // shell; drive/ (user-chosen slide themes) and the vendored id/ widgets are checked elsewhere.
 const pub = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
-const files = ["app.css", "app-shell.css", "firm-suite.css", "i18n.css", "index.html"];
+const files = ["app.css", "app-shell.css", "firm-suite.css", "i18n.css", "index.html", "id/button.js"];
 
 function chromatic(text: string): string[] {
   const body = text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -49,4 +49,11 @@ test("status messages in the client carry a text cue", () => {
   assert.match(js, /"not delivered"/);
   assert.match(js, /Delete forever/);
   assert.match(js, /Cumulus Tunnel · sealed/);
+});
+
+test("the Sign in with Cumulus://ID button marks errors by weight and keeps a grey focus ring", () => {
+  const js = readFileSync(join(pub, "id", "button.js"), "utf8");
+  assert.match(js, /\.cid-btn:hover,\.cid-btn:focus-visible\{outline:2px solid #111820;/);
+  assert.match(js, /\.cid-err\{color:#111820;font-weight:700;/);
+  assert.match(js, /role", "alert"/);
 });

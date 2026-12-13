@@ -4,7 +4,7 @@
  */
 import { createServer } from "node:http";
 import { Ledger, MemoryStore } from "@infinitum/firmament";
-import { allowedAutonomyFromEnv, createHandler } from "./http.ts";
+import { allowedAutonomyFromEnv, createHandler, performLimitFromEnv } from "./http.ts";
 import { registerDefaultInstruments } from "./instruments.ts";
 import { config, log } from "./config.ts";
 import { loadGeoRouting } from "./geo-config.ts";
@@ -19,6 +19,7 @@ const server = createServer(createHandler({
   ledger: new Ledger(new MemoryStore()),
   allowedAutonomy: allowedAutonomyFromEnv(process.env.ARCHITECT_ALLOWED_AUTONOMY),
   labyrinthEndpoint: process.env.LBRNTH_ENDPOINT,
+  performLimit: performLimitFromEnv(process.env.ARCHITECT_RATE_LIMIT),
 }));
 
 server.listen(PORT, () => {

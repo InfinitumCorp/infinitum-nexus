@@ -3,7 +3,7 @@ import { queuedRouter, textReply, toolReply } from "@infinitum/ai/testing";
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import { createCumulus } from "@infinitum/cumulus";
@@ -16,6 +16,13 @@ const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
 let base = "";
 let suite: ReturnType<typeof createCumulus>;
 let server: ReturnType<ReturnType<typeof createMailApp>["server"]>;
+
+const rawStatus = (port: number, method: string, path: string) => new Promise<number>((resolve, reject) => {
+  const req = request({ host: "127.0.0.1", port, method, path, timeout: 5_000 }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+  req.on("timeout", () => req.destroy(new Error("no response")));
+  req.on("error", reject);
+  req.end();
+});
 
 class Browser {
   cookie = "";
@@ -62,6 +69,10 @@ before(async () => {
 after(() => new Promise<void>((r) => server.close(() => r())));
 
 describe("Cumulus://Mail over HTTP", () => {
+  it("answers 400 to a request target that is not a path", async () => {
+    assert.equal(await rawStatus(Number(new URL(base).port), "GET", "//"), 400);
+  });
+
   it("is unlisted: robots.txt disallows everything and pages are noindex", async () => {
     const b = new Browser();
     const robots = await b.call("GET", "/robots.txt");

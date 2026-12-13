@@ -1371,7 +1371,15 @@ export function createApp(deps: AppDeps) {
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // Parsed here so a target such as "//" is a 400, not an unhandled rejection that stops the process.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ error: "Bad request" }));
+      return;
+    }
     // Public form and booking pages can be embedded on other sites; everything else can't be framed.
     const embeddable = EMBEDDABLE.has(url.pathname);
     if (!embeddable) res.setHeader("X-Frame-Options", "DENY");

@@ -853,7 +853,15 @@ export function createMailApp(deps: MailAppDeps) {
       res.end();
       return;
     }
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // Parsed here so a target such as "//" is a 400, not an unhandled rejection that stops the process.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ error: "Bad request" }));
+      return;
+    }
     try {
       if (url.pathname === "/labyrinth" || url.pathname.startsWith("/labyrinth/")) return await serveNodeLabyrinthUI(req, res, "cumulus-mail");
       if (url.pathname === "/api/labyrinth") {

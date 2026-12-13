@@ -7,7 +7,9 @@
  *   OMNIROUTE_BASE_URL or OMNIROUTE_API_KEY enables POST /v1/llm/run.
  *   The request body cannot choose the model host. See packages/ai.
  *
- *   Every route except GET /health requires Authorization: Bearer <Cumulus ID JWT>.
+ *   Every route except GET /health and the static app files requires
+ *   Authorization: Bearer <Cumulus ID JWT>. Saved agents, teams and vault memory
+ *   belong to the token's subject and are held in this process only.
  *   The token issuer is https://id.cumuluscloud.app/realms/cumulus. Signing keys
  *   are discovered from that issuer.
  *

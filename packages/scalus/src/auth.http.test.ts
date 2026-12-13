@@ -211,6 +211,52 @@ describe("Cumulus ID JWT on the SCALVS server", { concurrency: false }, () => {
   });
 });
 
+describe("one signed-in account cannot reach another's data", { concurrency: false }, () => {
+  const jwks = mockFetch([signer.jwk]);
+  const as = (sub: unknown) => ({ authorization: `Bearer ${signer.issue(claims({ sub }))}` });
+  const alex = as("cid_alex");
+  const sam = as("cid_sam");
+  const server = createScalvsServer({ origin: "http://localhost:3020", fetchImpl: jwks.fetchImpl, now: () => NOW, search: null, router: null });
+  let base = "";
+  after(() => server.close());
+
+  it("keeps vault memory private, even under the same agent id", async () => {
+    base = await listen(server);
+    const saved = await call(base, "POST", "/v1/memory", { agentId: "researcher", content: "alex private note" }, alex);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.agentId, "researcher");
+
+    assert.deepEqual((await call(base, "GET", "/v1/memory/researcher", undefined, sam)).body, []);
+    const run = await call(base, "POST", "/v1/agents/run", { id: "researcher", prompt: "hello", tools: ["echo"] }, sam);
+    assert.equal(run.status, 200);
+    assert.doesNotMatch(run.text, /alex private note/);
+
+    assert.equal((await call(base, "POST", "/v1/memory/researcher/clear", {}, sam)).status, 200);
+    const kept = await call(base, "GET", "/v1/memory/researcher", undefined, alex);
+    assert.deepEqual(kept.body.map((e: { content: string }) => e.content), ["alex private note"]);
+  });
+
+  it("keeps saved agents and teams private", async () => {
+    const agent = { id: "writer", name: "Writer", role: "drafts", tools: ["echo"] };
+    assert.equal((await call(base, "POST", "/v1/agents", agent, alex)).status, 201);
+    assert.equal((await call(base, "POST", "/v1/teams", { id: "desk", agentIds: ["writer"] }, alex)).status, 201);
+
+    assert.deepEqual((await call(base, "GET", "/v1/agents", undefined, sam)).body, []);
+    assert.deepEqual((await call(base, "GET", "/v1/teams", undefined, sam)).body, []);
+    // Sam cannot build on Alex's agent, and Alex's ids do not block Sam's.
+    assert.equal((await call(base, "POST", "/v1/teams", { id: "desk", agentIds: ["writer"] }, sam)).status, 400);
+    assert.equal((await call(base, "POST", "/v1/agents", agent, sam)).status, 201);
+    assert.equal((await call(base, "GET", "/v1/agents", undefined, alex)).body.length, 1);
+  });
+
+  it("rejects a token that names no subject", async () => {
+    for (const sub of [undefined, "", 42]) {
+      const res = await call(base, "GET", "/v1/agents", undefined, as(sub));
+      assert.equal(res.status, 401, String(sub));
+    }
+  });
+});
+
 describe("audience configuration and JWKS guards", () => {
   it("uses the configured audience and ignores the default", async () => {
     const jwks = mockFetch([signer.jwk]);

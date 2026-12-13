@@ -39,7 +39,8 @@ class KeysUnavailable extends Error {}
 
 export interface CumulusAuth {
   audience: string;
-  authenticate(authorization: string | undefined): Promise<void>;
+  /** Verifies the bearer token and returns its subject, which owns whatever the request reads or writes. */
+  authenticate(authorization: string | undefined): Promise<string>;
 }
 
 export function createCumulusAuth(options: CumulusAuthOptions = {}): CumulusAuth {
@@ -65,7 +66,7 @@ export function createCumulusAuth(options: CumulusAuthOptions = {}): CumulusAuth
 
   return {
     audience,
-    async authenticate(authorization: string | undefined): Promise<void> {
+    async authenticate(authorization: string | undefined): Promise<string> {
       const token = bearer(authorization);
       if (!token) throw new TokenRejected();
       const parts = token.split(".");
@@ -110,6 +111,8 @@ export function createCumulusAuth(options: CumulusAuthOptions = {}): CumulusAuth
       }
       const audiences = typeof claims.aud === "string" ? [claims.aud] : Array.isArray(claims.aud) ? claims.aud : [];
       if (!audiences.includes(audience)) throw new TokenRejected();
+      if (typeof claims.sub !== "string" || claims.sub === "") throw new TokenRejected();
+      return claims.sub;
     },
   };
 }

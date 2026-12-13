@@ -99,6 +99,8 @@ Bearer token: `Authorization: Bearer <Cumulus://ID session>`.
 
 Trash still counts against quota. Purge releases it. The free plan is 15 GB (`FREE_ENTITLEMENTS.storageGb` in Cumulus://ID), using the same decimal gigabyte as the suite quota.
 
+A share request may send `X-Cumulus-Classification: mil`. That share is refused with 403 until `X-Cumulus-Approved-By` names a person. Requests without the classification header behave as before. A MIL share is still not a public Data Exchange listing (`cumulus-mil` in `@infinitum/mil`).
+
 ## Tests
 
 Unit tests cover the filesystem driver, sniffing, encryption, the rate limit, and the disabled S3 stub. They do not need PostgreSQL.

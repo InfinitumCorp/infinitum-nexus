@@ -300,6 +300,9 @@ importers:
       '@infinitum/metatron':
         specifier: workspace:*
         version: link:../../packages/metatron
+      '@infinitum/mil':
+        specifier: workspace:*
+        version: link:../../packages/mil
       '@infinitum/scalus':
         specifier: workspace:*
         version: link:../../packages/scalus

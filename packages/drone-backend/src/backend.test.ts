@@ -6,6 +6,7 @@ import { VirtualAuthenticator } from "../../cid/src/testing/virtual-authenticato
 import { CidLabyrinth, MemoryStorage } from "@infinitum/lbrnth";
 import { droneBackend } from "./backend.ts";
 import { frame } from "./fixtures.ts";
+import { signMavlinkFrame } from "./mavlink.ts";
 
 async function setup() {
   const signer = generateSigner(); const ledger = new Ledger(undefined, {authorizedSigners: [signer.publicKey]});
@@ -88,6 +89,38 @@ test("lineage exposes product-specific commit provenance, not other product arti
   assert.equal(data.commits[0].id, reg.id); assert.equal(data.commits[0].author, s.owner.account.cid);
   assert.ok(data.commits.every((c: {paths: string[]}) => c.paths.every(p => p.startsWith("products/daemon/"))));
   assert.ok(!JSON.stringify(data).includes("products/slug/")); assert.notEqual(other.id, reg.id);
+});
+test("signed heartbeats archive when the key matches and the key is not stored", async () => {
+  const s = await setup();
+  const reg = await (await s.register(s.owner.repo, null, "slug")).json();
+  const key = Buffer.alloc(32, 4);
+  const signed = signMavlinkFrame(frame(0, undefined, true, 1), key, 3, 40n);
+  const body = { action: "telemetry", repo: s.owner.repo, expectedHead: reg.id, vehicle: "unit-1", registrationCommit: reg.id, log: "link-1", frames: Buffer.from(signed).toString("base64"), signingKey: key.toString("base64") };
+  const response = await s.request(body, "slug");
+  assert.equal(response.status, 200);
+  const commit = await response.json();
+  const loaded = await (await s.request({ action: "load", repo: s.owner.repo, commit: commit.id, kind: "logs", vehicle: "unit-1", artifact: "link-1" }, "slug")).json();
+  assert.equal(loaded.signatureVerified, true);
+  assert.equal(loaded.senderVerified, false);
+  assert.equal(loaded.controlAuthority, false);
+  assert.equal(JSON.stringify(loaded).includes(key.toString("base64")), false);
+  assert.equal((await s.request({ ...body, log: "link-2", frames: frame(0, undefined, true, 1).toString("base64") }, "slug")).status, 400);
+});
+test("ORBIS confined survey archives an advisory interior fix and refuses other products", async () => {
+  const s = await setup();
+  const reg = await (await s.register(s.owner.repo, null, "orbis")).json();
+  const survey = { task: "structure_scan", operatorId: "op-7", timestampMs: 5_000, pose: { x: 1, y: 0, z: 1, yaw: 0, pitch: 0, roll: 0 }, clearanceM: 1.5, sensorId: "sphere-lidar" };
+  const denied = await s.request({ action: "confined", repo: s.owner.repo, expectedHead: reg.id, vehicle: "unit-1", registrationCommit: reg.id, log: "room-1", survey }, "daemon");
+  assert.equal(denied.status, 400);
+  const response = await s.request({ action: "confined", repo: s.owner.repo, expectedHead: reg.id, vehicle: "unit-1", registrationCommit: reg.id, log: "room-1", survey }, "orbis");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.survey.gnss, "denied");
+  assert.equal(body.survey.engagement, "none");
+  assert.equal(body.survey.recommendation, "clear");
+  assert.equal(body.survey.transport, "none");
+  const sniff = await s.request({ action: "confined", repo: s.owner.repo, expectedHead: body.id, vehicle: "unit-1", registrationCommit: reg.id, log: "room-2", survey: { ...survey, task: "signal_sniff" } }, "orbis");
+  assert.equal(sniff.status, 400);
 });
 test("HTTP rejects unknown actions/products, bad content, identity claims, oversized bodies and cross-origin requests", async () => {
   const s = await setup();

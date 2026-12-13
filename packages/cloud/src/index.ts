@@ -9,6 +9,7 @@ export type { RuntimeTask } from "./runtime.ts";
 export { createDriveApp, readDriveConfig, cidAuth, issuerAuth, DriveService, DriveRepo, LocalFsBlobStore, DriveError, assertLocalDriver } from "./drive/index.ts";
 export type { DriveConfig, DriveAuth, BlobStore } from "./drive/index.ts";
 
+export { reviewMilShare } from "./mil.ts";
 export { createCloudLabyrinth } from "./labyrinth.ts";
 export { conjurResource } from "./conjur.ts";
 export { PgQuotaRepository, migrateQuota, quotaSchemaSql } from "./quota-postgres.ts";

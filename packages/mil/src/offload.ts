@@ -41,6 +41,18 @@ export const ALL_MIL_PRODUCTS: readonly MilProductId[] = ["daemon", "slug", "orb
 const MIL_PRODUCT_SUFFIX = "-mil";
 
 /**
+ * Software products in this repo that have a MIL edition beside the public one.
+ * The bare id stays a public Data Exchange product. Only the `-mil` id is local.
+ * ÆTHER is already covered by `MIL_PRODUCT_LIST`.
+ */
+export const SOFTWARE_MIL_PRODUCTS = ["spectre", "eidetic", "hrvst", "cumulus", "firmament"] as const;
+export type SoftwareMilProduct = (typeof SOFTWARE_MIL_PRODUCTS)[number];
+
+export function isSoftwareMilEdition(product: string): product is `${SoftwareMilProduct}-mil` {
+  return SOFTWARE_MIL_PRODUCTS.some((id) => product === `${id}${MIL_PRODUCT_SUFFIX}`);
+}
+
+/**
  * Every MIL hardware product, bare and suffixed, plus the catalog spelling
  * "E(O)N" and the wordmark-only ÆTHER edition. `MIL_SAMPLES` is keyed by the
  * bare lowercase ids; `stripMilPrefix` takes the suffixed edition ids.
@@ -90,7 +102,7 @@ function stripSuffix(product: string): string {
 /** "daemon-mil" → "daemon"; "eon-mil" → "eon" (the catalog spells it "E(O)N"); "veil" is not an edition. */
 export function stripMilPrefix(product: string): ProductId {
   const base = stripSuffix(product);
-  if (base === product || !has(MIL_PRODUCT_LIST, base)) throw new Error(`not a MIL edition: ${product}`);
+  if (base === product || (!has(MIL_PRODUCT_LIST, base) && !has(SOFTWARE_MIL_PRODUCTS, base))) throw new Error(`not a MIL edition: ${product}`);
   return base as ProductId;
 }
 
@@ -114,8 +126,9 @@ const isMilEditionId = (product: string): boolean => product.endsWith(MIL_PRODUC
  * in its `packageDataset` params, so this does not smuggle an incompatible shape in.
  */
 export async function offload(product: string, cid: string, collector?: Collector, sample?: unknown): Promise<OffloadResult> {
-  const base: ProductId = isMilEditionId(product) ? stripMilPrefix(product) : (product as ProductId);
-  const mil = isMilEditionId(product) || has(ALL_MIL_PRODUCTS, product);
+  const edition = isMilEditionId(product) || isSoftwareMilEdition(product);
+  const base: ProductId = edition ? stripMilPrefix(product) : (product as ProductId);
+  const mil = edition || has(ALL_MIL_PRODUCTS, product);
   if (mil || !isPublicProduct(base)) return { delivered: false, reason: MIL_OFFLOAD_REASON };
   if (!collector) throw new Error(`no Data Exchange collector for ${product} (public id "${base}")`);
   const opts = sample && typeof sample === "object" ? (sample as Record<string, unknown>) : undefined;

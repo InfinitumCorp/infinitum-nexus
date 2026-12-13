@@ -21,6 +21,11 @@ export interface ResolveInput {
   purpose: string;
   requester: string;
   now?: Date;
+  /**
+   * A person who reviewed a military-source answer before it may be released.
+   * Military sources contribute nothing until this is set. No biometric is stored.
+   */
+  reviewer?: string;
 }
 
 export interface SourceOutcome {
@@ -99,6 +104,10 @@ export class Eidetic {
         outcomes.push({ source: src.id, outcome: "skipped", reason: allowed.reason, found: {}, confidence: 0 });
         continue;
       }
+      if (src.class === "military" && (typeof input.reviewer !== "string" || input.reviewer.trim().length === 0)) {
+        outcomes.push({ source: src.id, outcome: "skipped", reason: "human-review", found: {}, confidence: 0 });
+        continue;
+      }
       let found: Record<string, string> | null = null;
       try {
         found = this.o.resolver(input.subject, src);
@@ -110,7 +119,7 @@ export class Eidetic {
         continue;
       }
       // First-party evidence weighs double; a public page alone is a weak lead.
-      const weight = src.class === "first-party" ? 0.6 : src.class === "licensed-feed" ? 0.45 : 0.25;
+      const weight = src.class === "first-party" ? 0.6 : src.class === "licensed-feed" ? 0.45 : src.class === "military" ? 0.35 : 0.25;
       total += weight;
       Object.assign(attributes, found);
       outcomes.push({ source: src.id, outcome: "answered", found, confidence: weight });

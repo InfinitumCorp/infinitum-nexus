@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types"],
+    "rootDir": "../../third_party/inf512-v1/src",
+    "outDir": "../../third_party/inf512-v1/dist/src"
+  },
+  "include": ["../../third_party/inf512-v1/src/*.ts"]
+}

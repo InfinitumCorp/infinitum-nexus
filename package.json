@@ -12,6 +12,9 @@
     "pack:labyrinth": "bash scripts/pack-labyrinth.sh",
     "security:labyrinth": "bash scripts/labyrinth-security.sh",
     "labyrinth:maintain": "node --experimental-strip-types scripts/labyrinth-maintain.ts",
-    "test:labyrinth:runtime": "node --experimental-strip-types scripts/test-labyrinth-runtime.ts"
+    "test:labyrinth:runtime": "node --experimental-strip-types scripts/test-labyrinth-runtime.ts",
+    "check:roots": "node scripts/check-workspace-roots.mjs",
+    "pretest": "node scripts/check-workspace-roots.mjs && node scripts/check-greyscale.mjs && node --test scripts/check-workspace-roots.test.mjs scripts/check-greyscale.test.mjs",
+    "check:greyscale": "node scripts/check-greyscale.mjs"
   }
 }

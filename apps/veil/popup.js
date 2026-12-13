@@ -180,6 +180,7 @@ function renderProtection() {
   const problems = p.issues.length + p.downloads.length;
   $("shield-title").textContent = problems ? "Needs attention" : p.blockingEnabled ? "Protected" : "Blocking is off";
   $("shield-title").style.color = problems ? "var(--bad)" : p.blockingEnabled ? "var(--good)" : "var(--warn)";
+  $("shield-title").dataset.state = problems ? "attention" : p.blockingEnabled ? "protected" : "off";
   const issues = $("issues");
   issues.replaceChildren();
   for (const issue of p.issues) {

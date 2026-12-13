@@ -50,6 +50,11 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # install/typecheck/test rebuild the vendored inf512-v1 dist; a diff here
+      # means the committed dist/ is stale (run pnpm --filter @infinitum/inf512 build).
+      - name: Committed vendored dist is up to date
+        run: git diff --exit-code --stat -- third_party/inf512-v1/dist
+
       - name: Security evidence
         run: bash scripts/labyrinth-security.sh "$RUNNER_TEMP/labyrinth-security"
 

@@ -1,0 +1,29 @@
+{
+  "_comment": "Legacy accent colours still present in product UI. Only ever remove entries (grey the file, then delete its colours). Do not add new ones.",
+  "files": {
+    "apps/cumulus-mail/public/app.css": [
+      "#1a7f37",
+      "#c62828"
+    ],
+    "apps/cumulus-mail/public/drive/drive.css": [
+      "#2454dd",
+      "#b3261e"
+    ],
+    "apps/fabric/public/team.css": [
+      "#1f8f4e",
+      "#b42318",
+      "#c99a00",
+      "#d92d20",
+      "#fff1c2"
+    ],
+    "apps/firm-wallet/src/ui/styles.css": [
+      "#0f7b4f",
+      "#14f195",
+      "#3ecf8e",
+      "#7a4b00",
+      "#b42318",
+      "#f0c36b",
+      "#ff6b5e"
+    ]
+  }
+}

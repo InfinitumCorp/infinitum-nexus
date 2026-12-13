@@ -13,7 +13,7 @@ const bar = readFileSync(join(pkg, "cumulus-bar.js"), "utf8");
 
 test("uses exactly the RULES palette", () => {
   const hexes = new Set((css.match(/#[0-9a-f]{3,8}\b/gi) ?? []).map((h) => h.toLowerCase()));
-  assert.deepEqual([...hexes].sort(), ["#111820", "#2454dd", "#52606b", "#d6dce1", "#ffffff"]);
+  assert.deepEqual([...hexes].sort(), ["#111820", "#52606b", "#d6dce1", "#ffffff"]);
 });
 
 test("has no gradients, shadows or glows", () => {

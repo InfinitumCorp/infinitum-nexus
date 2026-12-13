@@ -20,3 +20,6 @@ apps/cumulus-mail/android/build/
 
 # Vercel build output
 apps/cumulus-mail/.vercel/
+
+# Vendored inf512-v1 build output is committed: packages/inf512 imports it (third_party/UPSTREAM.md)
+!third_party/inf512-v1/dist/

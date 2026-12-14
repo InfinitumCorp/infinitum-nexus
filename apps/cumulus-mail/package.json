@@ -28,10 +28,10 @@
     "@infinitum/geo-dat": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "cf": "1.0.0-rc.7",
+    "@types/node": "^26.6.12",
+    "cf": "1.1.0",
     "typescript": "^7.0.2",
-    "wrangler": "^4.172.0",
+    "wrangler": "^4.173.1",
     "@types/pg": "^8.23.1"
   }
 }

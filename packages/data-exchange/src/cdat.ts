@@ -51,6 +51,7 @@ export function termDurationMs(terms: string): number {
 export class CdatIssuer {
   private tokens = new Map<string, CdatToken>();
   private nextOnchainId = 1;
+  private issuing: Promise<unknown> = Promise.resolve();
   private ledger?: Ledger;
   private signer?: Signer;
   changed?: () => void;
@@ -60,7 +61,17 @@ export class CdatIssuer {
     this.signer = signer;
   }
 
-  async issue(params: {
+  /**
+   * One license at a time: the id is read before the ledger writes and only advanced after them,
+   * so overlapping sales would otherwise share an id and overwrite each other's license.
+   */
+  issue(params: Parameters<CdatIssuer["issueNext"]>[0]): Promise<CdatToken> {
+    const issued = this.issuing.then(() => this.issueNext(params));
+    this.issuing = issued.catch(() => {});
+    return issued;
+  }
+
+  private async issueNext(params: {
     datasetId: string;
     saleId: string;
     licensee: string;

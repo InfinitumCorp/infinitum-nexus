@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/InfinitumCorp/infinitum-nexus/packages/geo-dat v0.0.0
 	golang.org/x/crypto v0.59.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.zx2c4.com/wireguard v0.0.0-20250521234502-f333402bd9cb
 )
 

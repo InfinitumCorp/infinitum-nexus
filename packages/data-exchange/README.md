@@ -30,7 +30,7 @@ License and payment records are appended to Firmament when a ledger and signer a
 Each product collector:
 1. Anonymizes / aggregates data
 2. Calls packageDataset(), which throws `ConsentRequiredError` unless an active `data_licensing` consent exists; the collector then returns `skippedReason: "consent_required"`
-3. `revokeConsent(consentId)` revokes and delists every dataset that relied on it
+3. `revokeConsent(consentId)` revokes and takes down every draft or listed dataset that relied on it. A revoked dataset cannot be relisted (package a new one), and `sell` refuses a dataset whose consent is withdrawn
 
 ## Verified packaging from an owner's catalogue
 

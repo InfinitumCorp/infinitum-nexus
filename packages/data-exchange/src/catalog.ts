@@ -34,9 +34,11 @@ export class DatasetCatalog {
     return this.datasets.get(id);
   }
 
+  /** "revoked" is final: a dataset that was taken down is returned unchanged. Package a new one instead. */
   updateStatus(id: string, status: Dataset["status"]): Dataset | undefined {
     const ds = this.datasets.get(id);
     if (!ds) return undefined;
+    if (ds.status === "revoked") return ds;
     ds.status = status;
     this.changed?.();
     return ds;

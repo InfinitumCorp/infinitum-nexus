@@ -14,7 +14,7 @@ import { CdatIssuer } from "./cdat.ts";
 import { encodeCdatMint } from "./abi.ts";
 import { readSnapshot, writeSnapshot } from "./store.ts";
 import type { Ledger, Signer } from "@infinitum/firmament";
-import type { ProductId } from "./types.ts";
+import type { Dataset, ProductId } from "./types.ts";
 import type { Payout } from "./revshare.ts";
 import { createOffer, preview as previewOffer, revokeOffer as revokeOfferRows, type OfferInput, type OfferResult } from "./hrvst.ts";
 import type { HarvestPacket } from "@infinitum/hrvst";
@@ -126,17 +126,19 @@ export class DataExchange {
     return result;
   }
 
-  /** Revoke a consent and delist every dataset that relied on it, even if the ledger write fails. */
+  /**
+   * Revoke a consent and take down every draft or listed dataset that relied on it, even if the
+   * ledger write fails. `delisted` counts the ones that were on sale.
+   */
   async revokeConsent(consentId: string): Promise<{ revoked: boolean; delisted: number }> {
     // Runs up to its ledger write at once, so the consent is already withdrawn when we delist.
     const recorded = this.consent.revoke(consentId);
     let delisted = 0;
     if (this.consent.get(consentId)) {
       for (const ds of this.catalog.list()) {
-        if (ds.consentId === consentId && ds.status === "listed") {
-          this.catalog.updateStatus(ds.id, "revoked");
-          delisted++;
-        }
+        if (ds.consentId !== consentId || (ds.status !== "listed" && ds.status !== "draft")) continue;
+        if (ds.status === "listed") delisted++;
+        this.catalog.updateStatus(ds.id, "revoked");
       }
     }
     const revoked = await recorded;
@@ -145,10 +147,16 @@ export class DataExchange {
   }
 
   listForSale() {
-    return this.catalog.listListed();
+    return this.catalog.listListed().filter((ds) => !this.consentWithdrawn(ds));
+  }
+
+  private consentWithdrawn(ds: Dataset): boolean {
+    return !!ds.consentId && this.consent.get(ds.consentId)?.granted === false;
   }
 
   async sell(datasetId: string, buyerId: string, amountUsd: number, licenseeAddress?: string) {
+    const listing = this.catalog.get(datasetId);
+    if (listing && this.consentWithdrawn(listing)) return null;
     const sale = this.marketplace.purchase({ datasetId, buyerId, amountUsd });
     if (!sale) return null;
 
@@ -177,8 +185,8 @@ export class DataExchange {
     } catch (err) {
       this.marketplace.voidSale(sale.id);
       // Consent can be withdrawn while the license is being issued; such a dataset stays off the market.
-      const consented = !ds.consentId || this.consent.get(ds.consentId)?.granted !== false;
-      this.catalog.updateStatus(datasetId, consented ? "listed" : "revoked");
+      // A listing taken down meanwhile is already "revoked", which updateStatus keeps.
+      this.catalog.updateStatus(datasetId, this.consentWithdrawn(ds) ? "revoked" : "listed");
       this.revshare.drop(sale.id);
       throw err;
     } finally {

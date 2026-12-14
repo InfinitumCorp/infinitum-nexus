@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { Dataset, LicenseSale, DataBroker } from "./types.ts";
 import type { DatasetCatalog } from "./catalog.ts";
 
+/** An amount in whole cents, or null when it is under one cent or too large to count exactly. */
+export function saleCents(amountUsd: number): number | null {
+  const cents = Math.round(amountUsd * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+
 /**
  * Marketplace for data brokers to discover and license datasets.
  * Settlement can be in USDC or product tokens; CDAT license tokens issued on Firmament.
@@ -36,9 +42,9 @@ export class DataMarketplace {
   }): LicenseSale | null {
     const ds = this.catalog.get(params.datasetId);
     if (!ds || ds.status !== "listed") return null;
-    if (!Number.isFinite(params.amountUsd) || params.amountUsd <= 0) return null;
+    const amountCents = saleCents(params.amountUsd);
+    if (amountCents === null) return null;
 
-    const amountCents = Math.round(params.amountUsd * 100);
     const userCents = Math.round((amountCents * ds.revSharePct) / 100);
     const userShare = userCents / 100;
     const platformShare = (amountCents - userCents) / 100;

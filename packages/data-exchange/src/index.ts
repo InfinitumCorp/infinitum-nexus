@@ -163,7 +163,7 @@ export class DataExchange {
         licensee: buyerId,
         ownerCid: ds.ownerCid,
         terms: ds.licenseTerms,
-        amountUsd,
+        amountUsd: sale.amountUsd,
         userShareUsd: sale.userShareUsd,
         platformShareUsd: sale.platformShareUsd,
         licenseeAddress: wallet,

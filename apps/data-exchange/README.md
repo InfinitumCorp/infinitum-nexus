@@ -16,7 +16,8 @@ It listens on `127.0.0.1:8787`; set `HOST` and `PORT` to change that.
 Use a long random value, keep it out of the repo, and put TLS in front before serving anything
 beyond loopback. The token is a single operator key: it does not identify individual owners or buyers.
 
-Request bodies are limited to 64 KiB.
+Request bodies are limited to 64 KiB. Sale amounts are rounded to whole cents; an amount that rounds
+to zero, or is too large to count exactly in cents, is refused with 400.
 
 ## Endpoints
 

@@ -41,11 +41,11 @@ export class RevShareEngine {
     this.changed?.();
   }
 
-  markPaid(saleId: string): boolean {
+  markPaid(saleId: string, paidAt = new Date().toISOString()): boolean {
     const p = this.payouts.find((x) => x.saleId === saleId);
     if (!p || p.paid) return false;
     p.paid = true;
-    p.paidAt = new Date().toISOString();
+    p.paidAt = paidAt;
     this.changed?.();
     return true;
   }

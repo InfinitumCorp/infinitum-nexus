@@ -6,7 +6,7 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ConsentRequiredError, type DataExchange, type ProductId } from "@infinitum/data-exchange";
+import { ConsentRequiredError, saleCents, type DataExchange, type ProductId } from "@infinitum/data-exchange";
 
 export const MAX_BODY_BYTES = 64 * 1024;
 
@@ -151,7 +151,11 @@ export function createHandler({ dx, apiToken }: HandlerOptions) {
       if (address !== undefined && (typeof address !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(address))) {
         throw new HttpError(400, "licenseeAddress must be a 0x address");
       }
-      const sale = await dx.sell(text(body, "datasetId"), text(body, "buyerId"), amount(body, "amountUsd"), address);
+      const datasetId = text(body, "datasetId");
+      const buyerId = text(body, "buyerId");
+      const amountUsd = amount(body, "amountUsd");
+      if (saleCents(amountUsd) === null) throw new HttpError(400, "amountUsd must be at least one cent and countable in whole cents");
+      const sale = await dx.sell(datasetId, buyerId, amountUsd, address);
       if (!sale) return send(res, 404, { error: "not found or not listed" });
       const cdat = sale.cdatTokenId ? dx.cdat.get(sale.cdatTokenId) : undefined;
       return send(res, 200, {

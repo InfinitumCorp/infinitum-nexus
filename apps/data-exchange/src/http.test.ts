@@ -113,6 +113,8 @@ test("bad input gets a 400 and changes nothing", async (t) => {
     { datasetId: "ds_1", amountUsd: 1 },
     { datasetId: "ds_1", buyerId: "b", amountUsd: "1" },
     { datasetId: "ds_1", buyerId: "b", amountUsd: 1, licenseeAddress: "nope" },
+    { datasetId: "ds_1", buyerId: "b", amountUsd: 0.001 },
+    { datasetId: "ds_1", buyerId: "b", amountUsd: 1e300 },
   ]) {
     assert.equal((await call("POST", "/sell", body)).status, 400, JSON.stringify(body));
   }

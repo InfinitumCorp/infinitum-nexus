@@ -45,6 +45,9 @@ export class DataExchange {
   private signer?: Signer;
   private loading = false;
   private pending = Promise.resolve();
+  /** Sales whose license is still being issued; nothing is owed on them yet. */
+  private selling = new Set<string>();
+  private settling = new Set<string>();
 
   constructor(ledger?: Ledger, signer?: Signer, file?: string) {
     this.ledger = ledger;
@@ -123,11 +126,12 @@ export class DataExchange {
     return result;
   }
 
-  /** Revoke a consent and delist every dataset that relied on it. */
+  /** Revoke a consent and delist every dataset that relied on it, even if the ledger write fails. */
   async revokeConsent(consentId: string): Promise<{ revoked: boolean; delisted: number }> {
-    const revoked = await this.consent.revoke(consentId);
+    // Runs up to its ledger write at once, so the consent is already withdrawn when we delist.
+    const recorded = this.consent.revoke(consentId);
     let delisted = 0;
-    if (revoked) {
+    if (this.consent.get(consentId)) {
       for (const ds of this.catalog.list()) {
         if (ds.consentId === consentId && ds.status === "listed") {
           this.catalog.updateStatus(ds.id, "revoked");
@@ -135,6 +139,7 @@ export class DataExchange {
         }
       }
     }
+    const revoked = await recorded;
     await this.flush();
     return { revoked, delisted };
   }
@@ -151,6 +156,7 @@ export class DataExchange {
     if (!ds) return sale;
 
     const wallet = licenseeAddress ?? (/^0x[0-9a-fA-F]{40}$/.test(buyerId) ? buyerId : undefined);
+    this.selling.add(sale.id);
     this.revshare.recordPayout(sale, ds.ownerCid);
     try {
       const token = await this.cdat.issue({
@@ -159,7 +165,7 @@ export class DataExchange {
         licensee: buyerId,
         ownerCid: ds.ownerCid,
         terms: ds.licenseTerms,
-        amountUsd,
+        amountUsd: sale.amountUsd,
         userShareUsd: sale.userShareUsd,
         platformShareUsd: sale.platformShareUsd,
         licenseeAddress: wallet,
@@ -170,33 +176,46 @@ export class DataExchange {
       return sale;
     } catch (err) {
       this.marketplace.voidSale(sale.id);
-      this.catalog.updateStatus(datasetId, "listed");
+      // Consent can be withdrawn while the license is being issued; such a dataset stays off the market.
+      const consented = !ds.consentId || this.consent.get(ds.consentId)?.granted !== false;
+      this.catalog.updateStatus(datasetId, consented ? "listed" : "revoked");
       this.revshare.drop(sale.id);
       throw err;
+    } finally {
+      this.selling.delete(sale.id);
     }
   }
 
-  /** Mark the owner's share (PRODUCT_REV_SHARE_PCT; default 85%, FABRIC 70%) paid and record the settlement on Firmament. */
+  /**
+   * Record the settlement of the owner's share (PRODUCT_REV_SHARE_PCT; default 85%, FABRIC 70%) on Firmament,
+   * then mark it paid. If the record fails, the share stays owed and can be settled again.
+   */
   async settlePayout(saleId: string): Promise<Payout | null> {
     const payout = this.revshare.get(saleId);
-    if (!payout || payout.paid) return null;
-    if (!this.revshare.markPaid(saleId)) return null;
-    if (this.ledger && this.signer) {
-      await this.ledger.append(
-        {
-          type: "payment",
-          product: "data-exchange",
-          actor: "data-exchange",
-          subject: saleId,
-          payload: {
-            kind: "payout",
-            cid: payout.cid,
-            amountUsd: payout.amountUsd,
-            paidAt: payout.paidAt,
+    if (!payout || payout.paid || this.selling.has(saleId) || this.settling.has(saleId)) return null;
+    this.settling.add(saleId);
+    try {
+      const paidAt = new Date().toISOString();
+      if (this.ledger && this.signer) {
+        await this.ledger.append(
+          {
+            type: "payment",
+            product: "data-exchange",
+            actor: "data-exchange",
+            subject: saleId,
+            payload: {
+              kind: "payout",
+              cid: payout.cid,
+              amountUsd: payout.amountUsd,
+              paidAt,
+            },
           },
-        },
-        this.signer,
-      );
+          this.signer,
+        );
+      }
+      this.revshare.markPaid(saleId, paidAt);
+    } finally {
+      this.settling.delete(saleId);
     }
     await this.flush();
     return this.revshare.get(saleId) ?? null;

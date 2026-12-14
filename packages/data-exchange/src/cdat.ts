@@ -19,6 +19,8 @@ export interface CdatToken {
   issuedAt: string;
   expiresAt: string;
   burned: boolean;
+  /** The license is burned but the ledger has no "revoke" record yet; burn again to write it. */
+  revokeUnrecorded?: boolean;
   /** 0x address that will own the on-chain token. Absent until the buyer has a wallet. */
   licenseeAddress?: string;
   firmamentTx?: string;
@@ -51,6 +53,8 @@ export function termDurationMs(terms: string): number {
 export class CdatIssuer {
   private tokens = new Map<string, CdatToken>();
   private nextOnchainId = 1;
+  private recording = new Set<string>();
+  private issuing: Promise<unknown> = Promise.resolve();
   private ledger?: Ledger;
   private signer?: Signer;
   changed?: () => void;
@@ -60,7 +64,17 @@ export class CdatIssuer {
     this.signer = signer;
   }
 
-  async issue(params: {
+  /**
+   * One license at a time: the id is read before the ledger writes and only advanced after them,
+   * so overlapping sales would otherwise share an id and overwrite each other's license.
+   */
+  issue(params: Parameters<CdatIssuer["issueNext"]>[0]): Promise<CdatToken> {
+    const issued = this.issuing.then(() => this.issueNext(params));
+    this.issuing = issued.catch(() => {});
+    return issued;
+  }
+
+  private async issueNext(params: {
     datasetId: string;
     saleId: string;
     licensee: string;
@@ -158,22 +172,31 @@ export class CdatIssuer {
     };
   }
 
+  /** The license is dead at once. If the ledger write fails, calling again writes the missing record. */
   async burn(tokenId: string): Promise<boolean> {
     const token = this.tokens.get(tokenId);
-    if (!token || token.burned) return false;
+    if (!token || (token.burned && !token.revokeUnrecorded) || this.recording.has(tokenId)) return false;
     token.burned = true;
+    if (this.ledger && this.signer) token.revokeUnrecorded = true;
     this.changed?.();
     if (this.ledger && this.signer) {
-      await this.ledger.append(
-        {
-          type: "revoke",
-          product: "data-exchange",
-          actor: token.ownerCid,
-          subject: token.datasetId,
-          payload: { tokenId, burned: true, saleId: token.saleId },
-        },
-        this.signer,
-      );
+      this.recording.add(tokenId);
+      try {
+        await this.ledger.append(
+          {
+            type: "revoke",
+            product: "data-exchange",
+            actor: token.ownerCid,
+            subject: token.datasetId,
+            payload: { tokenId, burned: true, saleId: token.saleId },
+          },
+          this.signer,
+        );
+        delete token.revokeUnrecorded;
+        this.changed?.();
+      } finally {
+        this.recording.delete(tokenId);
+      }
     }
     return true;
   }

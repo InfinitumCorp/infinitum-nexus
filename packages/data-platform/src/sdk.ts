@@ -2,7 +2,8 @@
 /**
  * Collection SDK for product backends. Batches events, signs each request, and retries
  * transient failures with backoff. Every event gets its id when it is tracked, so a retry
- * resends the same ids and the gateway stores each event once.
+ * resends the same ids and the gateway stores each event once. A batch the gateway finds
+ * too large (413) is split, so only an event that is too large on its own is rejected.
  *
  * Runs server-side only: it holds the product credential's secret.
  */
@@ -91,10 +92,16 @@ export class Collector {
 
   async flush(): Promise<FlushResult> {
     const out: FlushResult = { sent: 0, accepted: [], duplicates: [], rejected: [], pending: 0 };
+    let size = this.o.batchSize;
     while (this.queue.length) {
-      const batch = this.queue.slice(0, this.o.batchSize);
+      const batch = this.queue.slice(0, size);
       const res = await this.send(batch);
       if (!res) break; // keep the batch for the next flush
+      if (res === "too_large") {
+        size = Math.ceil(batch.length / 2);
+        continue;
+      }
+      size = Math.min(this.o.batchSize, size * 2);
       this.queue.splice(0, batch.length);
       out.sent += batch.length;
       out.accepted.push(...res.accepted);
@@ -105,7 +112,7 @@ export class Collector {
     return out;
   }
 
-  private async send(batch: ClientEvent[]): Promise<{ accepted: string[]; duplicates: string[]; rejected: FlushResult["rejected"] } | null> {
+  private async send(batch: ClientEvent[]): Promise<{ accepted: string[]; duplicates: string[]; rejected: FlushResult["rejected"] } | "too_large" | null> {
     const body = JSON.stringify({ events: batch });
     for (let attempt = 0; attempt <= this.o.maxRetries; attempt++) {
       if (attempt > 0) await this.o.sleep(this.o.baseDelayMs * 2 ** (attempt - 1) * (0.5 + Math.random()));
@@ -119,6 +126,7 @@ export class Collector {
         continue;
       }
       if (status === 429 || status >= 500) continue;
+      if (status === 413 && batch.length > 1) return "too_large";
       const j = (json ?? {}) as { accepted?: string[]; duplicates?: string[]; rejected?: FlushResult["rejected"]; error?: string };
       if (status === 200 || status === 207 || ((status === 403 || status === 422) && j.rejected)) {
         return { accepted: j.accepted ?? [], duplicates: j.duplicates ?? [], rejected: j.rejected ?? [] };

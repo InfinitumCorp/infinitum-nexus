@@ -73,6 +73,22 @@ describe("Cumulus://Mail over HTTP", () => {
     assert.equal(await rawStatus(Number(new URL(base).port), "GET", "//"), 400);
   });
 
+  it("ignores a cookie with a bad %-escape instead of failing the whole request", async () => {
+    const b = new Browser();
+    await b.signUp("strayco");
+    b.cookie = `stray=50%; ${b.cookie}; other=%E0%A4%A`;
+    assert.equal((await b.call("GET", "/api/me")).status, 200);
+    const session = b.cookie.split("; ")[1]!.split("=")[0]!;
+    b.cookie = `${session}=%`;
+    assert.equal((await b.call("GET", "/api/me")).status, 401);
+  });
+
+  it("answers 400 to a bad %-escape in a path id", async () => {
+    const port = Number(new URL(base).port);
+    assert.equal(await rawStatus(port, "GET", "/api/drive/items/%E0%A4%A"), 400);
+    assert.equal(await rawStatus(port, "GET", "/api/auth/oauth/%/start"), 400);
+  });
+
   it("is unlisted: robots.txt disallows everything and pages are noindex", async () => {
     const b = new Browser();
     const robots = await b.call("GET", "/robots.txt");

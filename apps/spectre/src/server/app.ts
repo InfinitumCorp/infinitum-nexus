@@ -181,9 +181,22 @@ function parseCookies(header = ""): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of header.split(";")) {
     const i = part.indexOf("=");
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    try {
+      out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    } catch {
+      // Any script or sibling subdomain can set a cookie; one with a bad %-escape is skipped.
+    }
   }
   return out;
+}
+
+function decodePath(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new HttpError(400, "Bad request");
+  }
 }
 
 async function readBody(req: IncomingMessage): Promise<Record<string, any>> {
@@ -1433,7 +1446,7 @@ export function createApp(deps: AppDeps) {
       // CSRF: state-changing calls must come from Spectre's own script (custom header + JSON).
       if (r.csrf && MUTATING.has(req.method!) && req.headers["x-spectre"] !== "1") throw new HttpError(403, "Missing request header");
       const m = url.pathname.match(r.pattern)!;
-      const ctx: Ctx = { req, res, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), body: await readBody(req), query: url.searchParams };
+      const ctx: Ctx = { req, res, params: Object.fromEntries(r.keys.map((k, i) => [k, decodePath(m[i + 1])])), body: await readBody(req), query: url.searchParams };
       // Authentication runs inside the transaction so it sees the latest sessions and grants.
       const run = async () => {
         ctx.user = undefined;

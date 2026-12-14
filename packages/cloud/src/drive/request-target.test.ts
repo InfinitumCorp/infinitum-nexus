@@ -27,4 +27,17 @@ describe("Cumulus://Cloud Drive request targets", () => {
       await new Promise<void>((r) => server.close(() => r()));
     }
   });
+
+  it("answers 400 to a bad %-escape in a path id", async () => {
+    // Rejected while reading the path, before auth or storage.
+    const server = createDriveApp({ service: {} as DriveService, auth: {} as DriveAuth }).server();
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      assert.equal(await rawStatus(port, "GET", "/v1/files/%E0%A4%A"), 400);
+      assert.equal(await rawStatus(port, "DELETE", "/v1/folders/%"), 400);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
 });

@@ -298,7 +298,11 @@ export function createDriveApp(opts: {
       const groups = match.re.exec(url.pathname);
       const params: Record<string, string> = {};
       match.keys.forEach((key, index) => {
-        params[key] = decodeURIComponent(groups?.[index + 1] ?? "");
+        try {
+          params[key] = decodeURIComponent(groups?.[index + 1] ?? "");
+        } catch {
+          throw new DriveError(400, "bad_request", "Bad request");
+        }
       });
       const principal = await authenticate(req, auth);
       if (match.auth !== "none") {

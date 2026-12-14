@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { applySetCookies, createHandler, jarSetCookie, packJar, unpackJar, upstreamCookie } from "./server.mjs";
 
 test("jar round-trips and ignores junk", () => {
@@ -59,4 +59,19 @@ test("without the jar, cookies pass through unchanged", async () => {
   const r = await fetch(`${p.base}/login`, { redirect: "manual" });
   assert.match(r.headers.get("set-cookie"), /^spctr_session=tok/);
   p.close();
+});
+
+test("a request target that is not a path never reaches another host", async (t) => {
+  const fetched = [];
+  t.mock.method(globalThis, "fetch", async (url) => { fetched.push(url); return new Response("ok"); });
+  const mirror = createServer(createHandler({ upstream: "https://id.example" }));
+  await new Promise((r) => mirror.listen(0, "127.0.0.1", r));
+  t.after(() => { mirror.closeAllConnections(); mirror.close(); });
+  const status = await new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port: mirror.address().port, path: "le://attacker/x", agent: false }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on("error", reject);
+    req.end();
+  });
+  assert.equal(status, 400);
+  assert.deepEqual(fetched, []);
 });

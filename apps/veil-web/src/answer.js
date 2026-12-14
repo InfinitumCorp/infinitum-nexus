@@ -39,17 +39,80 @@ function decode(s) {
   });
 }
 
+// Elements left out of the readable text, and closing tags that end a line.
+const SKIP = new Set(["script", "style", "noscript", "svg", "template", "iframe", "head", "nav", "header", "footer", "aside", "form", "select", "button"]);
+const BREAK = new Set(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article", "pre", "blockquote"]);
+const TAG_NAME = /<(\/?)([a-zA-Z][^\s/>]*)/y;
+
+// Live pages are hostile input of up to 600,000 characters, so nothing below may rescan the rest
+// of the page for every "<": a lazy regex such as <!--[\s\S]*?--> does, and takes minutes.
+
+/** Finds the next </name> at or after `from`, which must only move forward for each name. */
+function closingTags(src) {
+  const found = new Map(); // name -> the last one found, or null when there are none left
+  return (name, from) => {
+    const hit = found.get(name);
+    if (hit === null || (hit && hit.start >= from)) return hit;
+    const re = new RegExp("</" + name + "\\s*>", "gi"); // name is a fixed tag name
+    re.lastIndex = from;
+    const m = re.exec(src);
+    const next = m ? { start: m.index, end: re.lastIndex } : null;
+    found.set(name, next);
+    return next;
+  };
+}
+
+/** What is inside the first closed <article> or <main>, or null. */
+function article(src) {
+  const closing = closingTags(src);
+  const open = /<(article|main)\b/gi;
+  let m;
+  while ((m = open.exec(src))) {
+    const gt = src.indexOf(">", open.lastIndex);
+    if (gt < 0) break;
+    const end = closing(m[1].toLowerCase(), gt + 1);
+    if (end) return src.slice(gt + 1, end.start);
+    open.lastIndex = gt + 1;
+  }
+  return null;
+}
+
+/** The text between the tags, in one pass. */
+function stripMarkup(src) {
+  const closing = closingTags(src);
+  let out = "";
+  let at = 0;
+  while (at < src.length) {
+    const lt = src.indexOf("<", at);
+    if (lt < 0) break;
+    out += src.slice(at, lt);
+    if (src.startsWith("<!--", lt)) {
+      const end = src.indexOf("-->", lt + 4);
+      if (end < 0) return out; // an unclosed comment runs to the end of the page
+      out += " ";
+      at = end + 3;
+      continue;
+    }
+    if (!/[a-zA-Z/!?]/.test(src.charAt(lt + 1))) { out += "<"; at = lt + 1; continue; } // a literal "<"
+    const gt = src.indexOf(">", lt + 1);
+    if (gt < 0) return out + src.slice(lt); // no tag can end after this
+    at = gt + 1;
+    TAG_NAME.lastIndex = lt;
+    const m = TAG_NAME.exec(src);
+    const closes = m?.[1] === "/";
+    const name = m?.[2].toLowerCase();
+    const skipped = !closes && SKIP.has(name) ? closing(name, at) : null;
+    if (skipped) at = skipped.end;
+    out += (closes ? BREAK.has(name) : name === "br") ? "\n" : " ";
+  }
+  return out + src.slice(at);
+}
+
 /** Readable text of an HTML page: the article if there is one, without scripts, menus or footers. */
 export function pageText(html) {
-  let h = String(html ?? "");
-  const main = h.match(/<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i);
-  if (main && main[2].length > 500) h = main[2];
-  h = h
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|template|iframe|head|nav|header|footer|aside|form|select|button)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<\/(p|div|li|h[1-6]|tr|section|article|pre|blockquote)>/gi, "\n")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, " ");
+  const page = String(html ?? "");
+  const main = article(page);
+  const h = stripMarkup(main && main.length > 500 ? main : page);
   return decode(h).replace(/[ \t\f\v\r]+/g, " ").replace(/\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
 }
 
@@ -72,8 +135,9 @@ export function bestPassage(text, q, max = PASSAGE_CHARS) {
     const low = p.toLowerCase();
     return want.reduce((n, w) => n + (low.includes(w) ? 1 : 0), 0) + Math.min(p.length, 400) / 4000;
   };
+  const scores = paras.map(score); // once each: a paragraph can be most of the page
   let best = 0;
-  paras.forEach((p, i) => { if (score(p) > score(paras[best])) best = i; });
+  scores.forEach((s, i) => { if (s > scores[best]) best = i; });
   let out = paras[best].slice(0, max);
   for (let step = 1; out.length < max && (best - step >= 0 || best + step < paras.length); step++) {
     const after = paras[best + step];

@@ -42,12 +42,30 @@ function fillSelect(id, items, label) {
   }
 }
 
+function deleteButton(kind, saved, output) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Delete";
+  button.setAttribute("aria-label", `Delete ${saved.name}`);
+  button.addEventListener("click", async () => {
+    if (!confirm(`Delete ${saved.name}?`)) return;
+    try {
+      await api("DELETE", `/v1/${kind}/${encodeURIComponent(saved.id)}`);
+      await refresh();
+    } catch (err) {
+      show(output, err instanceof Error ? err.message : "Could not delete.");
+    }
+  });
+  return button;
+}
+
 function render() {
   const list = $("agent-list");
   list.replaceChildren();
   for (const agent of agents) {
     const item = document.createElement("li");
     item.textContent = `${agent.name} (${agent.id}) · ${agent.role} · ${agent.tools.join(", ")}`;
+    item.append(deleteButton("agents", agent, "run-output"));
     list.append(item);
   }
   fillSelect("run-agent", agents, (agent) => agent.name);
@@ -71,6 +89,7 @@ function render() {
   for (const team of teams) {
     const item = document.createElement("li");
     item.textContent = `${team.name} (${team.id}) · ${team.agentIds.join(", ")}`;
+    item.append(deleteButton("teams", team, "team-output"));
     teamList.append(item);
   }
   fillSelect("run-team", teams, (team) => team.name);

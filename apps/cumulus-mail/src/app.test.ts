@@ -3,7 +3,7 @@ import { queuedRouter, textReply, toolReply } from "@infinitum/ai/testing";
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import { createCumulus } from "@infinitum/cumulus";
@@ -16,6 +16,13 @@ const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
 let base = "";
 let suite: ReturnType<typeof createCumulus>;
 let server: ReturnType<ReturnType<typeof createMailApp>["server"]>;
+
+const rawStatus = (port: number, method: string, path: string) => new Promise<number>((resolve, reject) => {
+  const req = request({ host: "127.0.0.1", port, method, path, timeout: 5_000 }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+  req.on("timeout", () => req.destroy(new Error("no response")));
+  req.on("error", reject);
+  req.end();
+});
 
 class Browser {
   cookie = "";
@@ -62,6 +69,26 @@ before(async () => {
 after(() => new Promise<void>((r) => server.close(() => r())));
 
 describe("Cumulus://Mail over HTTP", () => {
+  it("answers 400 to a request target that is not a path", async () => {
+    assert.equal(await rawStatus(Number(new URL(base).port), "GET", "//"), 400);
+  });
+
+  it("ignores a cookie with a bad %-escape instead of failing the whole request", async () => {
+    const b = new Browser();
+    await b.signUp("strayco");
+    b.cookie = `stray=50%; ${b.cookie}; other=%E0%A4%A`;
+    assert.equal((await b.call("GET", "/api/me")).status, 200);
+    const session = b.cookie.split("; ")[1]!.split("=")[0]!;
+    b.cookie = `${session}=%`;
+    assert.equal((await b.call("GET", "/api/me")).status, 401);
+  });
+
+  it("answers 400 to a bad %-escape in a path id", async () => {
+    const port = Number(new URL(base).port);
+    assert.equal(await rawStatus(port, "GET", "/api/drive/items/%E0%A4%A"), 400);
+    assert.equal(await rawStatus(port, "GET", "/api/auth/oauth/%/start"), 400);
+  });
+
   it("is unlisted: robots.txt disallows everything and pages are noindex", async () => {
     const b = new Browser();
     const robots = await b.call("GET", "/robots.txt");

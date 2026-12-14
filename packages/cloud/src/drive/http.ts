@@ -275,7 +275,14 @@ export function createDriveApp(opts: {
       res.end();
       return;
     }
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    // Parsed here so a target such as "//" is a 400, not an unhandled rejection that stops the process.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://127.0.0.1");
+    } catch {
+      send(res, 400, { error: { code: "bad_request", message: "Bad request" } });
+      return;
+    }
     const ipHit = limiter.allow(`ip:${req.socket.remoteAddress ?? "unknown"}`);
     if (!ipHit.ok) {
       res.setHeader("Retry-After", String(ipHit.retryAfterSec));
@@ -291,7 +298,11 @@ export function createDriveApp(opts: {
       const groups = match.re.exec(url.pathname);
       const params: Record<string, string> = {};
       match.keys.forEach((key, index) => {
-        params[key] = decodeURIComponent(groups?.[index + 1] ?? "");
+        try {
+          params[key] = decodeURIComponent(groups?.[index + 1] ?? "");
+        } catch {
+          throw new DriveError(400, "bad_request", "Bad request");
+        }
       });
       const principal = await authenticate(req, auth);
       if (match.auth !== "none") {

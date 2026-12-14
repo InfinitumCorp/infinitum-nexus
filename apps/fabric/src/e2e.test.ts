@@ -78,6 +78,21 @@ test("starts the server and runs login, conversation, send, and receive", async 
     const expired = await FabricClient.bearer(origin, idp.token("alice", { exp: Math.floor(Date.now() / 1000) - 120 }), "/api/sessions");
     assert.equal(expired.status, 401);
 
+    // Sent without Content-Length, so the server only learns the size while reading it.
+    const oversized = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < 32; i++) c.enqueue(new Uint8Array(16_384).fill(97));
+        c.close();
+      },
+    });
+    const tooLarge = await fetch(`${origin}/api/sessions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${idp.token("alice")}`, "content-type": "application/json" },
+      body: oversized,
+      duplex: "half",
+    } as RequestInit);
+    assert.equal(tooLarge.status, 413);
+
     const metrics = await (await fetch(`${origin}/metrics`)).text();
     assert.match(metrics, /^fabric_up 1$/m);
     assert.match(metrics, /^fabric_messages [1-9]/m);

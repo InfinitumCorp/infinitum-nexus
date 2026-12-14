@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --experimental-strip-types src/server.ts",
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\"",
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {

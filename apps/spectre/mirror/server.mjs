@@ -80,6 +80,11 @@ export function createHandler({ upstream = UPSTREAM, cookieJar = COOKIE_JAR } = 
         res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" });
         return res.end("ok");
       }
+      // Only a path may follow the upstream; an absolute target would change which host gets the cookies.
+      if (!req.url.startsWith("/")) {
+        res.writeHead(400, { "content-type": "text/plain", "cache-control": "no-store" });
+        return res.end("Bad request");
+      }
       const self = `https://${String(req.headers["x-forwarded-host"] ?? req.headers.host).split(",")[0].trim()}`;
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !k.startsWith("x-forwarded") && v !== undefined) headers[k] = v;

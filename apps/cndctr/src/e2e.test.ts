@@ -59,6 +59,21 @@ async function exercise(idp: TestIdp): Promise<void> {
   });
   assert.equal(anonymous.status, 401);
 
+  // Sent without Content-Length, so the server only learns the size while reading it.
+  const oversized = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (let i = 0; i < 32; i++) c.enqueue(new Uint8Array(16_384).fill(97));
+      c.close();
+    },
+  });
+  const tooLarge = await fetch(`${origin}/api/perform`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${idp.token("william")}`, "content-type": "application/json" },
+    body: oversized,
+    duplex: "half",
+  } as RequestInit);
+  assert.equal(tooLarge.status, 413);
+
   const veil = await perform(origin, idp.token("william"), {
     intent: "Summarize the launch\n\n(Page the user shared: Pricing — https://example.com/pricing)",
     autonomy: "rehearsal",

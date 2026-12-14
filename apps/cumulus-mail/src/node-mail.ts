@@ -72,7 +72,13 @@ export function inboundHandler(deps: InboundHandlerDeps) {
     res.end(JSON.stringify(body));
   };
   return async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    // Parsed here so a target such as "//" is a 400, not an unhandled rejection that stops the process.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      return reply(res, 400, { error: "Bad request." });
+    }
     if (req.method !== "POST" || url.pathname !== "/inbound") return reply(res, 404, { error: "Not found." });
     const token = String(req.headers["x-cumulus-inbound-token"] ?? "");
     if (!sameToken(token, deps.token)) return reply(res, 401, { error: "Wrong inbound token." });

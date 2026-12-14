@@ -58,3 +58,4 @@ button[hidden], [hidden] { display: none !important; }
   min-height: 2.5rem;
 }
 ul { padding-left: 1.1rem; }
+li button { margin-left: 0.6rem; padding: 0.1rem 0.5rem; font-size: 13px; }

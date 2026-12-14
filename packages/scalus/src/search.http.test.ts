@@ -17,8 +17,8 @@ const S = Math.floor(NOW.getTime() / 1000);
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k", alg: "RS256", use: "sig" };
 const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
-const token = (sub: string) => {
-  const body = `${enc({ alg: "RS256", kid: "k" })}.${enc({ iss: CUMULUS_ISSUER, aud: "scalvs", sub, iat: S, nbf: S - 10, exp: S + 600 })}`;
+const token = (sub: string, iat = S) => {
+  const body = `${enc({ alg: "RS256", kid: "k" })}.${enc({ iss: CUMULUS_ISSUER, aud: "scalvs", sub, iat, nbf: S - 10, exp: S + 600 })}`;
   return `${body}.${sign("sha256", Buffer.from(body), privateKey).toString("base64url")}`;
 };
 const fetchImpl: typeof fetch = async (input) => {
@@ -87,6 +87,11 @@ describe("SCALVS search", () => {
     const go = () => fetch(`${base}/v1/search`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t}` }, body: JSON.stringify({ query: "q" }) });
     for (let i = 0; i < 12; i++) assert.equal((await go()).status, 200);
     assert.equal((await go()).status, 429);
+    // A freshly issued token for the same account shares the limit.
+    const renewed = token("cid_busy", S - 1);
+    assert.notEqual(renewed, t);
+    const again = await fetch(`${base}/v1/search`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${renewed}` }, body: JSON.stringify({ query: "q" }) });
+    assert.equal(again.status, 429);
   });
 
   it("says so when no search engine is connected", async () => {

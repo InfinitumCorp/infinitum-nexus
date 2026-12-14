@@ -14,7 +14,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\"",
+    "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\" \"scripts/**/*.test.ts\" \"suite/**/*.test.ts\"",
     "compile": "bash scripts/compile.sh",
     "deploy": "node scripts/deploy.ts",
     "anchor": "node scripts/deploy-anchor.ts"

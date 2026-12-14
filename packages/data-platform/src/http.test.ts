@@ -54,3 +54,25 @@ test("HTTP: signed ingest, authorized reads, 404 for others", async () => {
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
+
+/** A body sent without Content-Length, so the server only learns its size while reading it. */
+const chunked = (size: number) => new ReadableStream<Uint8Array>({
+  start(c) {
+    for (let i = 0; i < size; i += 16_384) c.enqueue(new Uint8Array(Math.min(16_384, size - i)).fill(97));
+    c.close();
+  },
+});
+
+test("HTTP: an oversized body is answered with 413, not a dropped connection", async () => {
+  const server = createHttpServer(kit().platform, { resolveViewer: async () => null, maxBodyBytes: 1_024 });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/events`;
+  try {
+    const res = await fetch(url, { method: "POST", body: chunked(512 * 1024), duplex: "half" } as RequestInit);
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { error: "body too large" });
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((r) => server.close(() => r()));
+  }
+});

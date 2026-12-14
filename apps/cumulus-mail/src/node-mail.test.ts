@@ -1,6 +1,6 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { PostOffice, PostOfficeStore } from "@infinitum/mail";
 import { inboundConfigFromEnv, inboundHandler, startOutboundLoop } from "./node-mail.ts";
@@ -42,6 +42,13 @@ const message = (opts: { dmarc?: string; forged?: boolean; subject?: string; att
     "",
   ].join("\r\n");
 };
+
+const rawStatus = (port: number, method: string, path: string) => new Promise<number>((resolve, reject) => {
+  const req = request({ host: "127.0.0.1", port, method, path, timeout: 5_000 }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+  req.on("timeout", () => req.destroy(new Error("no response")));
+  req.on("error", reject);
+  req.end();
+});
 
 describe("Node-mode inbound (Postfix -> Mail)", () => {
   let server: Server;
@@ -116,6 +123,10 @@ describe("Node-mode inbound (Postfix -> Mail)", () => {
     assert.equal((await fetch(url.replace("/inbound", "/other"), { method: "POST" })).status, 404);
     assert.equal((await fetch(`${url}?sender=a@b.example`, { method: "POST", headers: { "x-cumulus-inbound-token": TOKEN } })).status, 400);
     assert.equal(saves, before);
+  });
+
+  it("answers 400 to a request target that is not a path", async () => {
+    assert.equal(await rawStatus(Number(new URL(url).port), "POST", "//"), 400);
   });
 
   it("Mail being down or a store error keeps the message queued", async () => {

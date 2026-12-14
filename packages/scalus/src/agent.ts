@@ -2,7 +2,7 @@
  * SCALVS.ai agent: a unit of work with tools, memory and a run loop.
  * Used by Spectre's AI team and coordinated by Architect.
  */
-import { ContextVault, type MemoryEntry } from "./vault.ts";
+import { ContextVault, VaultFullError, type MemoryEntry } from "./vault.ts";
 
 export interface Tool {
   name: string;
@@ -56,7 +56,12 @@ export async function runAgent(agent: Agent, prompt: string): Promise<RunResult>
 
   let memory: MemoryEntry[] | undefined;
   if (agent.vault) {
-    agent.vault.remember(agent.id, String(output), ["run"]);
+    try {
+      agent.vault.remember(agent.id, String(output), ["run"], { transient: true });
+    } catch (err) {
+      // A vault full of saved memories keeps them; the run still answers, unlogged.
+      if (!(err instanceof VaultFullError)) throw err;
+    }
     memory = agent.vault.recall(agent.id);
   }
 

@@ -38,8 +38,9 @@ function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
     req.on("data", (c: Buffer) => {
       n += c.length;
       if (n > limit) {
+        // Keep draining so the 413 can be delivered, but hold nothing.
+        chunks.length = 0;
         resolve(null);
-        req.destroy();
         return;
       }
       chunks.push(c);

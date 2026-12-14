@@ -300,8 +300,9 @@ function readBody(req: IncomingMessage, limit: number): Promise<string> {
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > limit) {
+        // Keep draining so the 413 can be delivered, but hold nothing.
+        chunks.length = 0;
         reject(new HttpError(413, "payload too large"));
-        req.destroy();
         return;
       }
       chunks.push(chunk);

@@ -12,6 +12,8 @@ const UPSTREAM = (process.env.UPSTREAM || "https://mail.cumuluscloud.app").repla
 const PUBLIC_ORIGIN = (process.env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
 const JAR = "__session";
 const JAR_MAX_AGE = 30 * 86400;
+// The largest body Mail accepts (a drive upload). The mirror holds a body in memory, so it is bounded.
+export const MAX_BODY_BYTES = 50 * 1024 * 1024;
 // Hop-by-hop or rewritten headers that must not be copied as they are.
 const DROP_REQUEST = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "cookie", "content-length", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-cloud-trace-context", "traceparent", "x-appengine-country"]);
 const DROP_RESPONSE = new Set(["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "set-cookie", "alt-svc", "nel", "report-to", "server", "cf-ray", "cf-cache-status"]);
@@ -64,18 +66,32 @@ export function rewriteLocation(location, publicOrigin) {
   return location.startsWith(UPSTREAM) ? publicOrigin + location.slice(UPSTREAM.length) : location;
 }
 
-async function readBody(req) {
+const TOO_LARGE = Symbol("too large");
+
+async function readBody(req, limit) {
   if (req.method === "GET" || req.method === "HEAD") return undefined;
+  if (Number(req.headers["content-length"]) > limit) return TOO_LARGE;
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let size = 0;
+  // Keep the socket open on early exit, so the 413 still reaches the client.
+  for await (const c of req.iterator({ destroyOnReturn: false })) {
+    size += c.length;
+    if (size > limit) return TOO_LARGE;
+    chunks.push(c);
+  }
   return chunks.length ? Buffer.concat(chunks) : undefined;
 }
 
-export async function handle(req, res) {
+export async function handle(req, res, { maxBodyBytes = MAX_BODY_BYTES } = {}) {
   const publicOrigin = PUBLIC_ORIGIN || (req.headers["x-forwarded-host"] ? `https://${String(req.headers["x-forwarded-host"]).split(",")[0].trim()}` : "");
   if (req.url === "/__mirror/health") {
     res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" });
     return res.end("ok");
+  }
+  // Only a path may follow UPSTREAM; an absolute target would change which host gets the cookies.
+  if (!req.url.startsWith("/")) {
+    res.writeHead(400, { "content-type": "text/plain", "cache-control": "no-store" });
+    return res.end("Bad request");
   }
   const cookies = parseCookies(req.headers.cookie);
   const jar = unpackJar(cookies[JAR]);
@@ -90,7 +106,13 @@ export async function handle(req, res) {
 
   let upstream;
   try {
-    upstream = await fetch(UPSTREAM + req.url, { method: req.method, headers, body: await readBody(req), redirect: "manual" });
+    const requestBody = await readBody(req, maxBodyBytes);
+    if (requestBody === TOO_LARGE) {
+      req.resume(); // discard the rest; the connection closes after the reply
+      res.writeHead(413, { "content-type": "text/plain", "cache-control": "no-store", connection: "close" });
+      return res.end("That upload is too large.");
+    }
+    upstream = await fetch(UPSTREAM + req.url, { method: req.method, headers, body: requestBody, redirect: "manual" });
   } catch (e) {
     res.writeHead(502, { "content-type": "text/plain", "cache-control": "no-store" });
     return res.end("Mail is unreachable from the mirror right now. Try again shortly.");

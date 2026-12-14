@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
+import { request, type Server } from "node:http";
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import { CidService } from "@infinitum/cid";
 import { VirtualAuthenticator } from "../../../../packages/cid/src/testing/virtual-authenticator.ts";
@@ -13,6 +13,13 @@ import { createApp } from "./app.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ORIGIN = "http://localhost";
+
+const rawStatus = (port: number, method: string, path: string) => new Promise<number>((resolve, reject) => {
+  const req = request({ host: "127.0.0.1", port, method, path, timeout: 5_000 }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+  req.on("timeout", () => req.destroy(new Error("no response")));
+  req.on("error", reject);
+  req.end();
+});
 
 describe("+SPCTR app over HTTP", () => {
   let server: Server;
@@ -64,6 +71,10 @@ describe("+SPCTR app over HTTP", () => {
     assert.match(signin.setCookie ?? "", /spctr_session=.+HttpOnly.+SameSite=Lax/);
     return { cookie: signin.setCookie!.split(";")[0], cid: s.body.cid as string, auth, credentialId };
   }
+
+  it("answers 400 to a request target that is not a path", async () => {
+    assert.equal(await rawStatus(Number(new URL(base).port), "GET", "//"), 400);
+  });
 
   it("serves the web app", async () => {
     const res = await fetch(base + "/");

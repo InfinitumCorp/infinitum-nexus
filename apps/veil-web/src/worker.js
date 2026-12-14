@@ -43,8 +43,26 @@ function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...HEADERS, "Content-Type": "application/json; charset=utf-8" } });
 }
 
+// A question and three earlier turns fit many times over.
+const MAX_BODY_BYTES = 128 * 1024;
+
+/** The request's JSON (null if it isn't JSON), or `tooLarge` once it passes the cap. */
 async function readBody(request) {
-  try { return JSON.parse(await request.text()); } catch { return null; }
+  const reader = request.body?.getReader();
+  const dec = new TextDecoder();
+  let text = "";
+  let size = 0;
+  while (reader) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      reader.cancel().catch(() => {});
+      return { tooLarge: true };
+    }
+    text += dec.decode(value, { stream: true });
+  }
+  try { return { body: JSON.parse(text + dec.decode()) }; } catch { return { body: null }; }
 }
 
 /** Every source at once, Wikipedia-family results removed, blended into one list. */
@@ -60,8 +78,7 @@ export async function gather(q, offset, env) {
   return { sources: answers.map((a) => a.source), ...blend(answers) };
 }
 
-async function search(request, env) {
-  const body = await readBody(request);
+async function search(body, env) {
   if (!body) return json({ error: "Bad request" }, 400);
   const q = typeof body.q === "string" ? body.q.trim().slice(0, MAX_QUERY) : "";
   if (!q) return json({ error: "Type something to search for." }, 400);
@@ -128,7 +145,7 @@ async function readSources(results, q, env) {
   }));
 }
 
-function answer(request, env) {
+function answer(body, env) {
   const enc = new TextEncoder();
   const { readable, writable } = new TransformStream();
   const out = writable.getWriter();
@@ -136,7 +153,6 @@ function answer(request, env) {
 
   (async () => {
     try {
-      const body = await readBody(request);
       const q = typeof body?.q === "string" ? body.q.trim().slice(0, MAX_QUERY) : "";
       if (!q) { await send({ type: "error", message: "Type a question." }); return; }
       const history = cleanHistory(body.history);
@@ -261,7 +277,9 @@ export default {
     if (url.pathname === "/api/search" || url.pathname === "/api/ask") {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
       if (request.method !== "POST") return json({ error: "Use POST" }, 405);
-      return url.pathname === "/api/ask" ? answer(request, env) : search(request, env);
+      const { body, tooLarge } = await readBody(request);
+      if (tooLarge) return json({ error: "Request too large" }, 413);
+      return url.pathname === "/api/ask" ? answer(body, env) : search(body, env);
     }
     return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain" } });
   },

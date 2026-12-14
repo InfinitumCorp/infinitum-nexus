@@ -8,8 +8,10 @@
  *   GET  /firm-suite.js, /firm-suite.css   (FIRM Suite embed, public)
  *   GET  /v1/agents
  *   POST /v1/agents
+ *   DELETE /v1/agents/:id   409 while a saved team names the agent
  *   GET  /v1/teams
  *   POST /v1/teams
+ *   DELETE /v1/teams/:id
  *   GET  /v1/tools
  *   POST /v1/agents/run
  *   POST /v1/team/run
@@ -31,13 +33,15 @@ import { sharedRouter, type AiRouter } from "@infinitum/ai";
 import { LlmError, runLlmAgent, type LlmTool } from "./llm.ts";
 import { FirmamentVault } from "./memory-firmament.ts";
 import { Team } from "./team.ts";
+import { VaultFullError } from "./vault.ts";
 import { defaultTools, searchFromProcessEnv } from "./tools.ts";
 import type { Search } from "@infinitum/ai/search";
-import { createHash } from "node:crypto";
 
 const BODY_LIMIT = 1_000_000;
 const TEXT_LIMIT = 16_000;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+/** What one account may hold in memory. The server keeps workspaces in process, so each is bounded. */
+const DEFAULT_LIMITS = { agents: 100, teams: 100, memoryEntries: 500, memoryBytes: 2_000_000 };
 
 const toolsByName = new Map(defaultTools.map((tool) => [tool.name, tool]));
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
@@ -62,7 +66,6 @@ interface SavedTeam {
 
 export interface ScalvsServerOptions {
   origin: string;
-  vault?: FirmamentVault;
   /** Cumulus ID token audience. Default scalvs. */
   audience?: string;
   /** Discovery and JWKS fetch. Tests pass a fake so the issuer is never called. */
@@ -72,6 +75,15 @@ export interface ScalvsServerOptions {
   search?: Search | null;
   /** AI router for POST /v1/llm/run. Defaults to the environment's providers; null turns it off. */
   router?: AiRouter | null;
+  /** Per-account caps on saved agents, teams and vault memory. */
+  limits?: Partial<typeof DEFAULT_LIMITS>;
+}
+
+/** What one Cumulus ID subject has saved. No request can reach another subject's workspace. */
+interface Workspace {
+  vault: FirmamentVault;
+  agents: Map<string, SavedAgent>;
+  teams: Map<string, SavedTeam>;
 }
 
 class HttpError extends Error {
@@ -85,17 +97,25 @@ class HttpError extends Error {
 }
 
 export function createScalvsServer(options: ScalvsServerOptions) {
-  const vault = options.vault ?? new FirmamentVault();
   const origin = options.origin;
   const auth = createCumulusAuth({ audience: options.audience, fetchImpl: options.fetchImpl, now: options.now });
-  const agents = new Map<string, SavedAgent>();
-  const teams = new Map<string, SavedTeam>();
+  const limits = { ...DEFAULT_LIMITS, ...options.limits };
+  const workspaces = new Map<string, Workspace>();
+  const workspaceFor = (subject: string): Workspace => {
+    let workspace = workspaces.get(subject);
+    if (!workspace) {
+      const vault = new FirmamentVault({ maxEntries: limits.memoryEntries, maxBytes: limits.memoryBytes });
+      workspace = { vault, agents: new Map(), teams: new Map() };
+      workspaces.set(subject, workspace);
+    }
+    return workspace;
+  };
 
   const search = options.search === undefined ? searchFromProcessEnv() : options.search;
   const router = options.router === undefined ? sharedRouter() : options.router;
   const searchTimes = new Map<string, number[]>();
   return createServer((req, res) => {
-    void handle(req, res, { origin, vault, auth, agents, teams, search, searchTimes, router }).catch((err: unknown) => {
+    void handle(req, res, { origin, auth, workspaceFor, limits, search, searchTimes, router }).catch((err: unknown) => {
       if (!res.headersSent) send(res, 500, { error: "internal error" }, origin);
       console.error(JSON.stringify({ event: "error", message: err instanceof Error ? err.message : "error" }));
     });
@@ -107,16 +127,15 @@ async function handle(
   res: ServerResponse,
   deps: {
     origin: string;
-    vault: FirmamentVault;
     auth: CumulusAuth;
-    agents: Map<string, SavedAgent>;
-    teams: Map<string, SavedTeam>;
+    workspaceFor: (subject: string) => Workspace;
+    limits: typeof DEFAULT_LIMITS;
     search: Search | null;
     searchTimes: Map<string, number[]>;
     router: AiRouter | null;
   },
 ) {
-  const { origin, vault } = deps;
+  const { origin } = deps;
   try {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const publicApp = req.method === "GET" && (
@@ -126,11 +145,13 @@ async function handle(
       || url.pathname === "/firm-suite.css"
       || (url.pathname === "/" && wantsHtml(req))
     );
+    // Set by authentication below; stays empty only on the public routes, which hold no user data.
+    let subject = "";
     // A CORS preflight carries no bearer token, so it must get its 204 without auth.
     if (req.method !== "OPTIONS" && !(req.method === "GET" && url.pathname === "/health") && !publicApp) {
       const authorization = Array.isArray(req.headers.authorization) ? undefined : req.headers.authorization;
       try {
-        await deps.auth.authenticate(authorization);
+        subject = await deps.auth.authenticate(authorization);
       } catch (err) {
         if (isKeysUnavailable(err)) console.error(JSON.stringify({ event: "auth", message: "signing keys unavailable" }));
         throw new HttpError(401, "unauthorized", { "www-authenticate": `Bearer realm="${deps.auth.audience}"` });
@@ -139,7 +160,7 @@ async function handle(
 
     if (req.method === "OPTIONS") {
       send(res, 204, "", origin, "text/plain; charset=utf-8", {
-        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
         "access-control-allow-headers": "content-type, authorization",
         "access-control-max-age": "600",
       });
@@ -176,28 +197,49 @@ async function handle(
       return;
     }
 
+    if (!subject) throw new HttpError(404, "not found");
+    const workspace = deps.workspaceFor(subject);
+    const { vault } = workspace;
+
     if (url.pathname === "/v1/agents" && req.method === "GET") {
-      send(res, 200, [...deps.agents.values()], origin);
+      send(res, 200, [...workspace.agents.values()], origin);
       return;
     }
     if (url.pathname === "/v1/agents" && req.method === "POST") {
       const body = asRecord(await readJson(req));
       const agent = describeAgent(body);
-      if (deps.agents.has(agent.id)) throw new HttpError(409, "agent already exists");
-      deps.agents.set(agent.id, agent);
+      if (workspace.agents.has(agent.id)) throw new HttpError(409, "agent already exists");
+      if (workspace.agents.size >= deps.limits.agents) throw new HttpError(409, "agent limit reached");
+      workspace.agents.set(agent.id, agent);
       send(res, 201, agent, origin);
       return;
     }
     if (url.pathname === "/v1/teams" && req.method === "GET") {
-      send(res, 200, [...deps.teams.values()], origin);
+      send(res, 200, [...workspace.teams.values()], origin);
       return;
     }
     if (url.pathname === "/v1/teams" && req.method === "POST") {
       const body = asRecord(await readJson(req));
-      const team = describeTeam(body, deps.agents);
-      if (deps.teams.has(team.id)) throw new HttpError(409, "team already exists");
-      deps.teams.set(team.id, team);
+      const team = describeTeam(body, workspace.agents);
+      if (workspace.teams.has(team.id)) throw new HttpError(409, "team already exists");
+      if (workspace.teams.size >= deps.limits.teams) throw new HttpError(409, "team limit reached");
+      workspace.teams.set(team.id, team);
       send(res, 201, team, origin);
+      return;
+    }
+
+    // Before /v1/agents/run, so an agent saved as "run" can still be deleted.
+    const savedMatch = /^\/v1\/(agents|teams)\/([^/]+)$/.exec(url.pathname);
+    if (savedMatch && req.method === "DELETE") {
+      const [, kind, raw] = savedMatch;
+      const id = decodeId(raw, "id");
+      const saved = kind === "agents" ? workspace.agents : workspace.teams;
+      if (!saved.has(id)) throw new HttpError(404, kind === "agents" ? "agent not found" : "team not found");
+      if (kind === "agents" && [...workspace.teams.values()].some((team) => team.agentIds.includes(id))) {
+        throw new HttpError(409, "agent is in a team: delete the team first");
+      }
+      saved.delete(id);
+      send(res, 200, { deleted: true, id }, origin);
       return;
     }
 
@@ -211,13 +253,12 @@ async function handle(
       if (!deps.search) throw new HttpError(503, "Search isn't connected. Set SEARXNG_URL, YANDEX_SEARCH_API_KEY + YANDEX_FOLDER_ID, or BRAVE_SEARCH_API_KEY.");
       const body = asRecord(await readJson(req));
       const query = requireText(body.query, "query").slice(0, 1000);
-      // 12 searches a minute per signed-in session (keyed by a hash of its bearer token).
-      const who = createHash("sha256").update(String(req.headers.authorization ?? "")).digest("hex");
+      // 12 searches a minute per account, so a refreshed token does not reset the count.
       const now = Date.now();
-      const times = (deps.searchTimes.get(who) ?? []).filter((t) => now - t < 60_000);
+      const times = (deps.searchTimes.get(subject) ?? []).filter((t) => now - t < 60_000);
       if (times.length >= 12) throw new HttpError(429, "Too many searches. Try again in a minute.", { "retry-after": "60" });
       times.push(now);
-      deps.searchTimes.set(who, times);
+      deps.searchTimes.set(subject, times);
       if (deps.searchTimes.size > 10_000) deps.searchTimes.clear();
       const r = await deps.search.ask(query);
       send(res, 200, { query: r.query, answer: r.answer, cited: r.cited, sources: r.sources, engine: r.engine, read: r.read }, origin);
@@ -309,6 +350,10 @@ async function handle(
     if (req.method !== "GET" && req.method !== "POST") throw new HttpError(405, "method not allowed", { allow: "GET, POST" });
     send(res, 404, { error: "not found" }, origin);
   } catch (err) {
+    if (err instanceof VaultFullError) {
+      if (!res.headersSent) send(res, 409, { error: "memory is full: clear an agent's memory first" }, origin);
+      return;
+    }
     if (err instanceof HttpError) {
       if (!res.headersSent) send(res, err.status, { error: err.message }, origin, "application/json; charset=utf-8", err.headers);
       return;
@@ -422,12 +467,12 @@ function requireId(value: unknown, name: string): string {
   return value;
 }
 
-function decodeId(raw: string): string {
+function decodeId(raw: string, name = "agentId"): string {
   try {
-    return requireId(decodeURIComponent(raw), "agentId");
+    return requireId(decodeURIComponent(raw), name);
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    throw new HttpError(400, "agentId must be 1-64 letters, digits, or . _ : -");
+    throw new HttpError(400, `${name} must be 1-64 letters, digits, or . _ : -`);
   }
 }
 

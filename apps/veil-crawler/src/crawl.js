@@ -193,13 +193,16 @@ export async function crawlHost(db, h, now, fetchFn, room) {
   await db.prepare("UPDATE hosts SET next_at = ? WHERE host = ?").bind(now + delayMs, h.host).run();
   if (!isAllowed(robots, robotsPath(job.url))) { await setState(db, job.url, 2); return "disallowed"; }
 
+  const failed = async () => {
+    await setState(db, job.url, 2);
+    await db.prepare("UPDATE hosts SET errors = errors + 1 WHERE host = ?").bind(h.host).run();
+    return "error";
+  };
   let got;
   try {
     got = await fetchPage(job.url, robots, fetchFn);
   } catch {
-    await setState(db, job.url, 2);
-    await db.prepare("UPDATE hosts SET errors = errors + 1 WHERE host = ?").bind(h.host).run();
-    return "error";
+    return failed();
   }
   if (got.moved) {
     await queueLinks(db, [{ href: got.moved, nofollow: false }], job.url, job.depth, now);
@@ -218,7 +221,12 @@ export async function crawlHost(db, h, now, fetchFn, room) {
     return "not-html";
   }
 
-  const html = await readCapped(res, LIMITS.maxBytes);
+  let html;
+  try {
+    html = await readCapped(res, LIMITS.maxBytes);
+  } catch {
+    return failed(); // a body that stalls or resets must not stay at the head of the queue
+  }
   const page = extract(html, got.url);
   const header = headerRobots(res.headers.get("x-robots-tag"));
   const noindex = page.noindex || header.noindex;

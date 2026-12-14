@@ -31,68 +31,132 @@ function attrs(tag) {
   return out;
 }
 
-function tags(html, name) {
-  return [...html.matchAll(new RegExp("<" + name + "\\b[^>]*>", "gi"))].map((m) => attrs(m[0].slice(name.length + 1, -1)));
+// Elements whose text and links are not page content, when they are closed.
+const SKIP = new Set(["script", "style", "noscript", "template", "svg", "iframe", "head", "nav", "footer", "form", "select", "button"]);
+// Elements whose content is not markup.
+const RAW = new Set(["script", "style", "title"]);
+const TAG_NAME = /<(\/?)([a-zA-Z][^\s/>]*)/y;
+
+/**
+ * Splits a page into opening tags and text, in one pass. Pages are hostile input of up to
+ * 2 MB, so nothing here may rescan the rest of the page for every "<" (a lazy regex such as
+ * <!--[\s\S]*?--> does, and takes minutes on a page of unclosed ones).
+ */
+function scan(src, onTag, onText) {
+  const closers = new Map(); // name -> the next closing tag found, or null when there is none left
+  const closing = (name, from) => {
+    let hit = closers.get(name);
+    if (hit === null || (hit && hit.start >= from)) return hit;
+    const re = new RegExp("</" + name + "\\s*>", "gi"); // name is from SKIP or RAW only
+    re.lastIndex = from;
+    const m = re.exec(src);
+    hit = m ? { start: m.index, end: re.lastIndex } : null;
+    closers.set(name, hit);
+    return hit;
+  };
+
+  let at = 0;
+  let skipUntil = 0; // tags before this are still reported, their text and links are not content
+  const text = (from, to) => { if (to > from && from >= skipUntil) onText(src.slice(from, to)); };
+
+  while (at < src.length) {
+    const lt = src.indexOf("<", at);
+    if (lt < 0) break;
+    text(at, lt);
+    if (src.startsWith("<!--", lt)) {
+      const end = src.indexOf("-->", lt + 4);
+      if (end < 0) return; // an unclosed comment runs to the end of the page
+      at = end + 3;
+      continue;
+    }
+    TAG_NAME.lastIndex = lt;
+    const m = TAG_NAME.exec(src);
+    if (!m && !/^<[!?/]/.test(src.slice(lt, lt + 2))) { text(lt, lt + 1); at = lt + 1; continue; } // a literal "<"
+    const gt = src.indexOf(">", lt + 1);
+    if (gt < 0) return; // an unfinished tag runs to the end of the page
+    at = gt + 1;
+    if (!m || m[1]) continue; // closing tag, doctype or processing instruction
+    const name = m[2].toLowerCase();
+    const close = SKIP.has(name) || RAW.has(name) ? closing(name, at) : null;
+    onTag(name, src.slice(lt + 1 + name.length, gt), lt, lt >= skipUntil, close ? src.slice(at, close.start) : null);
+    if (close && SKIP.has(name) && lt >= skipUntil) skipUntil = close.end; // one opened inside a skipped element adds nothing
+    if (close && RAW.has(name)) at = close.end;
+  }
+  text(at, src.length);
 }
 
 export function extract(html, pageUrl) {
   const src = String(html ?? "");
-  const head = (src.match(/<head\b[\s\S]*?<\/head>/i) || [src.slice(0, 20000)])[0];
-  const metas = tags(head, "meta");
-  const meta = (name) => metas.find((m) => (m.name || m.property || "").toLowerCase() === name)?.content;
 
+  // Metadata is read from <head>, or from the start of a page that has no closed one.
+  let headStart = 0;
+  let headEnd = 20000;
+  const open = /<head\b/i.exec(src);
+  if (open) {
+    const re = /<\/head>/gi;
+    re.lastIndex = open.index;
+    if (re.exec(src)) { headStart = open.index; headEnd = re.lastIndex; }
+  }
+
+  const metas = [];
+  const canonicals = [];
+  const resources = []; // scripts, frames and pixels, for the tracker count
+  const anchors = [];
+  const hrefs = new Set();
+  const chunks = [];
+  let baseTag = null;
+  let title = null;
+  let lang;
+  scan(src, (name, rest, pos, content, inner) => {
+    const inHead = pos >= headStart && pos < headEnd;
+    if (name === "meta") { if (inHead) metas.push(attrs(rest)); }
+    else if (name === "base") { if (inHead) baseTag ??= attrs(rest); }
+    else if (name === "link") { if (inHead) canonicals.push(attrs(rest)); }
+    else if (name === "title") { if (inHead) title ??= inner; }
+    else if (name === "html") lang ??= (attrs(rest).lang || "").match(/^[a-zA-Z-]{2,12}/)?.[0].toLowerCase();
+    else if (name === "script" || name === "iframe" || name === "img") resources.push(attrs(rest).src);
+    else if (name === "a" && content && anchors.length < MAX_LINKS) {
+      const a = attrs(rest);
+      if (a.href && !hrefs.has(a.href)) {
+        hrefs.add(a.href);
+        anchors.push({ href: a.href, nofollow: /\bnofollow\b/i.test(a.rel || "") });
+      }
+    }
+  }, (t) => chunks.push(t));
+
+  const meta = (name) => metas.find((m) => (m.name || m.property || "").toLowerCase() === name)?.content;
   const robotsMeta = metas
     .filter((m) => ["robots", "veilbot"].includes((m.name || "").toLowerCase()))
     .map((m) => (m.content || "").toLowerCase())
     .join(",");
 
   let base = pageUrl;
-  const baseTag = tags(head, "base")[0];
   if (baseTag?.href) { try { base = new URL(baseTag.href, pageUrl).toString(); } catch { /* keep page URL */ } }
 
-  const canonicalTag = tags(head, "link").find((l) => (l.rel || "").toLowerCase().split(/\s+/).includes("canonical"));
+  const canonicalTag = canonicals.find((l) => (l.rel || "").toLowerCase().split(/\s+/).includes("canonical"));
   let canonical = null;
   if (canonicalTag?.href) { try { canonical = new URL(canonicalTag.href, base).toString(); } catch { /* ignore */ } }
 
   // Trackers: third-party scripts, frames and pixels from hosts on VEIL's blocklist.
   const pageHost = new URL(pageUrl).hostname;
   const trackerHosts = new Set();
-  for (const [name, attr] of [["script", "src"], ["iframe", "src"], ["img", "src"]]) {
-    for (const t of tags(src, name)) {
-      try {
-        const h = new URL(t[attr], base).hostname;
-        if (h !== pageHost && isBlockedHost(h)) trackerHosts.add(h);
-      } catch { /* not a URL */ }
-    }
+  for (const resource of resources) {
+    try {
+      const h = new URL(resource, base).hostname;
+      if (h !== pageHost && isBlockedHost(h)) trackerHosts.add(h);
+    } catch { /* not a URL */ }
   }
-
-  const body = src
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe|head|nav|footer|form|select|button)\b[\s\S]*?<\/\1\s*>/gi, " ");
-
-  const links = [];
-  const seen = new Set();
-  for (const m of body.matchAll(/<a\b([^>]*)>/gi)) {
-    const a = attrs(m[1]);
-    if (!a.href || seen.has(a.href)) continue;
-    seen.add(a.href);
-    links.push({ href: a.href, nofollow: /\bnofollow\b/i.test(a.rel || "") });
-    if (links.length >= MAX_LINKS) break;
-  }
-
-  const text = squash(body.replace(/<[^>]+>/g, " ")).slice(0, MAX_TEXT);
-  const lang = (src.match(/<html\b[^>]*\blang\s*=\s*["']?([a-zA-Z-]{2,12})/i) || [])[1]?.toLowerCase() ?? null;
 
   return {
-    title: squash((head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || meta("og:title") || "").slice(0, 300),
+    title: squash(title || meta("og:title") || "").slice(0, 300),
     description: squash(meta("description") || meta("og:description") || "").slice(0, 500),
-    lang,
-    text,
+    lang: lang ?? null,
+    text: squash(chunks.join(" ")).slice(0, MAX_TEXT),
     noindex: /\b(noindex|none)\b/.test(robotsMeta),
     nofollow: /\b(nofollow|none)\b/.test(robotsMeta),
     canonical,
     base,
-    links,
+    links: anchors,
     trackers: trackerHosts.size,
   };
 }

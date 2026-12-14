@@ -11,8 +11,9 @@ export function parseRobots(body) {
   let current = null;
   let lastWasAgent = false;
   for (const raw of String(body ?? "").slice(0, MAX_ROBOTS_BYTES).split(/\r\n|\r|\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
-    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    const hash = raw.indexOf("#");
+    const line = (hash < 0 ? raw : raw.slice(0, hash)).trim();
+    const m = line.match(/^([A-Za-z-]+)\s*:\s*([\s\S]*)$/);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const value = m[2].trim();
@@ -40,15 +41,21 @@ export function parseRobots(body) {
   };
 }
 
+// Rules come from any site on the web, so no regular expression is built from them: many "*"
+// would backtrack for minutes. Taking the leftmost match of each literal part is enough.
 function ruleMatches(rulePath, path) {
-  let pattern = "";
-  const chars = [...rulePath];
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    // "$" is only an anchor at the very end; elsewhere it is literal.
-    pattern += ch === "*" ? ".*" : ch === "$" && i === chars.length - 1 ? "$" : ch.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  const anchored = rulePath.endsWith("$"); // "$" is only an anchor at the very end; elsewhere it is literal.
+  const parts = (anchored ? rulePath.slice(0, -1) : rulePath).split("*");
+  if (!path.startsWith(parts[0])) return false;
+  if (parts.length === 1) return !anchored || path === parts[0];
+  const last = anchored ? parts.pop() : null;
+  let at = parts[0].length;
+  for (let i = 1; i < parts.length; i++) {
+    const found = path.indexOf(parts[i], at);
+    if (found < 0) return false;
+    at = found + parts[i].length;
   }
-  return new RegExp("^" + pattern).test(path);
+  return last === null || (path.length - last.length >= at && path.endsWith(last));
 }
 
 /** Whether VEILBot may fetch this path (path + query, e.g. "/a/b?c=1"). */

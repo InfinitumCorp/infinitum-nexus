@@ -126,11 +126,12 @@ export class DataExchange {
     return result;
   }
 
-  /** Revoke a consent and delist every dataset that relied on it. */
+  /** Revoke a consent and delist every dataset that relied on it, even if the ledger write fails. */
   async revokeConsent(consentId: string): Promise<{ revoked: boolean; delisted: number }> {
-    const revoked = await this.consent.revoke(consentId);
+    // Runs up to its ledger write at once, so the consent is already withdrawn when we delist.
+    const recorded = this.consent.revoke(consentId);
     let delisted = 0;
-    if (revoked) {
+    if (this.consent.get(consentId)) {
       for (const ds of this.catalog.list()) {
         if (ds.consentId === consentId && ds.status === "listed") {
           this.catalog.updateStatus(ds.id, "revoked");
@@ -138,6 +139,7 @@ export class DataExchange {
         }
       }
     }
+    const revoked = await recorded;
     await this.flush();
     return { revoked, delisted };
   }

@@ -69,11 +69,16 @@ export class ConsentManager {
     return found;
   }
 
+  /**
+   * The consent stops counting (and is saved as revoked) before the ledger write, so a failed write
+   * cannot bring it back. The error still reaches the caller; calling again records the revoke.
+   */
   async revoke(consentId: string): Promise<boolean> {
     const c = this.consents.get(consentId);
     if (!c) return false;
     c.granted = false;
     c.timestamp = new Date().toISOString();
+    this.changed?.();
 
     if (this.ledger && this.signer) {
       const entry = await this.ledger.append(

@@ -41,6 +41,19 @@ export function parseRobots(body) {
   };
 }
 
+// One spelling for rules and URLs (RFC 9309 2.2.2): escapes of unreserved characters are decoded,
+// other escapes use capitals, and what a URL would have to escape is escaped. "%2F" stays apart
+// from "/". The URL parser does not escape the same characters in a path as in a query.
+function normalizePath(value) {
+  return value.replace(/%([0-9a-fA-F]{2})|[^\x21-\x7e]+|["'<>\\^`{}]/g, (match, hex) => {
+    if (hex) {
+      const char = String.fromCharCode(parseInt(hex, 16));
+      return /[A-Za-z0-9._~-]/.test(char) ? char : match.toUpperCase();
+    }
+    return [...new TextEncoder().encode(match)].map((b) => "%" + b.toString(16).toUpperCase().padStart(2, "0")).join("");
+  });
+}
+
 // Rules come from any site on the web, so no regular expression is built from them: many "*"
 // would backtrack for minutes. Taking the leftmost match of each literal part is enough.
 function ruleMatches(rulePath, path) {
@@ -60,10 +73,12 @@ function ruleMatches(rulePath, path) {
 
 /** Whether VEILBot may fetch this path (path + query, e.g. "/a/b?c=1"). */
 export function isAllowed(robots, pathAndQuery) {
+  const path = normalizePath(pathAndQuery);
   let best = null;
   for (const r of robots.rules) {
-    if (!ruleMatches(r.path, pathAndQuery)) continue;
-    const len = r.path.replace(/\*/g, "").length;
+    const rulePath = normalizePath(r.path); // here, not when parsing: parsed rules are cached in D1
+    if (!ruleMatches(rulePath, path)) continue;
+    const len = rulePath.replace(/\*/g, "").length;
     if (!best || len > best.len || (len === best.len && r.allow && !best.allow)) best = { len, allow: r.allow };
   }
   return best ? best.allow : true;

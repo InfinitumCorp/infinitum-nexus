@@ -16,17 +16,19 @@ export function decode(s) {
       const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
     }
-    return ENTITIES[e.toLowerCase()] ?? m;
+    const name = e.toLowerCase();
+    return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : m; // not "constructor" and friends
   });
 }
 
-const squash = (s) => decode(s).replace(/\s+/g, " ").trim();
+const tidy = (s) => s.replace(/\s+/g, " ").trim();
+const squash = (s) => tidy(decode(s));
 
-/** Attributes of one tag, lower-cased names. */
+/** Attributes of one tag: lower-cased names, entities in the values decoded. */
 function attrs(tag) {
   const out = {};
   for (const m of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
-    out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
+    out[m[1].toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "");
   }
   return out;
 }
@@ -148,8 +150,8 @@ export function extract(html, pageUrl) {
   }
 
   return {
-    title: squash(title || meta("og:title") || "").slice(0, 300),
-    description: squash(meta("description") || meta("og:description") || "").slice(0, 500),
+    title: (title ? squash(title) : tidy(meta("og:title") || "")).slice(0, 300),
+    description: tidy(meta("description") || meta("og:description") || "").slice(0, 500),
     lang: lang ?? null,
     text: squash(chunks.join(" ")).slice(0, MAX_TEXT),
     noindex: /\b(noindex|none)\b/.test(robotsMeta),

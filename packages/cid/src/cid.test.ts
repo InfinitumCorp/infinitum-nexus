@@ -2,7 +2,7 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { Ledger, generateSigner } from "@infinitum/firmament";
-import { CidService, CidError, MAIL_DOMAIN, hotp, verifyTotp, base32Decode, base32Encode } from "./index.ts";
+import { CidService, CidError, MapCidRepository, MAIL_DOMAIN, hotp, verifyTotp, base32Decode, base32Encode } from "./index.ts";
 import { VirtualAuthenticator } from "./testing/virtual-authenticator.ts";
 import { isDerEcdsaSignature } from "./webauthn.ts";
 import { testRepository } from "./testing/copying-repository.ts";
@@ -14,8 +14,10 @@ function setup(start = new Date("2026-11-04T12:00:00Z")) {
   let now = start;
   const signer = generateSigner();
   const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
-  const cid = new CidService({ ledger, signer, rpId: RP_ID, origins: [ORIGIN], clock: () => now, repository: testRepository() });
-  return { cid, ledger, advance: (ms: number) => { now = new Date(now.getTime() + ms); }, now: () => now };
+  const repository = testRepository();
+  const cid = new CidService({ ledger, signer, rpId: RP_ID, origins: [ORIGIN], clock: () => now, repository });
+  const repo = repository ?? new MapCidRepository(cid.store); // the same data the service reads
+  return { cid, repo, ledger, advance: (ms: number) => { now = new Date(now.getTime() + ms); }, now: () => now };
 }
 
 async function withPasskey(cid: CidService, username: string, auth = new VirtualAuthenticator()) {
@@ -426,6 +428,39 @@ describe("CID organizations and SSO", () => {
     const forged = provider.issue(base(now())).split(".");
     forged[1] = Buffer.from(JSON.stringify({ ...base(now()), sub: "someone-else" })).toString("base64url");
     await rejectsWith(cid.signInWithSso(org.id, forged.join("."), "x"), "sso_failed");
+  });
+
+  /** A second organization that claims Acme's issuer name but signs with its own key. */
+  async function copycatOrg(cid: CidService) {
+    const admin = await cid.createAccount({ username: "mallory" });
+    const org = await cid.createOrganization("Copycat", admin.cid);
+    const provider = idp();
+    await cid.configureSso(org.id, admin.cid, { issuer: "https://login.acme.example", audience: "infinitum-cid", jwks: [provider.jwk] });
+    return { org, provider };
+  }
+
+  it("keeps one organization's identity provider from signing in another's member", async () => {
+    const { cid, now } = setup();
+    const { org, provider } = await orgWithSso(cid);
+    const member = await cid.signInWithSso(org.id, provider.issue(base(now())), "Laptop");
+    const copycat = await copycatOrg(cid);
+    const other = await cid.signInWithSso(copycat.org.id, copycat.provider.issue(base(now())), "x");
+    assert.notEqual(other.session.cid, member.session.cid);
+    assert.equal((await cid.getAccount(other.session.cid)).orgId, copycat.org.id);
+    const again = await cid.signInWithSso(org.id, provider.issue(base(now())), "Phone");
+    assert.equal(again.session.cid, member.session.cid);
+  });
+
+  it("keeps a member linked before links named the organization, for that organization only", async () => {
+    const { cid, repo, now } = setup();
+    const { org, provider } = await orgWithSso(cid);
+    const member = await cid.createAccount({ username: "jordan", orgId: org.id });
+    await repo.setFederation("https://login.acme.example|00u123", member.cid);
+    const copycat = await copycatOrg(cid);
+    const other = await cid.signInWithSso(copycat.org.id, copycat.provider.issue(base(now())), "x");
+    assert.notEqual(other.session.cid, member.cid);
+    const own = await cid.signInWithSso(org.id, provider.issue(base(now())), "Laptop");
+    assert.equal(own.session.cid, member.cid);
   });
 
   it("lets admins sign a member out everywhere, and nobody else", async () => {

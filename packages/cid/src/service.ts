@@ -1336,8 +1336,19 @@ export class CidService {
         throw new CidError("sso_failed", "Account is not part of this organization's domain");
       }
     }
-    const fedKey = `${claims.iss}|${claims.sub}`;
+    // Each organization supplies its own issuer name and signing keys, so a link belongs to one
+    // organization. Keyed by issuer and subject alone, any organization could mint a token for
+    // another's member.
+    const fedKey = `${org.id}|${claims.iss}|${claims.sub}`;
     let cid = await this.repo.cidForFederation(fedKey);
+    if (!cid) {
+      // Links saved before the key named the organization: honoured only for that organization's members.
+      const older = await this.repo.cidForFederation(`${claims.iss}|${claims.sub}`);
+      if (older && (await this.repo.account(older))?.orgId === org.id) {
+        await this.repo.setFederation(fedKey, older);
+        cid = older;
+      }
+    }
     if (!cid) {
       const base = (claims.email?.split("@")[0] ?? claims.sub).toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 24) || "member";
       let username = base.length >= 3 ? base : `${base}-user`;

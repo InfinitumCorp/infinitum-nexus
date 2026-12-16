@@ -233,6 +233,49 @@ describe("CID multifactor", () => {
     await rejectsWith(cid.completeMfa(second.mfaToken, codeAt(next)), "mfa_failed");
   });
 
+  it("pauses code checks after too many wrong codes, even across new sign-ins", async () => {
+    const { cid, now, advance, ledger } = setup();
+    const { account, auth, key } = await withPasskey(cid, "alex", new VirtualAuthenticator({ userVerifying: false }));
+    const { secret } = await cid.enrollTotp(account.cid);
+    const codeAt = (d: Date) => hotp(base32Decode(secret), Math.floor(d.getTime() / 30_000));
+    await cid.confirmTotp(account.cid, codeAt(now()));
+    advance(60_000);
+    const prompt = async () => {
+      const r = await signIn(cid, auth, key.credentialId);
+      if (r.status !== "mfa_required") throw new Error("expected an MFA prompt");
+      return r.mfaToken;
+    };
+
+    for (let i = 0; i < 5; i++) await rejectsWith(cid.completeMfa(await prompt(), "abcdef"), "mfa_failed");
+    // Now even the right code is refused, for signing in and for turning multifactor off.
+    await rejectsWith(cid.completeMfa(await prompt(), codeAt(now())), "mfa_locked");
+    await rejectsWith(cid.disableTotp(account.cid, codeAt(now())), "mfa_locked");
+    const failed = (await ledger.query({ type: "audit", subject: account.cid })).filter((e) => e.payload.event === "mfa.failed");
+    assert.equal(failed.length, 5);
+    assert.equal(failed.filter((e) => e.payload.locked).length, 1);
+
+    advance(15 * 60_000);
+    assert.equal((await cid.completeMfa(await prompt(), codeAt(now()))).session.method, "passkey+totp");
+  });
+
+  it("counts wrong codes when turning multifactor off, and a right code resets the count", async () => {
+    const { cid, now, advance } = setup();
+    const { account } = await withPasskey(cid, "alex");
+    const { secret } = await cid.enrollTotp(account.cid);
+    const codeAt = (d: Date) => hotp(base32Decode(secret), Math.floor(d.getTime() / 30_000));
+    await cid.confirmTotp(account.cid, codeAt(now()));
+    advance(60_000);
+    for (let i = 0; i < 4; i++) await rejectsWith(cid.disableTotp(account.cid, "abcdef"), "mfa_failed");
+    await cid.disableTotp(account.cid, codeAt(now()));
+
+    const again = await cid.enrollTotp(account.cid);
+    const newCode = () => hotp(base32Decode(again.secret), Math.floor(now().getTime() / 30_000));
+    await cid.confirmTotp(account.cid, newCode());
+    advance(60_000);
+    for (let i = 0; i < 5; i++) await rejectsWith(cid.disableTotp(account.cid, "abcdef"), "mfa_failed");
+    await rejectsWith(cid.disableTotp(account.cid, newCode()), "mfa_locked");
+  });
+
   it("treats a user-verified passkey as already two-factor", async () => {
     const { cid, now } = setup();
     const { account, auth, key } = await withPasskey(cid, "alex");

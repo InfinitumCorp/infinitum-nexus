@@ -98,7 +98,8 @@ export interface Account {
   identities?: LinkedIdentity[];
   createdAt: string;
   entitlements: typeof FREE_ENTITLEMENTS;
-  totp?: { secret: string; confirmed: boolean; lastStep: number };
+  /** `failures` counts wrong codes in a row; `lockedUntil` (ms) pauses code checks after too many. */
+  totp?: { secret: string; confirmed: boolean; lastStep: number; failures?: number; lockedUntil?: number };
   /**
    * OpenPGP public key this account published for one of its verified addresses.
    * The private key is never stored. Persists with the account (the cid document, or the account row).
@@ -330,6 +331,10 @@ export interface CidEvent {
   /** Event details safe to show the account owner (device, method, key kind, provider). */
   detail: Record<string, string | number>;
 }
+
+/** Wrong authenticator codes in a row before code checks pause, and for how long. */
+export const MFA_MAX_FAILURES = 5;
+export const MFA_LOCK_MS = 15 * 60_000;
 
 export class CidError extends Error {
   readonly code: string;
@@ -757,12 +762,8 @@ export class CidService {
       throw new CidError("challenge_expired", "Sign-in request expired. Please try again.");
     }
     const account = await this.account(pending.cid);
-    const step = account.totp ? verifyTotp(this.totpSecret(account), code, this.now(), account.totp.lastStep) : null;
-    if (step === null) {
-      await this.record("audit", account.cid, account.cid, { event: "mfa.failed" });
-      throw new CidError("mfa_failed", "That code didn't match");
-    }
-    account.totp = { ...account.totp!, secret: this.#sealed(account), lastStep: step };
+    const step = await this.#checkTotp(account, code);
+    account.totp = { secret: this.#sealed(account), confirmed: account.totp!.confirmed, lastStep: step };
     await this.repo.putAccount(account);
     await this.repo.deleteOneTime("mfa", mfaToken);
     return this.issueSession(account.cid, pending.device, pending.method);
@@ -780,6 +781,29 @@ export class CidService {
   #sealed(account: Account): string {
     const stored = account.totp!.secret;
     return this.#secrets.isPlain(stored) ? this.#secrets.seal(stored, account.cid) : stored;
+  }
+
+  /**
+   * The time step a code matched, for an account with multifactor on. A six-digit code can be
+   * guessed, so wrong ones are counted on the account (not on the sign-in request, which an
+   * attacker can simply start again) and too many in a row pause all checks.
+   */
+  async #checkTotp(account: Account, code: string): Promise<number> {
+    // Read and update the count with no await between, so overlapping guesses are all counted.
+    const totp = account.totp;
+    if (!totp) throw new CidError("mfa_failed", "That code didn't match");
+    const now = this.now().getTime();
+    if (totp.lockedUntil && now < totp.lockedUntil) {
+      throw new CidError("mfa_locked", "Too many wrong codes. Wait 15 minutes, then try again.");
+    }
+    const step = verifyTotp(this.totpSecret(account), code, this.now(), totp.lastStep);
+    if (step !== null) return step;
+    const failures = (totp.failures ?? 0) + 1;
+    const locked = failures >= MFA_MAX_FAILURES;
+    account.totp = { ...totp, failures: locked ? 0 : failures, lockedUntil: locked ? now + MFA_LOCK_MS : undefined };
+    await this.repo.putAccount(account);
+    await this.record("audit", account.cid, account.cid, { event: "mfa.failed", ...(locked ? { locked: true } : {}) });
+    throw new CidError("mfa_failed", "That code didn't match");
   }
 
   async enrollTotp(cid: string) {
@@ -805,9 +829,7 @@ export class CidService {
   async disableTotp(cid: string, code: string) {
     const account = await this.account(cid);
     if (!account.totp?.confirmed) throw new CidError("not_enrolled", "Multifactor is not on");
-    if (verifyTotp(this.totpSecret(account), code, this.now(), account.totp.lastStep) === null) {
-      throw new CidError("mfa_failed", "That code didn't match");
-    }
+    await this.#checkTotp(account, code);
     account.totp = undefined;
     await this.repo.putAccount(account);
     await this.record("audit", cid, cid, { event: "mfa.disabled", method: "totp" });

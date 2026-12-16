@@ -1481,7 +1481,7 @@ export function createApp(deps: AppDeps) {
       res.end(JSON.stringify(result ?? { ok: true }));
     } catch (err) {
       const status = err instanceof HttpError ? err.status
-        : err instanceof CidError ? (["not_found"].includes(err.code) ? 404 : err.code === "forbidden" ? 403 : 400)
+        : err instanceof CidError ? (["not_found"].includes(err.code) ? 404 : err.code === "forbidden" ? 403 : err.code === "mfa_locked" ? 429 : 400)
         : err instanceof SpectreError ? (err.code === "not_found" ? 404 : err.code === "inactive" ? 410 : err.code === "slot_taken" || err.code === "opted_out" ? 409 : 400)
         : 500;
       if (status === 500) console.error(err);

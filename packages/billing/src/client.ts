@@ -67,6 +67,8 @@ export interface RevenueClientOptions {
   cidPartnerKey?: string;
   /** Extra headers on every request (used by asCid). */
   headers?: Record<string, string>;
+  /** Longest wait for one call, response body included. Default 15 seconds. */
+  timeoutMs?: number;
 }
 
 export class RevenueClient {
@@ -75,6 +77,7 @@ export class RevenueClient {
   private readonly fetchFn: Fetch;
   readonly cidPartnerKey?: string;
   private readonly headers: Record<string, string>;
+  private readonly timeoutMs: number;
 
   constructor(opts: RevenueClientOptions = {}) {
     this.baseUrl = (opts.baseUrl ?? REVENUE_API_URL).replace(/\/+$/, "");
@@ -82,15 +85,16 @@ export class RevenueClient {
     this.fetchFn = opts.fetch ?? ((i, init) => globalThis.fetch(i, init));
     this.cidPartnerKey = opts.cidPartnerKey && opts.cidPartnerKey.length >= 32 ? opts.cidPartnerKey : undefined;
     this.headers = opts.headers ?? {};
+    this.timeoutMs = opts.timeoutMs ?? 15_000;
   }
 
   /** The same client acting for another org, keeping the extra headers (e.g. an acting CID). */
-  withApiKey(apiKey: string) { return new RevenueClient({ apiKey, baseUrl: this.baseUrl, fetch: this.fetchFn, cidPartnerKey: this.cidPartnerKey, headers: this.headers }); }
+  withApiKey(apiKey: string) { return new RevenueClient({ apiKey, baseUrl: this.baseUrl, fetch: this.fetchFn, cidPartnerKey: this.cidPartnerKey, headers: this.headers, timeoutMs: this.timeoutMs }); }
 
   /** The same client acting for one Cumulus ID (needs cidPartnerKey). */
   asCid(cid: string) {
     if (!this.cidPartnerKey) throw new Error("asCid needs cidPartnerKey");
-    return new RevenueClient({ apiKey: this.cidPartnerKey, baseUrl: this.baseUrl, fetch: this.fetchFn, cidPartnerKey: this.cidPartnerKey, headers: { "x-cumulus-id": cid } });
+    return new RevenueClient({ apiKey: this.cidPartnerKey, baseUrl: this.baseUrl, fetch: this.fetchFn, cidPartnerKey: this.cidPartnerKey, headers: { "x-cumulus-id": cid }, timeoutMs: this.timeoutMs });
   }
 
   private async req<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
@@ -99,6 +103,9 @@ export class RevenueClient {
     if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
     const res = await this.fetchFn(`${this.baseUrl}${path}`, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      // Redirects are not followed: fetch would repeat custom headers (the partner key) to the new host.
+      redirect: "manual",
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
     const text = await res.text();
     let json: any = undefined;
@@ -106,6 +113,9 @@ export class RevenueClient {
     if (!res.ok) {
       const e = json?.error ?? {};
       throw new RevenueError(res.status, e.code ?? "http_error", e.message ?? `Revenue API ${method} ${path} failed with ${res.status}`);
+    }
+    if (typeof json !== "object" || json === null) {
+      throw new RevenueError(502, "bad_response", `Revenue API ${method} ${path} answered without JSON`);
     }
     return json as T;
   }

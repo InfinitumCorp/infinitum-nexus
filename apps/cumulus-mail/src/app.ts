@@ -940,7 +940,7 @@ export function createMailApp(deps: MailAppDeps) {
     } catch (err) {
       const status =
         err instanceof HttpError || err instanceof DriveError ? err.status
-        : err instanceof CidError ? (err.code === "not_found" ? 404 : err.code === "forbidden" ? 403 : 400)
+        : err instanceof CidError ? (err.code === "not_found" ? 404 : err.code === "forbidden" ? 403 : err.code === "mfa_locked" ? 429 : 400)
         : err instanceof MailError || err instanceof WalletError || err instanceof QuotaError ? 400
         : 500;
       if (status === 500) console.error(err);

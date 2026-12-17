@@ -2,7 +2,7 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { Ledger, generateSigner } from "@infinitum/firmament";
-import { CidService, CidError, MAIL_DOMAIN, hotp, verifyTotp, base32Decode, base32Encode } from "./index.ts";
+import { CidService, CidError, MapCidRepository, MAIL_DOMAIN, hotp, verifyTotp, base32Decode, base32Encode } from "./index.ts";
 import { VirtualAuthenticator } from "./testing/virtual-authenticator.ts";
 import { isDerEcdsaSignature } from "./webauthn.ts";
 import { testRepository } from "./testing/copying-repository.ts";
@@ -14,8 +14,10 @@ function setup(start = new Date("2026-11-04T12:00:00Z")) {
   let now = start;
   const signer = generateSigner();
   const ledger = new Ledger(undefined, { authorizedSigners: [signer.publicKey] });
-  const cid = new CidService({ ledger, signer, rpId: RP_ID, origins: [ORIGIN], clock: () => now, repository: testRepository() });
-  return { cid, ledger, advance: (ms: number) => { now = new Date(now.getTime() + ms); }, now: () => now };
+  const repository = testRepository();
+  const cid = new CidService({ ledger, signer, rpId: RP_ID, origins: [ORIGIN], clock: () => now, repository });
+  const repo = repository ?? new MapCidRepository(cid.store); // the same data the service reads
+  return { cid, repo, ledger, advance: (ms: number) => { now = new Date(now.getTime() + ms); }, now: () => now };
 }
 
 async function withPasskey(cid: CidService, username: string, auth = new VirtualAuthenticator()) {
@@ -233,6 +235,49 @@ describe("CID multifactor", () => {
     await rejectsWith(cid.completeMfa(second.mfaToken, codeAt(next)), "mfa_failed");
   });
 
+  it("pauses code checks after too many wrong codes, even across new sign-ins", async () => {
+    const { cid, now, advance, ledger } = setup();
+    const { account, auth, key } = await withPasskey(cid, "alex", new VirtualAuthenticator({ userVerifying: false }));
+    const { secret } = await cid.enrollTotp(account.cid);
+    const codeAt = (d: Date) => hotp(base32Decode(secret), Math.floor(d.getTime() / 30_000));
+    await cid.confirmTotp(account.cid, codeAt(now()));
+    advance(60_000);
+    const prompt = async () => {
+      const r = await signIn(cid, auth, key.credentialId);
+      if (r.status !== "mfa_required") throw new Error("expected an MFA prompt");
+      return r.mfaToken;
+    };
+
+    for (let i = 0; i < 5; i++) await rejectsWith(cid.completeMfa(await prompt(), "abcdef"), "mfa_failed");
+    // Now even the right code is refused, for signing in and for turning multifactor off.
+    await rejectsWith(cid.completeMfa(await prompt(), codeAt(now())), "mfa_locked");
+    await rejectsWith(cid.disableTotp(account.cid, codeAt(now())), "mfa_locked");
+    const failed = (await ledger.query({ type: "audit", subject: account.cid })).filter((e) => e.payload.event === "mfa.failed");
+    assert.equal(failed.length, 5);
+    assert.equal(failed.filter((e) => e.payload.locked).length, 1);
+
+    advance(15 * 60_000);
+    assert.equal((await cid.completeMfa(await prompt(), codeAt(now()))).session.method, "passkey+totp");
+  });
+
+  it("counts wrong codes when turning multifactor off, and a right code resets the count", async () => {
+    const { cid, now, advance } = setup();
+    const { account } = await withPasskey(cid, "alex");
+    const { secret } = await cid.enrollTotp(account.cid);
+    const codeAt = (d: Date) => hotp(base32Decode(secret), Math.floor(d.getTime() / 30_000));
+    await cid.confirmTotp(account.cid, codeAt(now()));
+    advance(60_000);
+    for (let i = 0; i < 4; i++) await rejectsWith(cid.disableTotp(account.cid, "abcdef"), "mfa_failed");
+    await cid.disableTotp(account.cid, codeAt(now()));
+
+    const again = await cid.enrollTotp(account.cid);
+    const newCode = () => hotp(base32Decode(again.secret), Math.floor(now().getTime() / 30_000));
+    await cid.confirmTotp(account.cid, newCode());
+    advance(60_000);
+    for (let i = 0; i < 5; i++) await rejectsWith(cid.disableTotp(account.cid, "abcdef"), "mfa_failed");
+    await rejectsWith(cid.disableTotp(account.cid, newCode()), "mfa_locked");
+  });
+
   it("treats a user-verified passkey as already two-factor", async () => {
     const { cid, now } = setup();
     const { account, auth, key } = await withPasskey(cid, "alex");
@@ -383,6 +428,39 @@ describe("CID organizations and SSO", () => {
     const forged = provider.issue(base(now())).split(".");
     forged[1] = Buffer.from(JSON.stringify({ ...base(now()), sub: "someone-else" })).toString("base64url");
     await rejectsWith(cid.signInWithSso(org.id, forged.join("."), "x"), "sso_failed");
+  });
+
+  /** A second organization that claims Acme's issuer name but signs with its own key. */
+  async function copycatOrg(cid: CidService) {
+    const admin = await cid.createAccount({ username: "mallory" });
+    const org = await cid.createOrganization("Copycat", admin.cid);
+    const provider = idp();
+    await cid.configureSso(org.id, admin.cid, { issuer: "https://login.acme.example", audience: "infinitum-cid", jwks: [provider.jwk] });
+    return { org, provider };
+  }
+
+  it("keeps one organization's identity provider from signing in another's member", async () => {
+    const { cid, now } = setup();
+    const { org, provider } = await orgWithSso(cid);
+    const member = await cid.signInWithSso(org.id, provider.issue(base(now())), "Laptop");
+    const copycat = await copycatOrg(cid);
+    const other = await cid.signInWithSso(copycat.org.id, copycat.provider.issue(base(now())), "x");
+    assert.notEqual(other.session.cid, member.session.cid);
+    assert.equal((await cid.getAccount(other.session.cid)).orgId, copycat.org.id);
+    const again = await cid.signInWithSso(org.id, provider.issue(base(now())), "Phone");
+    assert.equal(again.session.cid, member.session.cid);
+  });
+
+  it("keeps a member linked before links named the organization, for that organization only", async () => {
+    const { cid, repo, now } = setup();
+    const { org, provider } = await orgWithSso(cid);
+    const member = await cid.createAccount({ username: "jordan", orgId: org.id });
+    await repo.setFederation("https://login.acme.example|00u123", member.cid);
+    const copycat = await copycatOrg(cid);
+    const other = await cid.signInWithSso(copycat.org.id, copycat.provider.issue(base(now())), "x");
+    assert.notEqual(other.session.cid, member.cid);
+    const own = await cid.signInWithSso(org.id, provider.issue(base(now())), "Laptop");
+    assert.equal(own.session.cid, member.cid);
   });
 
   it("lets admins sign a member out everywhere, and nobody else", async () => {

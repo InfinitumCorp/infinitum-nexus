@@ -686,3 +686,10 @@ test("Unicode space and dash separators do not hide cards, SSNs or phone numbers
   assert.equal(redact("123–45–6789"), "<US_SSN>");
   assert.equal(redact("call ＋44 20 7946 0958 now"), "call <PHONE> now");
 });
+
+test("Arabic-Indic, Devanagari and Thai digits are folded so cards and SSNs are still redacted", () => {
+  const card = "٤١١١ ١١١١ ١١١١ ١١١١";
+  assert.equal(redact(`card ${card} ok`), "card <CREDIT_CARD> ok");
+  assert.equal(redact("ssn १२३-४५-६७८९"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ๑๒๓-๔๕-๖๗๘๙"), "ssn <US_SSN>");
+});

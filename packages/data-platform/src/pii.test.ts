@@ -255,7 +255,7 @@ test("trailing punctuation, ranges, zone ids and bracketed IPv4 are handled", ()
   assert.equal(redact("+1-415-555-2671"), "<PHONE>");
   assert.equal(redact("fe80::1%eth0 x"), "<IP_ADDRESS> x");
   assert.equal(redact("time 1700000000000"), "time 1700000000000"); // epoch millis are not a phone
-  assert.equal(redact("user@[1.2.3.4]"), "user@[<IP_ADDRESS>]");
+  assert.equal(redact("user@[1.2.3.4]"), "<EMAIL>"); // IP-literal domain: whole address redacted, local part must not leak
   assert.equal(redact("ip=::1"), "ip=<IP_ADDRESS>");
 });
 
@@ -667,4 +667,9 @@ test("emails followed directly by a hyphen are still redacted", () => {
 test("emails with a quoted local part are redacted whole", () => {
   assert.equal(redact('"a b"@example.com'), "<EMAIL>");
   assert.equal(redact('mail "john doe"@x.com now'), "mail <EMAIL> now");
+});
+
+test("emails with an IP-literal domain are redacted whole", () => {
+  assert.equal(redact("bob@[192.168.1.1]"), "<EMAIL>");
+  assert.equal(redact("mail bob@[IPv6:2001:db8::1] now"), "mail <EMAIL> now");
 });

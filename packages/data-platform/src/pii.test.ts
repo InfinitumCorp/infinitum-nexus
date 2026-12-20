@@ -527,3 +527,8 @@ test("phone formats, CIDR suffix, trailing punctuation/dots, leading-zero octets
   assert.equal(redact("ssn 123-45-6789x"), "ssn 123-45-6789x");
   assert.equal(redact("card 4111 1111 1111 1111 4111"), "card <CREDIT_CARD> 4111");
 });
+
+test("uppercase 0X-prefixed ethereum wallets are redacted", () => {
+  assert.equal(redact("0X" + "a".repeat(40)), "<CRYPTO_WALLET>");
+  assert.equal(redact("0X" + "a".repeat(41)), "0X" + "a".repeat(41));
+});

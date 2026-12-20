@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { signedHeaders } from "./signing.ts";
+import { Gateway } from "./gateway.ts";
 import { ALICE, kit, MALLORY, TENANT, TEST_SECRET } from "./testkit.test-util.ts";
 
 const base = {
@@ -121,4 +122,23 @@ test("SDK retries transient failures and the gateway stores each event once", as
   const r = await c.flush();
   assert.deepEqual(r.duplicates, [id]);
   assert.equal((await k.platform.lakehouse.rawEvents()).length, 1);
+});
+
+test("explicit undefined options keep the gateway defaults, so the replay window still applies", async () => {
+  const k = kit();
+  const { policy, pseudonymizer, lakehouse } = k.platform;
+  const gw = new Gateway({
+    credentials: k.credentials,
+    policy,
+    pseudonymizer,
+    lakehouse,
+    replayWindowSeconds: undefined,
+    maxBatch: undefined,
+    maxBodyBytes: undefined,
+    now: undefined,
+  });
+  const body = JSON.stringify({ events: [{ ...base, event_id: "e1" }] });
+  const stale = signedHeaders("key_cloud", TEST_SECRET, body, Date.now() - 3_600_000);
+  assert.equal((await gw.ingest(stale, body)).status, 401);
+  assert.equal((await gw.ingest(signedHeaders("key_cloud", TEST_SECRET, body), body)).status, 200);
 });

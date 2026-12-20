@@ -370,3 +370,11 @@ test("skips Luhn-valid 16-digit ids without a card issuer prefix", () => {
   assert.equal(kinds("id 1000000000000008").includes("credit_card"), false);
   assert.equal(kinds("card 4111111111111111").includes("credit_card"), true);
 });
+
+test("16-digit Mastercard 2-series range boundaries", () => {
+  assert.equal(redact("2221000000000009"), "<CREDIT_CARD>"); // 2221 start of 2-series
+  assert.equal(redact("2720999999999004"), "<CREDIT_CARD>"); // 2720 end of 2-series
+  assert.equal(redact("id 2800000000000008"), "id 2800000000000008"); // outside 2-series
+  assert.equal(redact("id 2100000000000005"), "id 2100000000000005"); // below 2-series
+  assert.equal(redact("id 9000000000000001"), "id 9000000000000001"); // no issuer
+});

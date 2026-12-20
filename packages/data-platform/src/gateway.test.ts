@@ -40,6 +40,10 @@ test("rejects future-dated and non-integer timestamps and a signature replayed w
   // A fractional timestamp can never match the signed integer.
   const h = signedHeaders("key_cloud", TEST_SECRET, body);
   assert.equal((await k.platform.gateway.ingest({ ...h, "x-infinitum-timestamp": `${h["x-infinitum-timestamp"]}.5` }, body)).status, 401);
+  // Non-canonical spellings (sign prefix, padding) of the signed integer are rejected, not coerced.
+  for (const alt of [`+${h["x-infinitum-timestamp"]}`, ` ${h["x-infinitum-timestamp"]} `]) {
+    assert.equal((await k.platform.gateway.ingest({ ...h, "x-infinitum-timestamp": alt }, body)).status, 401);
+  }
   // Reusing a valid signature with a different body fails authentication, not the replay check.
   const other = JSON.stringify({ events: [{ ...base, event_id: "e2" }] });
   assert.equal((await k.platform.gateway.ingest(h, other)).status, 401);

@@ -592,3 +592,11 @@ test("international phone: a letter glued to the end (extension marker) does not
   assert.equal(redact("+1-555-123-4567x12"), "<PHONE>x12");
   assert.equal(redact("+44 20 7946 0958ext"), "<PHONE>ext");
 });
+
+test("redact: mixed-case email, newline-terminated email, card followed by a stray group, and a tel: prefix", () => {
+  assert.equal(redact("Email:JOHN@EXAMPLE.COM"), "Email:<EMAIL>");
+  assert.equal(redact("a@b.com\nc"), "<EMAIL>\nc");
+  assert.equal(redact("4111 1111 1111 1111 4111"), "<CREDIT_CARD> 4111");
+  assert.equal(redact("tel:+14155552671"), "tel:<PHONE>");
+  assert.equal(redact("ip 256.1.1.1 v1.2.3.4"), "ip 256.1.1.1 v1.2.3.4");
+});

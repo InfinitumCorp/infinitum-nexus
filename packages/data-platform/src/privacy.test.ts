@@ -150,3 +150,20 @@ test("privacy budget tolerance cannot be exploited by repeated tiny charges", ()
   // Other datasets keep their own full budget.
   b.charge("other", 1);
 });
+
+test("dpCountDistinct scales noise by maxGroupsPerPerson / epsilon and draws once per group", () => {
+  const scales: number[] = [];
+  const out = dpCountDistinct([{ p: "a", g: "x" }], {
+    dataset: "d",
+    budget: new PrivacyBudget(10),
+    epsilon: 0.5,
+    maxGroupsPerPerson: 3,
+    threshold: 0,
+    groups: ["x", "y"],
+    person: (r) => r.p,
+    group: (r) => r.g,
+    noise: (s) => (scales.push(s), 0),
+  });
+  assert.deepEqual(scales, [6, 6]);
+  assert.deepEqual([...out], [["x", 1], ["y", 0]]);
+});

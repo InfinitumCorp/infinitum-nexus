@@ -56,3 +56,10 @@ test("explicit undefined options keep their defaults", async () => {
   const out = await c.flush();
   assert.deepEqual(out.accepted, ["u1"]);
 });
+
+test("invalid numeric options are rejected", () => {
+  const base = { endpoint: "https://collect.example/v1/events", keyId: "k", secret: "test-only", product: "cumulus-cloud" };
+  for (const bad of [{ batchSize: NaN }, { batchSize: 0 }, { maxRetries: NaN }, { maxRetries: -1 }, { baseDelayMs: Infinity }]) {
+    assert.throws(() => new Collector({ ...base, ...bad }), /must be a finite number/);
+  }
+});

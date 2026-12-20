@@ -25,7 +25,7 @@ export class PrivacyBudget {
   private spent = new Map<string, number>();
   readonly total: number;
   constructor(totalEpsilon: number) {
-    if (!(totalEpsilon > 0)) throw new Error("budget must be positive");
+    if (!(totalEpsilon > 0) || !Number.isFinite(totalEpsilon)) throw new Error("budget must be positive and finite");
     this.total = totalEpsilon;
   }
   remaining(dataset: string): number {

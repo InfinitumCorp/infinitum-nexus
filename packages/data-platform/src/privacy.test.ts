@@ -8,6 +8,8 @@ const zero = () => 0;
 
 test("privacy budget refuses over-spend and bad inputs", () => {
   assert.throws(() => new PrivacyBudget(0), /positive/);
+  assert.throws(() => new PrivacyBudget(Infinity), /finite/);
+  assert.throws(() => new PrivacyBudget(NaN), /positive/);
   const b = new PrivacyBudget(1);
   assert.throws(() => b.charge("d", 0), /positive/);
   assert.throws(() => b.charge("d", Number.NaN), /positive/);

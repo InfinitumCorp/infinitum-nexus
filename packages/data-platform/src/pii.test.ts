@@ -532,3 +532,7 @@ test("uppercase 0X-prefixed ethereum wallets are redacted", () => {
   assert.equal(redact("0X" + "a".repeat(40)), "<CRYPTO_WALLET>");
   assert.equal(redact("0X" + "a".repeat(41)), "0X" + "a".repeat(41));
 });
+
+test("EIP-55 mixed-case checksummed ethereum address is redacted inside punctuation", () => {
+  assert.equal(redact("send to (0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed), thanks"), "send to (<CRYPTO_WALLET>), thanks");
+});

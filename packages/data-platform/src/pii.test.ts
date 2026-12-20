@@ -82,6 +82,7 @@ test("redacts the whole IPv4-mapped IPv6 address, including the ::ffff: prefix",
 test("redacts the whole IPv6 address with an embedded IPv4 tail, not just the IPv4 part", () => {
   assert.equal(redact("nat64 64:ff9b::192.0.2.33 ok"), "nat64 <IP_ADDRESS> ok");
   assert.equal(redact("::1.2.3.4"), "<IP_ADDRESS>");
+  assert.equal(redact("2001:db8::1.2.3.4%e0 x"), "<IP_ADDRESS> x");
 });
 
 test("redacts uncompressed IPv6 with IPv4 tail and zone ids; ignores over-long group chains", () => {

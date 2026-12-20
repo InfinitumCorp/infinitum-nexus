@@ -45,6 +45,8 @@ function keyPart(v: unknown): string {
 }
 
 function present(v: unknown): boolean {
+  if (typeof v === "number") return !Number.isNaN(v); // NaN is a missing numeric value
+  if (v instanceof Date) return !Number.isNaN(v.getTime()); // Invalid Date carries no value
   return v !== null && v !== undefined && v !== "";
 }
 

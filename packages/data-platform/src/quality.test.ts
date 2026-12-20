@@ -34,6 +34,13 @@ test("completeness treats null, undefined and empty string as missing; empty dat
   assert.equal(runChecks("d", [], [c], now).results[0]!.metric, 1);
 });
 
+test("completeness treats NaN and Invalid Date as missing", () => {
+  const c = { kind: "completeness", column: "a", min: 1 } as const;
+  const r = runChecks("d", [{ a: 1 }, { a: Number.NaN }, { a: new Date("x") }, { a: new Date(0) }], [c], now);
+  assert.equal(r.results[0]!.metric, 0.5);
+  assert.equal(r.ok, false);
+});
+
 test("uniqueness counts duplicate composite keys", () => {
   const c = { kind: "uniqueness", columns: ["a", "b"] } as const;
   assert.equal(runChecks("d", [{ a: 1, b: 1 }, { a: 1, b: 2 }], [c], now).ok, true);

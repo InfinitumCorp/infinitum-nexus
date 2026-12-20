@@ -611,3 +611,9 @@ test("emails with an apostrophe in the local part are redacted whole, but surrou
   assert.equal(redact("o'brien@example.com"), "<EMAIL>");
   assert.equal(redact("mail 'bob@example.com' now"), "mail '<EMAIL>' now");
 });
+
+test("emails with a trailing or doubled apostrophe in the local part are redacted whole", () => {
+  assert.equal(redact("x'@example.com"), "<EMAIL>");
+  assert.equal(redact("a''b@example.com"), "<EMAIL>");
+  assert.equal(redact("'a@b.com'"), "'<EMAIL>'");
+});

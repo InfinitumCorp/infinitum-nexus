@@ -638,3 +638,10 @@ test("emails with an invisible format character inside the TLD are redacted", ()
   assert.equal(redact("bob@example.c​om"), "<EMAIL>");
   assert.equal(redact("mail bob@example.co​.uk now"), "mail <EMAIL> now");
 });
+
+test("emails with special characters in the local part are redacted whole", () => {
+  for (const local of ["a#b", "a{b}", "a|b", "a!b", "a*b", "a`b", "a^b", "a~b", "a$b"]) {
+    assert.equal(redact(`${local}@example.com`), "<EMAIL>");
+  }
+  assert.equal(redact("mail a!b@x.com now"), "mail <EMAIL> now");
+});

@@ -45,3 +45,15 @@ test("answers are cached within ttl and refreshed after it", async () => {
   assert.equal(await dir.isMember("org-1", "alice"), false);
   assert.equal(calls.length, 2);
 });
+
+test("explicitly undefined ttlMs/now fall back to defaults so the cache still expires", async () => {
+  let calls = 0;
+  const dir = new CidTenancy({
+    membership: async () => (calls++, { id: "org-1" }),
+    ttlMs: undefined,
+    now: undefined,
+  });
+  assert.equal(await dir.isMember("org-1", "alice"), true);
+  assert.equal(await dir.isMember("org-1", "alice"), true);
+  assert.equal(calls, 1);
+});

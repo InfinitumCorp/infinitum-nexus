@@ -23,7 +23,7 @@ export class CidTenancy implements TenancyDirectory {
   private cache = new Map<string, { org: string | null; at: number }>();
 
   constructor(options: CidTenancyOptions) {
-    this.o = { ttlMs: 60_000, now: Date.now, ...options };
+    this.o = { ...options, ttlMs: options.ttlMs ?? 60_000, now: options.now ?? Date.now };
   }
 
   async isMember(tenantId: string, cid: string): Promise<boolean> {

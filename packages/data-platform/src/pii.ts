@@ -176,7 +176,7 @@ function ipv6EmbeddedV4Ok(s: string): boolean {
 }
 
 const RECOGNIZERS: Recognizer[] = [
-  { kind: "email", re: /(?<![\p{L}\p{N}._%+!#$&*^`{|}~-])(?:[\p{L}\p{N}\p{Cf}._%+!#$&*^`{|}~-]|(?<=[\p{L}\p{N}._%+!#$&*^`{|}~'-])')+[@＠﹫][\p{L}\p{N}\p{Cf}._。．｡-]+[.。．｡](?:xn--[a-z0-9-]{2,}|\p{L}(?:\p{Cf}*\p{L})+)(?![\p{L}\p{N}-])/giu }, // unicode-aware (invisible format chars such as U+200B inside the address do not hide it); punycode TLDs: "joé@example.com", "user@bücher.de"
+  { kind: "email", re: /(?<![\p{L}\p{N}._%+!#$&*^`{|}~-])(?:[\p{L}\p{N}\p{Cf}._%+!#$&*^`{|}~-]|(?<=[\p{L}\p{N}._%+!#$&*^`{|}~'-])')+[@＠﹫][\p{L}\p{N}\p{Cf}._。．｡-]+[.。．｡](?:xn--[a-z0-9-]{2,}|\p{L}(?:\p{Cf}*\p{L})+)(?![\p{L}\p{N}])/giu }, // unicode-aware (invisible format chars such as U+200B inside the address do not hide it); punycode TLDs: "joé@example.com", "user@bücher.de"
   { kind: "credit_card", re: /(?!)/g, find: findCards },
   { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}([- ])(?!00)\d{2}\1(?!0000)\d{4}\b/g },
   { kind: "iban", re: /(?!)/g, find: findIbans },

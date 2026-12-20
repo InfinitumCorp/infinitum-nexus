@@ -658,3 +658,8 @@ test("emails after URL delimiters (/ ? =) keep the surrounding URL context", () 
   assert.equal(redact("https://x.io/u/a@b.com"), "https://x.io/u/<EMAIL>");
   assert.equal(redact("see ?mail=a@b.com"), "see ?mail=<EMAIL>");
 });
+
+test("emails followed directly by a hyphen are still redacted", () => {
+  assert.equal(redact("bob@example.com-x"), "<EMAIL>-x");
+  assert.equal(redact("mail bob@example.com- now"), "mail <EMAIL>- now");
+});

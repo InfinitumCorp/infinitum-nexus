@@ -77,3 +77,9 @@ test("signedHeaders produce a verifiable signature with a fresh nonce", () => {
   assert.notEqual(a["x-infinitum-nonce"], b["x-infinitum-nonce"]);
   assert.equal(verify("s", 5, a["x-infinitum-nonce"], "body", a["x-infinitum-signature"]), true);
 });
+
+test("dpCountDistinct does not spend budget when a row callback throws", () => {
+  const budget = new PrivacyBudget(1);
+  assert.throws(() => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon: 0.5, person: () => { throw new Error("boom"); }, group: (r) => r.g }), /boom/);
+  assert.equal(budget.remaining("d"), 1);
+});

@@ -9,6 +9,7 @@ export * from "./pii.ts";
 export * from "./quality.ts";
 export * from "./catalog.ts";
 export * from "./ontology.ts";
+export * from "./ontology-registry.ts";
 export * from "./signing.ts";
 export * from "./gateway.ts";
 export * from "./pipeline.ts";

@@ -33,7 +33,7 @@ test("Ontology action dry-run", () => {
         tenant_id: "t1",
         readers: [],
         owner: "u1",
-        classification: "Public",
+        classification: "public",
         properties: {},
         source_events: [],
         updated_at: new Date().toISOString()

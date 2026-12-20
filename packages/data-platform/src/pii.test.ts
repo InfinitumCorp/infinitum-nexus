@@ -600,3 +600,9 @@ test("redact: mixed-case email, newline-terminated email, card followed by a str
   assert.equal(redact("tel:+14155552671"), "tel:<PHONE>");
   assert.equal(redact("ip 256.1.1.1 v1.2.3.4"), "ip 256.1.1.1 v1.2.3.4");
 });
+
+test("redact: zero-width characters inside an email address do not hide it", () => {
+  assert.equal(redact("a​@b.com"), "<EMAIL>");
+  assert.equal(redact("john⁠.doe@exam​ple.com"), "<EMAIL>");
+  assert.equal(redact("a@b.com​"), "<EMAIL>​");
+});

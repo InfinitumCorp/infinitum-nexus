@@ -361,4 +361,7 @@ test("short Luhn-valid digit runs are only cards for plausible issuers", () => {
   assert.equal(redact("30569309025904"), "<CREDIT_CARD>"); // 14-digit Diners Club
   assert.equal(redact("imei 490154203237518"), "imei 490154203237518"); // 15-digit Luhn-valid IMEI
   assert.equal(redact("378282246310005"), "<CREDIT_CARD>"); // 15-digit Amex
+  assert.equal(redact("id 123456789012345671"), "id 123456789012345671"); // 18-digit Luhn-valid snowflake-style id
+  assert.equal(redact("id 1234567890123456785"), "id 1234567890123456785"); // 19-digit, leading 1
+  assert.equal(redact("6212345678901234569"), "<CREDIT_CARD>"); // 19-digit UnionPay
 });

@@ -210,3 +210,10 @@ test("all-uppercase bech32 address is valid (BIP-173) and redacted", () => {
   assert.deepEqual(kinds(addr), ["crypto_wallet"]);
   assert.equal(redact(`pay ${addr} now`), "pay <CRYPTO_WALLET> now");
 });
+
+test("IPv4 with port or sentence period is redacted; version-like dotted runs are not", () => {
+  assert.equal(redact("host 192.168.1.1:8080 up"), "host <IP_ADDRESS>:8080 up");
+  assert.equal(redact("from 10.0.0.1."), "from <IP_ADDRESS>.");
+  assert.equal(redact("id:1.2.3.4.5"), "id:1.2.3.4.5");
+  assert.equal(redact("v1.2.3.4"), "v1.2.3.4");
+});

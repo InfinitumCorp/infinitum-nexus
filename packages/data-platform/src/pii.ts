@@ -20,6 +20,32 @@ interface Recognizer {
   kind: PiiKind;
   re: RegExp;
   validate?: (m: string) => boolean;
+  /** Custom span finder; replaces `re`/`validate` when present. */
+  find?: (value: string) => Array<[number, number]>;
+}
+
+/**
+ * Card numbers inside a longer run of digit groups ("ref 12 4111 1111 1111 1111"). A single greedy
+ * regex match fails Luhn as a whole and drops the card, so try group-aligned windows, longest first.
+ */
+function findCards(value: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const run of value.matchAll(/(?<!\w)\d(?:[ -]?\d)*(?!\w)/g)) {
+    const base = run.index ?? 0;
+    const groups = [...run[0].matchAll(/\d+/g)].map((g) => [base + (g.index ?? 0), base + (g.index ?? 0) + g[0].length] as const);
+    for (let i = 0; i < groups.length; i++) {
+      let hit = -1;
+      for (let j = Math.min(groups.length - 1, i + 18); j >= i && hit < 0; j--) {
+        const text = value.slice(groups[i]![0], groups[j]![1]);
+        if (/^(?:\d[ -]?){12,18}\d$/.test(text) && luhn(text)) hit = j;
+      }
+      if (hit >= 0) {
+        out.push([groups[i]![0], groups[hit]![1]]);
+        i = hit;
+      }
+    }
+  }
+  return out;
 }
 
 function luhn(digits: string): boolean {
@@ -69,7 +95,7 @@ function ipv6EmbeddedV4Ok(s: string): boolean {
 
 const RECOGNIZERS: Recognizer[] = [
   { kind: "email", re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
-  { kind: "credit_card", re: /\b(?:\d[ -]?){12,18}\d\b/g, validate: luhn },
+  { kind: "credit_card", re: /(?!)/g, find: findCards },
   { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
   { kind: "iban", re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: ibanOk },
   { kind: "ip_address", re: /(?<![\w:])::[fF]{4}:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(7)) }, // IPv4-mapped
@@ -94,10 +120,10 @@ export function detectPii(value: string): PiiFinding[] {
   const out: PiiFinding[] = [];
   for (const r of RECOGNIZERS) {
     r.re.lastIndex = 0;
-    for (const m of value.matchAll(r.re)) {
-      if (r.validate && !r.validate(m[0])) continue;
-      const start = m.index ?? 0;
-      const end = start + m[0].length;
+    const spans: Array<[number, number]> = r.find
+      ? r.find(value)
+      : [...value.matchAll(r.re)].filter((m) => !r.validate || r.validate(m[0])).map((m) => [m.index ?? 0, (m.index ?? 0) + m[0].length]);
+    for (const [start, end] of spans) {
       if (out.some((f) => start < f.end && end > f.start)) continue; // earlier recognizers win overlaps
       out.push({ kind: r.kind, start, end });
     }

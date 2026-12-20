@@ -124,3 +124,11 @@ test("colon-separated non-IP values and trailing punctuation are handled", () =>
   assert.equal(redact("GB82 WEST 1234 5698 7654 32"), "<IBAN>");
   assert.equal(redact("0x52908400098527886E0F7030069857D2E4169EE7"), "<CRYPTO_WALLET>");
 });
+
+test("credit card is found next to other digit groups", () => {
+  assert.equal(redact("ref 12 4111111111111111"), "ref 12 <CREDIT_CARD>");
+  assert.equal(redact("4111111111111111 99"), "<CREDIT_CARD> 99");
+  assert.equal(redact("4111-1111-1111-1111 2024-01-05"), "<CREDIT_CARD> 2024-01-05");
+  assert.equal(redact("4111111111111111 4111111111111111"), "<CREDIT_CARD> <CREDIT_CARD>");
+  assert.deepEqual(kinds("41111111111111111"), []); // 17 digits, no group-aligned Luhn-valid window
+});

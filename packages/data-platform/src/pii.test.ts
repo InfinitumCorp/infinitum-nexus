@@ -467,3 +467,13 @@ test("delimiters and URI schemes adjacent to PII do not hide or swallow it", () 
   assert.equal(redact("ip 10.0.0.1:8080"), "ip <IP_ADDRESS>:8080");
   assert.equal(redact("version 1.2.3.4.5"), "version 1.2.3.4.5");
 });
+
+test("crypto wallets, repeated findings, and empty input redact predictably", () => {
+  assert.equal(redact(""), "");
+  assert.deepEqual(detectPii(""), []);
+  assert.equal(redact("a@b.com a@b.com"), "<EMAIL> <EMAIL>");
+  assert.equal(redact(`eth 0x${"a".repeat(40)}`), "eth <CRYPTO_WALLET>");
+  assert.equal(redact("btc 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), "btc <CRYPTO_WALLET>");
+  assert.equal(redact("btc bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), "btc <CRYPTO_WALLET>");
+  assert.equal(redact("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"); // bad checksum
+});

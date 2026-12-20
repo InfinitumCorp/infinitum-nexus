@@ -28,6 +28,13 @@ export interface QualityReport {
   results: CheckResult[];
 }
 
+/** Epoch-ms timestamps (numbers) and Date objects are valid; strings go through Date.parse. */
+function toTime(v: unknown): number {
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === "number") return Number.isFinite(v) ? v : Number.NaN;
+  return Date.parse(String(v ?? ""));
+}
+
 function present(v: unknown): boolean {
   return v !== null && v !== undefined && v !== "";
 }
@@ -60,7 +67,7 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
       case "freshness": {
         let newest = Number.NEGATIVE_INFINITY;
         for (const r of rows) {
-          const t = Date.parse(String(r[c.column] ?? ""));
+          const t = toTime(r[c.column]);
           if (!Number.isNaN(t) && t > newest) newest = t;
         }
         if (rows.length && newest === Number.NEGATIVE_INFINITY) {

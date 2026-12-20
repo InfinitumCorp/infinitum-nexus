@@ -57,3 +57,12 @@ test("freshness treats epoch and pre-epoch timestamps as parseable (stale), not 
   assert.ok(Number.isFinite(r.results[0]!.metric));
   assert.match(runChecks("d", [{ t: "1960-01-01T00:00:00Z" }], [f], now).results[0]!.message, /h old/);
 });
+
+test("freshness accepts epoch-ms numbers and Date objects, rejects non-finite numbers", () => {
+  const f = { kind: "freshness", column: "t", maxAgeHours: 2 } as const;
+  const recent = Date.parse("2026-12-20T11:00:00Z");
+  assert.equal(runChecks("d", [{ t: recent }], [f], now).ok, true);
+  assert.equal(runChecks("d", [{ t: new Date(recent) }], [f], now).ok, true);
+  assert.equal(runChecks("d", [{ t: Date.parse("2026-12-20T08:00:00Z") }], [f], now).ok, false);
+  assert.match(runChecks("d", [{ t: Number.NaN }, { t: new Date("x") }], [f], now).results[0]!.message, /no parseable/);
+});

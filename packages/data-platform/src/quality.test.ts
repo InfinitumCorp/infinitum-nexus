@@ -24,3 +24,27 @@ test("row_count honours min and max bounds", () => {
   assert.equal(runChecks("d", rows, [{ kind: "row_count", min: 3 }], now).ok, false);
   assert.equal(runChecks("d", rows, [{ kind: "row_count", max: 1 }], now).ok, false);
 });
+
+test("completeness treats null, undefined and empty string as missing; empty data is complete", () => {
+  const c = { kind: "completeness", column: "a", min: 0.5 } as const;
+  const r = runChecks("d", [{ a: 1 }, { a: "" }, { a: null }, {}], [c], now);
+  assert.equal(r.results[0]!.metric, 0.25);
+  assert.equal(r.ok, false);
+  assert.equal(runChecks("d", [{ a: 1 }, { a: 0 }, { a: "" }], [c], now).ok, true);
+  assert.equal(runChecks("d", [], [c], now).results[0]!.metric, 1);
+});
+
+test("uniqueness counts duplicate composite keys", () => {
+  const c = { kind: "uniqueness", columns: ["a", "b"] } as const;
+  assert.equal(runChecks("d", [{ a: 1, b: 1 }, { a: 1, b: 2 }], [c], now).ok, true);
+  const r = runChecks("d", [{ a: 1, b: 1 }, { a: 1, b: 1 }, { a: 2, b: 1 }], [c], now);
+  assert.equal(r.ok, false);
+  assert.equal(r.results[0]!.metric, 1);
+});
+
+test("range flags out-of-bound and non-finite numbers, ignores non-numeric values", () => {
+  const c = { kind: "range", column: "v", min: 0, max: 10 } as const;
+  assert.equal(runChecks("d", [{ v: 0 }, { v: 10 }, { v: "x" }, { v: null }], [c], now).ok, true);
+  const r = runChecks("d", [{ v: -1 }, { v: 11 }, { v: Number.NaN }, { v: Number.POSITIVE_INFINITY }, { v: 5 }], [c], now);
+  assert.equal(r.results[0]!.metric, 4);
+});

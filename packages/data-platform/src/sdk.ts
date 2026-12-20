@@ -59,12 +59,12 @@ export class Collector {
       throw new Error("endpoint must use https");
     }
     this.o = {
-      batchSize: 100,
-      maxRetries: 5,
-      baseDelayMs: 200,
-      transport: defaultTransport,
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       ...options,
+      batchSize: options.batchSize ?? 100,
+      maxRetries: options.maxRetries ?? 5,
+      baseDelayMs: options.baseDelayMs ?? 200,
+      transport: options.transport ?? defaultTransport,
+      sleep: options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     };
   }
 

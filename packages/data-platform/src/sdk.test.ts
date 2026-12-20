@@ -45,3 +45,14 @@ test("only the event that is too large on its own is rejected", async () => {
   assert.deepEqual(out.rejected, [{ event_id: "huge", status: 413, reason: "body too large" }]);
   assert.equal(out.pending, 0);
 });
+
+test("explicit undefined options keep their defaults", async () => {
+  const g = limited(1_000_000);
+  const c = new Collector({
+    endpoint: "https://collect.example/v1/events", keyId: "k", secret: "test-only", product: "cumulus-cloud",
+    transport: g.transport, batchSize: undefined, maxRetries: undefined, baseDelayMs: undefined, sleep: undefined,
+  });
+  track(c, "u1");
+  const out = await c.flush();
+  assert.deepEqual(out.accepted, ["u1"]);
+});

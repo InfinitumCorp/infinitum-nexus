@@ -58,3 +58,10 @@ test("repeated calls are stable (global regex lastIndex reset)", () => {
   const s = "x@y.org";
   assert.deepEqual(detectPii(s), detectPii(s));
 });
+
+test("detects internationally grouped phone numbers, not short or dotted-version strings", () => {
+  assert.equal(redact("call +44 20 7946 0958 now"), "call <PHONE> now");
+  assert.equal(redact("+1 415-555-2671"), "<PHONE>");
+  assert.deepEqual(kinds("+12 34 5"), []);
+  assert.deepEqual(kinds("v1.2.3"), []);
+});

@@ -43,7 +43,12 @@ function keyPart(v: unknown): string {
   if (typeof v === "number") return `n${Object.is(v, -0) ? 0 : v}`;
   if (v instanceof Date) return `d${v.getTime()}`;
   // Nested bigints (e.g. inside arrays/objects) would make JSON.stringify throw, so tag them.
-  return `j${JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `b${x}` : x)) ?? String(v)}`;
+  try {
+    return `j${JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `b${x}` : x)) ?? String(v)}`;
+  } catch {
+    // Circular references or a throwing toJSON: fall back to identity-free string form rather than crash the run.
+    return `s${String(v)}`;
+  }
 }
 
 function present(v: unknown): boolean {

@@ -114,3 +114,10 @@ test("freshness treats bigint epoch-ms timestamps as times, not date strings", (
   assert.equal(runChecks("d", [{ t: recent }], [f], now).ok, true);
   assert.equal(runChecks("d", [{ t: 5n }], [f], now).ok, false);
 });
+
+test("uniqueness does not throw on circular values", () => {
+  const a: Record<string, unknown> = {};
+  a.self = a;
+  const r = runChecks("d", [{ a }, { a: 1 }], [{ kind: "uniqueness", columns: ["a"] }]);
+  assert.equal(r.results[0]!.ok, true);
+});

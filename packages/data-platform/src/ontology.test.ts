@@ -57,6 +57,8 @@ test("search requires every term, respects permissions, type filter and limit", 
   assert.deepEqual(o.search(bob, "quarterly").map((x) => x.id), ["f2"]);
   assert.deepEqual(o.search(alice, "quarterly", { type: "Dataset" }), []);
   assert.deepEqual(o.search(alice, "   "), []);
+  assert.deepEqual(o.search(alice, "quarterly", { limit: -1 }), []);
+  assert.deepEqual(o.search(alice, "quarterly", { limit: NaN }).map((x) => x.id), ["f1"]);
   o.upsert(obj({ id: "f3", properties: { name: "Quarterly Plan" }, updated_at: "2026-12-20T12:00:00Z" }));
   assert.deepEqual(o.search(alice, "quarterly", { limit: 1 }).map((x) => x.id), ["f3"]);
 });

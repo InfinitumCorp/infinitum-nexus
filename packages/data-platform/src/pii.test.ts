@@ -633,3 +633,8 @@ test("emails whose domain uses an ideographic, fullwidth or halfwidth full stop 
   assert.equal(redact("bob@example．com"), "<EMAIL>");
   assert.equal(redact("mail bob@mail｡example.com now"), "mail <EMAIL> now");
 });
+
+test("emails with an invisible format character inside the TLD are redacted", () => {
+  assert.equal(redact("bob@example.c​om"), "<EMAIL>");
+  assert.equal(redact("mail bob@example.co​.uk now"), "mail <EMAIL> now");
+});

@@ -1,0 +1,60 @@
+// © Infinitum Corporation®. All rights reserved.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { detectPii, redact } from "./pii.ts";
+
+const kinds = (s: string) => detectPii(s).map((f) => f.kind);
+
+test("detects email addresses with correct offsets", () => {
+  const s = "contact: jane.doe+x@example.co.uk now";
+  const [f] = detectPii(s);
+  assert.equal(f.kind, "email");
+  assert.equal(s.slice(f.start, f.end), "jane.doe+x@example.co.uk");
+});
+
+test("credit cards require a valid Luhn checksum", () => {
+  assert.deepEqual(kinds("4111 1111 1111 1111"), ["credit_card"]);
+  assert.deepEqual(kinds("4111-1111-1111-1112"), []);
+});
+
+test("IBAN requires a valid mod-97 checksum", () => {
+  assert.deepEqual(kinds("GB82 WEST 1234 5698 7654 32"), ["iban"]);
+  assert.ok(!kinds("GB82 WEST 1234 5698 7654 33").includes("iban"));
+});
+
+test("US SSN rejects reserved area/group/serial numbers", () => {
+  assert.deepEqual(kinds("123-45-6789"), ["us_ssn"]);
+  for (const bad of ["000-12-3456", "666-12-3456", "900-12-3456", "123-00-4567", "123-45-0000"]) {
+    assert.ok(!kinds(bad).includes("us_ssn"), bad);
+  }
+});
+
+test("IPv4 validates octet range and rejects leading zeros", () => {
+  assert.deepEqual(kinds("host 192.168.1.10"), ["ip_address"]);
+  assert.deepEqual(kinds("999.1.1.1"), []);
+  assert.deepEqual(kinds("01.2.3.4"), []);
+});
+
+test("detects full-form IPv6 and ethereum wallets", () => {
+  assert.deepEqual(kinds("2001:0db8:85a3:0000:0000:8a2e:0370:7334"), ["ip_address"]);
+  assert.deepEqual(kinds("0x" + "a".repeat(40)), ["crypto_wallet"]);
+});
+
+test("clean strings produce no findings and redact is identity", () => {
+  assert.deepEqual(detectPii("tool.search_v2"), []);
+  assert.equal(redact("tool.search_v2"), "tool.search_v2");
+  assert.equal(redact(""), "");
+});
+
+test("findings are sorted, non-overlapping, and redacted in place", () => {
+  const s = "a@b.com and 4111111111111111 end";
+  const f = detectPii(s);
+  assert.equal(f.length, 2);
+  assert.ok(f[0].end <= f[1].start);
+  assert.equal(redact(s), "<EMAIL> and <CREDIT_CARD> end");
+});
+
+test("repeated calls are stable (global regex lastIndex reset)", () => {
+  const s = "x@y.org";
+  assert.deepEqual(detectPii(s), detectPii(s));
+});

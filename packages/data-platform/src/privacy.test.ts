@@ -38,6 +38,14 @@ test("dpCountDistinct honours explicit groups and the budget", () => {
   assert.throws(() => dpCountDistinct(rows, { dataset: "d", budget, epsilon: 0.1, person: (r) => r.p, group: (r) => r.g }), /exhausted/);
 });
 
+test("dpCountDistinct rejects invalid maxGroupsPerPerson without spending budget", () => {
+  const budget = new PrivacyBudget(1);
+  for (const k of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon: 0.5, person: (r) => r.p, group: (r) => r.g, maxGroupsPerPerson: k }), /positive integer/);
+  }
+  assert.equal(budget.remaining("d"), 1);
+});
+
 test("laplace noise is finite and roughly centred", () => {
   let sum = 0;
   for (let i = 0; i < 2000; i++) {

@@ -57,6 +57,8 @@ export interface DpCountOptions<T> {
 /** Noisy count of distinct people per group. */
 export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string, number> {
   const k = o.maxGroupsPerPerson ?? 1;
+  // Validate before charging so a bad call never burns privacy budget.
+  if (!Number.isInteger(k) || k < 1) throw new Error("maxGroupsPerPerson must be a positive integer");
   o.budget.charge(o.dataset, o.epsilon);
   const perPerson = new Map<string, Set<string>>();
   for (const r of rows) {

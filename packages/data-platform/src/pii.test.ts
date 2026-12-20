@@ -551,3 +551,12 @@ test("IPv6 in brackets with port, trailing compression and assignment context; v
   assert.equal(redact("v1.2.3.4"), "v1.2.3.4");
   assert.equal(redact("1.2.3.4.5"), "1.2.3.4.5");
 });
+
+test("uppercase-hex IPv6, comma-adjacent emails, punctuated SSN, dotted phone and IPv4 with port", () => {
+  assert.equal(redact("2001:DB8::1"), "<IP_ADDRESS>");
+  assert.equal(redact("a@b.com,c@d.org"), "<EMAIL>,<EMAIL>");
+  assert.equal(redact("ssn:123-45-6789;"), "ssn:<US_SSN>;");
+  assert.equal(redact("555.123.4567"), "<PHONE>");
+  assert.equal(redact("1.2.3.4:8080"), "<IP_ADDRESS>:8080");
+  assert.equal(redact("card 4111-1111-1111-1111x"), "card 4111-1111-1111-1111x");
+});

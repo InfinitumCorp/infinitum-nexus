@@ -32,6 +32,21 @@ test("rejects unsigned, badly signed, stale and replayed requests", async () => 
   assert.equal((await k.platform.gateway.ingest(h, body)).status, 409);
 });
 
+test("rejects future-dated and non-integer timestamps and a signature replayed with another body", async () => {
+  const k = kit();
+  const body = JSON.stringify({ events: [{ ...base, event_id: "e1" }] });
+  // Future timestamps outside the window are as invalid as stale ones.
+  assert.equal((await k.platform.gateway.ingest(signedHeaders("key_cloud", TEST_SECRET, body, Date.now() + 3_600_000), body)).status, 401);
+  // A fractional timestamp can never match the signed integer.
+  const h = signedHeaders("key_cloud", TEST_SECRET, body);
+  assert.equal((await k.platform.gateway.ingest({ ...h, "x-infinitum-timestamp": `${h["x-infinitum-timestamp"]}.5` }, body)).status, 401);
+  // Reusing a valid signature with a different body fails authentication, not the replay check.
+  const other = JSON.stringify({ events: [{ ...base, event_id: "e2" }] });
+  assert.equal((await k.platform.gateway.ingest(h, other)).status, 401);
+  // The untouched original request is still accepted afterwards.
+  assert.equal((await k.platform.gateway.ingest(h, body)).status, 200);
+});
+
 test("clients cannot set server-only fields or send other products' events", async () => {
   const k = kit();
   const r = await post(k, [

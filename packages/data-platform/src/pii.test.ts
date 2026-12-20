@@ -581,3 +581,9 @@ test("IPv4 with trailing dot, CIDR and parentheses; leading-zero octets, short T
   assert.equal(redact("a@b.c"), "a@b.c");
   assert.equal(redact("1:2:3:4:5:6:7:8:9"), "1:2:3:4:5:6:7:8:9");
 });
+
+test("international phone: sentence-final dot and surrounding parentheses do not leak digits or eat punctuation", () => {
+  assert.equal(redact("call +44 20 7946 0958."), "call <PHONE>.");
+  assert.equal(redact("(+44 20 7946 0958)"), "(<PHONE>)");
+  assert.equal(redact("tel +1 (415) 555-2671"), "tel <PHONE>");
+});

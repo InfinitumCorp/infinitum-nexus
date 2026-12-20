@@ -347,3 +347,10 @@ test("long runs of digit groups stay fast and still find a trailing card", () =>
   assert.equal(redact("a@b.com " + "9 ".repeat(2000) + "x"), "<EMAIL> " + redact("9 ".repeat(2000) + "x"));
   assert.ok(Date.now() - t < 5000);
 });
+
+test("redact is idempotent: placeholders are not re-detected as personal data", () => {
+  const s = "a@b.com 4111 1111 1111 1111 123-45-6789 10.0.0.1 2001:db8::1 +44 20 7946 0958 GB82 WEST 1234 5698 7654 32";
+  const once = redact(s);
+  assert.equal(detectPii(s).length, 7);
+  assert.equal(redact(once), once);
+});

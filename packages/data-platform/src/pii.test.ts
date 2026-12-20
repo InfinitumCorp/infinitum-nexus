@@ -160,3 +160,8 @@ test("space-separated SSNs are detected; mixed separators are not", () => {
   assert.deepEqual(kinds("123 45-6789"), []);
   assert.deepEqual(kinds("000 12 3456"), []);
 });
+
+test("digit runs longer than E.164 allows are not phone numbers", () => {
+  assert.deepEqual(kinds("id 1234567890123456"), []);
+  assert.deepEqual(kinds("tel 555-123-4567"), ["phone"]);
+});

@@ -165,3 +165,10 @@ test("digit runs longer than E.164 allows are not phone numbers", () => {
   assert.deepEqual(kinds("id 1234567890123456"), []);
   assert.deepEqual(kinds("tel 555-123-4567"), ["phone"]);
 });
+
+test("bare 12+ digit runs (epoch ms, build ids) are not phones; separated or + numbers still are", () => {
+  assert.deepEqual(kinds("ts 1700000000000"), []);
+  assert.deepEqual(kinds("build 20240105123045"), []);
+  assert.deepEqual(kinds("tel 07911123456"), ["phone"]);
+  assert.deepEqual(kinds("tel +447911123456"), ["phone"]);
+});

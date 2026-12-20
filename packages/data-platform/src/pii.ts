@@ -113,7 +113,7 @@ const RECOGNIZERS: Recognizer[] = [
       return n >= 8 && n <= 15;
     },
   },
-  { kind: "phone", re: /(?<![\w.]|\w-)(?:\(\d{2,4}\)|\+?\d{1,3}[ .-]?\(?\d{2,4}\)?)[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g, validate: (m) => m.replace(/\D/g, "").length <= 15 }, // E.164 caps at 15 digits; longer runs are ids
+  { kind: "phone", re: /(?<![\w.]|\w-)(?:\(\d{2,4}\)|\+?\d{1,3}[ .-]?\(?\d{2,4}\)?)[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g, validate: (m) => { const n = m.replace(/\D/g, "").length; return n <= 15 && !(/^\d+$/.test(m) && n > 11); } }, // E.164 caps at 15 digits; longer runs are ids; bare 12+ digit runs are timestamps/ids
 ];
 
 export function detectPii(value: string): PiiFinding[] {

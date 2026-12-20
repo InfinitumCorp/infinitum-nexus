@@ -645,3 +645,10 @@ test("emails with special characters in the local part are redacted whole", () =
   }
   assert.equal(redact("mail a!b@x.com now"), "mail <EMAIL> now");
 });
+
+test("emails with & in the local part are redacted whole", () => {
+  for (const local of ["a&b"]) {
+    assert.equal(redact(`${local}@example.com`), "<EMAIL>");
+  }
+  assert.equal(redact("mail a&b@x.com now"), "mail <EMAIL> now");
+});

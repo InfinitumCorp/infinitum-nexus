@@ -75,17 +75,21 @@ export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string,
   const counts = new Map<string, number>();
   for (const g of o.groups ?? []) counts.set(g, 0);
   for (const s of perPerson.values()) for (const g of s) counts.set(g, (counts.get(g) ?? 0) + 1);
-  // Charge only after caller callbacks succeeded; a throwing person()/group() must not burn budget.
-  o.budget.charge(o.dataset, o.epsilon);
+  if (!(o.epsilon > 0) || !Number.isFinite(o.epsilon)) throw new Error("epsilon must be positive and finite");
+  // Draw and validate all noise before charging: a faulty noise function must not burn budget
+  // for a release that never happens. Nothing is released until the charge succeeds.
   const noise = o.noise ?? laplace;
   const scale = k / o.epsilon;
-  const out = new Map<string, number>();
+  const noisy: [string, number][] = [];
   for (const [g, c] of counts) {
     const n = noise(scale);
     // A non-finite draw would either leak an infinite count or silently drop the group.
     if (!Number.isFinite(n)) throw new Error("noise function returned a non-finite value");
-    const v = Math.round(c + n);
-    if (v >= threshold) out.set(g, v);
+    noisy.push([g, Math.round(c + n)]);
   }
+  // Charge only after caller callbacks and noise succeeded.
+  o.budget.charge(o.dataset, o.epsilon);
+  const out = new Map<string, number>();
+  for (const [g, v] of noisy) if (v >= threshold) out.set(g, v);
   return out;
 }

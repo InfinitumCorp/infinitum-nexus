@@ -118,3 +118,12 @@ test("dpCountDistinct rejects a non-finite noise draw instead of releasing it", 
     );
   }
 });
+
+test("dpCountDistinct does not spend budget when the noise function misbehaves", () => {
+  const budget = new PrivacyBudget(1);
+  assert.throws(
+    () => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon: 0.5, person: (r) => r.p, group: (r) => r.g, threshold: 0, noise: () => Number.NaN }),
+    /non-finite/,
+  );
+  assert.equal(budget.remaining("d"), 1);
+});

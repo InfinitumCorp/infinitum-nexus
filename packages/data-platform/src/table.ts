@@ -138,6 +138,11 @@ export class Table {
     return { path, rows: rows.length, partition, file_format: "ndjson" };
   }
 
+  /** Deletes data files written by an attempt that never committed, so retries do not leak them. */
+  private async discard(paths: string[]): Promise<void> {
+    for (const p of paths) await this.store.delete(p).catch(() => undefined);
+  }
+
   /** Appends rows grouped by partition (for example `product=cumulus-cloud/date=2026-11-12`). */
   append(rows: Row[], partitionOf: (row: Row) => string): Promise<Snapshot | null> {
     return this.exclusive(async () => {
@@ -153,7 +158,12 @@ export class Table {
       const meta = await this.loadForCommit();
       const parent = this.current(meta);
       const added: DataFile[] = [];
-      for (const [p, g] of groups) added.push(await this.writeFile(p, g));
+      try {
+        for (const [p, g] of groups) added.push(await this.writeFile(p, g));
+      } catch (e) {
+        await this.discard(added.map((f) => f.path));
+        throw e;
+      }
       const snap: Snapshot = {
         snapshot_id: randomUUID(),
         parent_id: parent?.snapshot_id ?? null,
@@ -165,7 +175,12 @@ export class Table {
       meta.last_sequence += 1;
       meta.snapshots.push(snap);
       meta.current_snapshot_id = snap.snapshot_id;
-      await this.commit(meta);
+      try {
+        await this.commit(meta);
+      } catch (e) {
+        await this.discard(added.map((f) => f.path));
+        throw e;
+      }
       return snap;
     });
   }
@@ -190,15 +205,25 @@ export class Table {
       if (!snap) return 0;
       let removed = 0;
       const kept: DataFile[] = [];
-      for (const f of snap.data_files) {
-        const rows = await this.readFile(f);
-        const survivors = rows.filter((r) => !predicate(r));
-        if (survivors.length === rows.length) {
-          kept.push(f);
-          continue;
+      const written: string[] = [];
+      try {
+        for (const f of snap.data_files) {
+          const rows = await this.readFile(f);
+          const survivors = rows.filter((r) => !predicate(r));
+          if (survivors.length === rows.length) {
+            kept.push(f);
+            continue;
+          }
+          removed += rows.length - survivors.length;
+          if (survivors.length) {
+            const nf = await this.writeFile(f.partition, survivors);
+            written.push(nf.path);
+            kept.push(nf);
+          }
         }
-        removed += rows.length - survivors.length;
-        if (survivors.length) kept.push(await this.writeFile(f.partition, survivors));
+      } catch (e) {
+        await this.discard(written);
+        throw e;
       }
       if (removed === 0) return 0;
       const next: Snapshot = {
@@ -215,7 +240,12 @@ export class Table {
       meta.last_sequence += 1;
       meta.snapshots = [next];
       meta.current_snapshot_id = next.snapshot_id;
-      await this.commit(meta);
+      try {
+        await this.commit(meta);
+      } catch (e) {
+        await this.discard(written);
+        throw e;
+      }
       for (const p of orphans) await this.store.delete(p);
       return removed;
     });
@@ -234,7 +264,12 @@ export class Table {
       }
       const meta = await this.loadForCommit();
       const files: DataFile[] = [];
-      for (const [p, g] of groups) files.push(await this.writeFile(p, g));
+      try {
+        for (const [p, g] of groups) files.push(await this.writeFile(p, g));
+      } catch (e) {
+        await this.discard(files.map((f) => f.path));
+        throw e;
+      }
       const old = new Set<string>();
       for (const s of meta.snapshots) for (const f of s.data_files) old.add(f.path);
       const snap: Snapshot = {
@@ -248,7 +283,12 @@ export class Table {
       meta.last_sequence += 1;
       meta.snapshots = [snap];
       meta.current_snapshot_id = snap.snapshot_id;
-      await this.commit(meta);
+      try {
+        await this.commit(meta);
+      } catch (e) {
+        await this.discard(files.map((f) => f.path));
+        throw e;
+      }
       for (const p of old) await this.store.delete(p);
     });
   }

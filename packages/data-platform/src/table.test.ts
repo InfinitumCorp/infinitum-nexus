@@ -28,3 +28,22 @@ test("overwrite replaces rows and deleteWhere purges history", async () => {
   assert.deepEqual(await t.scan(), [{ p: "k=b", v: 4 }]);
   assert.equal((await t.metadata()).snapshots.length, 1);
 });
+
+test("failed commits do not leak data files", async () => {
+  const store = new MemoryObjectStore();
+  const t = new Table(store, "curated/things");
+  await t.append([{ p: "k=a", v: 1 }, { p: "k=b", v: 2 }], part);
+  const before = await store.list("");
+  let fail = true;
+  const realPutIf = store.putIf.bind(store);
+  store.putIf = async (k, b, e) => {
+    if (fail) throw new Error("commit boom");
+    return realPutIf(k, b, e);
+  };
+  await assert.rejects(t.append([{ p: "k=c", v: 3 }], part), /commit boom/);
+  await assert.rejects(t.overwrite([{ p: "k=d", v: 4 }], part, "rebuild"), /commit boom/);
+  await assert.rejects(t.deleteWhere((r) => r.v === 1, "gdpr"), /commit boom/);
+  assert.deepEqual(await store.list(""), before);
+  fail = false;
+  assert.equal((await t.scan()).length, 2);
+});

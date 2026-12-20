@@ -75,7 +75,7 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "ip_address", re: /(?<![\w:])::[fF]{4}:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(7)) }, // IPv4-mapped
   { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*?(?<=:)(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv6EmbeddedV4Ok(m.replace(/%.*$/, "")) }, // e.g. 64:ff9b::1.2.3.4
   { kind: "ip_address", re: /(?<![\w:])(?:[0-9a-fA-F]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(m.lastIndexOf(":") + 1)) }, // full form with IPv4 tail
-  { kind: "ip_address", re: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, validate: ipv4Ok },
+  { kind: "ip_address", re: /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}\b(?!\.\d)/g, validate: ipv4Ok },
   { kind: "ip_address", re: /(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])(?:%[\w-]+)?/g },
   { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*(?![\w:])(?:%[\w-]+)?/g, validate: (m) => ipv6CompressedOk(m.replace(/%.*$/, "")) },
   { kind: "crypto_wallet", re: /\b(?:0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g },
@@ -87,7 +87,7 @@ const RECOGNIZERS: Recognizer[] = [
       return n >= 8 && n <= 15;
     },
   },
-  { kind: "phone", re: /(?<![\w.])\+?\d{1,3}[ .-]?\(?\d{2,4}\)?[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g },
+  { kind: "phone", re: /(?<![\w.]|\w-)\+?\d{1,3}[ .-]?\(?\d{2,4}\)?[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g },
 ];
 
 export function detectPii(value: string): PiiFinding[] {

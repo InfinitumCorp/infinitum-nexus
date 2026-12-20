@@ -108,3 +108,10 @@ test("IPv6 boundaries: brackets, ports, punctuation, case; rejects invalid octet
   assert.equal(redact("x::ffff:999.1.1.1"), "x::ffff:999.1.1.1");
   assert.equal(redact("1:2:3:4:5:6:7:8::"), "1:2:3:4:5:6:7:8::");
 });
+
+test("no partial redaction of dotted versions or UUID tails", () => {
+  assert.equal(redact("v1.2.3.4.5"), "v1.2.3.4.5");
+  assert.equal(redact("ip 1.2.3.4."), "ip <IP_ADDRESS>.");
+  assert.equal(redact("uuid 123e4567-e89b-12d3-a456-426614174000"), "uuid 123e4567-e89b-12d3-a456-426614174000");
+  assert.equal(redact("415-555-2671"), "<PHONE>");
+});

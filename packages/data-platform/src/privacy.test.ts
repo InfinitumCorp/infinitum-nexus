@@ -109,3 +109,12 @@ test("dpCountDistinct rejects invalid epsilon without spending budget or invokin
   assert.equal(noiseCalls, 0);
   assert.equal(budget.remaining("d"), 1);
 });
+
+test("dpCountDistinct rejects a non-finite noise draw instead of releasing it", () => {
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget: new PrivacyBudget(1), epsilon: 1, person: (r) => r.p, group: (r) => r.g, threshold: 0, noise: () => bad }),
+      /non-finite/,
+    );
+  }
+});

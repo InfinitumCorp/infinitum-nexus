@@ -81,7 +81,10 @@ export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string,
   const scale = k / o.epsilon;
   const out = new Map<string, number>();
   for (const [g, c] of counts) {
-    const v = Math.round(c + noise(scale));
+    const n = noise(scale);
+    // A non-finite draw would either leak an infinite count or silently drop the group.
+    if (!Number.isFinite(n)) throw new Error("noise function returned a non-finite value");
+    const v = Math.round(c + n);
     if (v >= threshold) out.set(g, v);
   }
   return out;

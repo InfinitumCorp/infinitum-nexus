@@ -617,3 +617,8 @@ test("emails with a trailing or doubled apostrophe in the local part are redacte
   assert.equal(redact("a''b@example.com"), "<EMAIL>");
   assert.equal(redact("'a@b.com'"), "'<EMAIL>'");
 });
+
+test("emails whose domain contains an underscore are redacted whole", () => {
+  assert.equal(redact("a@sub_domain.example.com"), "<EMAIL>");
+  assert.equal(redact("mail a@b_c.com now"), "mail <EMAIL> now");
+});

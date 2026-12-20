@@ -218,3 +218,17 @@ test("works against a real HTTP server", async () => {
     server.close();
   }
 });
+
+test("retry options must be finite non-negative numbers (NaN would retry forever)", () => {
+  for (const k of ["maxRetries", "baseDelayMs", "maxRetryAfterSeconds"]) {
+    for (const bad of [Number.NaN, -1, Infinity]) {
+      assert.throws(
+        () => new PlatformClient({ baseUrl: "https://data-api.example.com", productToken: TOKEN, [k]: bad }),
+        new RegExp(`${k} must be`),
+      );
+    }
+  }
+  assert.doesNotThrow(
+    () => new PlatformClient({ baseUrl: "https://data-api.example.com", productToken: TOKEN, maxRetries: 0, baseDelayMs: undefined }),
+  );
+});

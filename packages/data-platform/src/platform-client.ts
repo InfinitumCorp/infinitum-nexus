@@ -283,6 +283,12 @@ export class PlatformClient {
     if (!options.productToken || options.productToken.length < 32) {
       throw new Error("productToken must be the product's gateway token (32+ characters)");
     }
+    for (const k of ["maxRetries", "baseDelayMs", "maxRetryAfterSeconds"] as const) {
+      const v = options[k];
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
+        throw new Error(`${k} must be a finite number >= 0`);
+      }
+    }
     this.base = base;
     this.o = {
       productToken: options.productToken,

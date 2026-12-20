@@ -177,3 +177,10 @@ test("OntologySnapshotStore uses compare-and-swap so concurrent writers cannot o
   await b.save(fresh);
   await b.save(fresh);
 });
+
+test("findObjects/traverse treat NaN limit and offset as defaults, not unbounded or empty", () => {
+  const o = seeded();
+  const base = findObjects(o, u1, {});
+  assert.deepEqual(findObjects(o, u1, { limit: NaN, offset: NaN }), base);
+  assert.deepEqual(traverse(o, u1, "Dataset:srv", 3, { direction: "out", limit: NaN }), traverse(o, u1, "Dataset:srv", 3, { direction: "out" }));
+});

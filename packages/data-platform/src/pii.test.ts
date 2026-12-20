@@ -365,3 +365,8 @@ test("short Luhn-valid digit runs are only cards for plausible issuers", () => {
   assert.equal(redact("id 1234567890123456785"), "id 1234567890123456785"); // 19-digit, leading 1
   assert.equal(redact("6212345678901234569"), "<CREDIT_CARD>"); // 19-digit UnionPay
 });
+
+test("skips Luhn-valid 16-digit ids without a card issuer prefix", () => {
+  assert.equal(kinds("id 1000000000000008").includes("credit_card"), false);
+  assert.equal(kinds("card 4111111111111111").includes("credit_card"), true);
+});

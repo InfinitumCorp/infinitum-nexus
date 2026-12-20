@@ -282,3 +282,10 @@ test("back-to-back cards, one-letter TLD, mixed SSN separators and lowercase IBA
   assert.equal(redact("iban gb82west12345698765432"), "iban <IBAN>");
   assert.equal(redact("de89370400440532013000x"), "de89370400440532013000x"); // trailing word char blocks the IBAN
 });
+
+test("IBAN followed by a short word is still redacted", () => {
+  assert.equal(redact("pay BE68 5390 0754 7034 now"), "pay <IBAN> now");
+  assert.equal(redact("BE68 5390 0754 7034 abcd"), "<IBAN> abcd");
+  assert.equal(redact("BE68539007547034 next"), "<IBAN> next");
+  assert.equal(redact("BE68 5390 0754 7035 next"), "BE68 5390 0754 7035 next"); // bad checksum stays
+});

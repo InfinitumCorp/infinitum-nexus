@@ -50,6 +50,24 @@ function findCards(value: string): Array<[number, number]> {
   return out;
 }
 
+/** IBANs: the greedy match can swallow a trailing short word ("BE68 5390 0754 7034 next"); trim tokens until the checksum holds. */
+function findIbans(value: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const m of value.matchAll(/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/gi)) {
+    const start = m.index ?? 0;
+    const text = m[0];
+    const ends = [text.length];
+    for (let k = text.length - 1; k > 0; k--) if (text[k] === " ") ends.push(k);
+    for (const e of ends) {
+      if (ibanOk(text.slice(0, e))) {
+        out.push([start, start + e]);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 function luhn(digits: string): boolean {
   const d = digits.replace(/\D/g, "");
   if (d.length < 13 || d.length > 19) return false;
@@ -151,7 +169,7 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "email", re: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.(?:xn--[a-z0-9-]{2,}|\p{L}{2,})(?![\p{L}\p{N}-])/giu }, // unicode-aware; punycode TLDs: "joé@example.com", "user@bücher.de"
   { kind: "credit_card", re: /(?!)/g, find: findCards },
   { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}([- ])(?!00)\d{2}\1(?!0000)\d{4}\b/g },
-  { kind: "iban", re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/gi, validate: ibanOk },
+  { kind: "iban", re: /(?!)/g, find: findIbans },
   { kind: "ip_address", re: /(?<![\w:])::[fF]{4}:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(7)) }, // IPv4-mapped
   { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*?(?<=:)(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv6EmbeddedV4Ok(m.replace(/%.*$/, "")) }, // e.g. 64:ff9b::1.2.3.4
   { kind: "ip_address", re: /(?<![\w:])(?:[0-9a-fA-F]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(m.lastIndexOf(":") + 1)) }, // full form with IPv4 tail

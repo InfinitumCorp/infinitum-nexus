@@ -113,7 +113,7 @@ const RECOGNIZERS: Recognizer[] = [
       return n >= 8 && n <= 15;
     },
   },
-  { kind: "phone", re: /(?<![\w.]|\w-)\+?\d{1,3}[ .-]?\(?\d{2,4}\)?[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g },
+  { kind: "phone", re: /(?<![\w.]|\w-)(?:\(\d{2,4}\)|\+?\d{1,3}[ .-]?\(?\d{2,4}\)?)[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g },
 ];
 
 export function detectPii(value: string): PiiFinding[] {

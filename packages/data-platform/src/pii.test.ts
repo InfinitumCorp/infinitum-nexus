@@ -144,3 +144,7 @@ test("lowercase IBAN is detected (mod-97 still validates)", () => {
   assert.equal(redact("iban gb82 west 1234 5698 7654 32"), "iban <IBAN>");
   assert.deepEqual(kinds("gb83 west 1234 5698 7654 32"), []); // bad checksum
 });
+
+test("redacts parenthesised area codes including the opening bracket", () => {
+  assert.equal(redact("call (555) 123-4567 now"), "call <PHONE> now");
+});

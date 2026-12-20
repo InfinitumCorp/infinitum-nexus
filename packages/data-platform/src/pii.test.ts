@@ -78,3 +78,8 @@ test("detects internationally grouped phone numbers, not short or dotted-version
 test("redacts the whole IPv4-mapped IPv6 address, including the ::ffff: prefix", () => {
   assert.equal(redact("from ::ffff:192.168.1.1 ok"), "from <IP_ADDRESS> ok");
 });
+
+test("redacts the whole IPv6 address with an embedded IPv4 tail, not just the IPv4 part", () => {
+  assert.equal(redact("nat64 64:ff9b::192.0.2.33 ok"), "nat64 <IP_ADDRESS> ok");
+  assert.equal(redact("::1.2.3.4"), "<IP_ADDRESS>");
+});

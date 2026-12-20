@@ -61,12 +61,19 @@ function ipv6CompressedOk(s: string): boolean {
   return groups.length >= 1 && groups.length <= 7 && groups.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g));
 }
 
+/** Compressed IPv6 ending in a dotted IPv4 (the IPv4 part counts as two groups). */
+function ipv6EmbeddedV4Ok(s: string): boolean {
+  const i = s.lastIndexOf(":");
+  return ipv4Ok(s.slice(i + 1)) && ipv6CompressedOk(s.slice(0, i + 1) + "0:0");
+}
+
 const RECOGNIZERS: Recognizer[] = [
   { kind: "email", re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
   { kind: "credit_card", re: /\b(?:\d[ -]?){12,18}\d\b/g, validate: luhn },
   { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
   { kind: "iban", re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: ibanOk },
   { kind: "ip_address", re: /(?<![\w:])::[fF]{4}:(?:\d{1,3}\.){3}\d{1,3}\b/g, validate: (m) => ipv4Ok(m.slice(7)) }, // IPv4-mapped
+  { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*?(?<=:)(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])/g, validate: ipv6EmbeddedV4Ok }, // e.g. 64:ff9b::1.2.3.4
   { kind: "ip_address", re: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, validate: ipv4Ok },
   { kind: "ip_address", re: /\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b/g },
   { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*(?![\w:])/g, validate: ipv6CompressedOk },

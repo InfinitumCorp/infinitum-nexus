@@ -183,6 +183,7 @@ test("legacy bitcoin addresses require a valid Base58Check checksum", () => {
   assert.deepEqual(kinds("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"), ["crypto_wallet"]);
   assert.deepEqual(kinds("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"), ["crypto_wallet"]);
   assert.deepEqual(kinds("1abcdefghijkmnopqrstuvwxyzABC"), []); // right shape, bad checksum
+  assert.deepEqual(kinds("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"), ["crypto_wallet"]); // valid mainnet P2SH
   assert.deepEqual(kinds("3Rfn4GfvduqGcwBJYkroNE8MjqydujkVGZ"), []); // valid Base58Check but non-mainnet version byte
   assert.deepEqual(kinds("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3"), []); // one char off
 });

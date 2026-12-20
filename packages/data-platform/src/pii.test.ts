@@ -311,3 +311,12 @@ test("punctuation-adjacent values, CIDR suffix, version prefix and ranges of IPs
   assert.equal(redact("123e4567-e89b-12d3-a456-426614174000"), "123e4567-e89b-12d3-a456-426614174000"); // UUID
   assert.equal(redact("tel +1-415-555-2671, +44 20 7946 0958"), "tel <PHONE>, <PHONE>");
 });
+
+test("dashed cards, sentence-final SSN, multiline emails, IP with port and IP lists", () => {
+  assert.equal(redact("4111-1111-1111-1111"), "<CREDIT_CARD>");
+  assert.equal(redact("ssn 123-45-6789."), "ssn <US_SSN>.");
+  assert.equal(redact("a@b.com\nc@d.com"), "<EMAIL>\n<EMAIL>");
+  assert.equal(redact("jo@x.museum"), "<EMAIL>");
+  assert.equal(redact("1.2.3.4:8080"), "<IP_ADDRESS>:8080");
+  assert.equal(redact("ip 10.0.0.1, 10.0.0.2"), "ip <IP_ADDRESS>, <IP_ADDRESS>");
+});

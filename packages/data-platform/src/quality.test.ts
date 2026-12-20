@@ -94,3 +94,10 @@ test("range with a NaN bound fails instead of silently passing", () => {
     assert.equal(r.ok, false);
   }
 });
+
+test("uniqueness does not throw on bigint nested inside array/object values", () => {
+  const c = { kind: "uniqueness", columns: ["a"] } as const;
+  const rows = [{ a: [1n] }, { a: [1n] }, { a: { x: 2n } }];
+  const r = runChecks("d", rows, [c]);
+  assert.equal(r.results[0]!.metric, 1);
+});

@@ -41,7 +41,8 @@ function keyPart(v: unknown): string {
   if (typeof v === "bigint") return `b${v}`;
   if (typeof v === "number") return `n${Object.is(v, -0) ? 0 : v}`;
   if (v instanceof Date) return `d${v.getTime()}`;
-  return `j${JSON.stringify(v) ?? String(v)}`;
+  // Nested bigints (e.g. inside arrays/objects) would make JSON.stringify throw, so tag them.
+  return `j${JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `b${x}` : x)) ?? String(v)}`;
 }
 
 function present(v: unknown): boolean {

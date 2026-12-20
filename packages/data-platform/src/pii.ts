@@ -98,8 +98,31 @@ function base58CheckOk(s: string): boolean {
   return buf.subarray(21).equals(sum.subarray(0, 4));
 }
 
+/** BIP-173 bech32 / BIP-350 bech32m checksum for `bc1...` addresses (single-case only). */
+function bech32Ok(s: string): boolean {
+  if (s !== s.toLowerCase() && s !== s.toUpperCase()) return false;
+  const v = s.toLowerCase();
+  const charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+  const gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  const values = [3, 3, 0, 2, 3]; // hrp "bc" expanded
+  for (const ch of v.slice(3)) {
+    const i = charset.indexOf(ch);
+    if (i < 0) return false;
+    values.push(i);
+  }
+  let chk = 1;
+  for (const x of values) {
+    const top = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ x;
+    for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= gen[i]!;
+  }
+  return chk === 1 || chk === 0x2bc830a3;
+}
+
 function cryptoWalletOk(m: string): boolean {
-  return /^[13]/.test(m) ? base58CheckOk(m) : true; // 0x / bech32 forms keep the shape-only check
+  if (/^[13]/.test(m)) return base58CheckOk(m);
+  if (/^bc1/i.test(m)) return bech32Ok(m);
+  return true; // 0x keeps the shape-only check
 }
 
 function ipv4Ok(s: string): boolean {

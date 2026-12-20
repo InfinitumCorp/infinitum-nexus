@@ -185,3 +185,9 @@ test("legacy bitcoin addresses require a valid Base58Check checksum", () => {
   assert.deepEqual(kinds("1abcdefghijkmnopqrstuvwxyzABC"), []); // right shape, bad checksum
   assert.deepEqual(kinds("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3"), []); // one char off
 });
+
+test("validates bech32 checksum for bc1 wallets", () => {
+  assert.deepEqual(kinds("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), ["crypto_wallet"]);
+  assert.deepEqual(kinds("bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0"), ["crypto_wallet"]); // bech32m (taproot)
+  assert.deepEqual(kinds("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdp"), []); // bad checksum
+});

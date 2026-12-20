@@ -35,6 +35,15 @@ function toTime(v: unknown): number {
   return Date.parse(String(v ?? ""));
 }
 
+/** Type-tagged key part: JSON.stringify throws on bigint and collapses undefined/NaN/Infinity into null. */
+function keyPart(v: unknown): string {
+  if (v === undefined) return "u";
+  if (typeof v === "bigint") return `b${v}`;
+  if (typeof v === "number") return `n${Object.is(v, -0) ? 0 : v}`;
+  if (v instanceof Date) return `d${v.getTime()}`;
+  return `j${JSON.stringify(v) ?? String(v)}`;
+}
+
 function present(v: unknown): boolean {
   return v !== null && v !== undefined && v !== "";
 }
@@ -49,7 +58,7 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
         break;
       }
       case "uniqueness": {
-        const keys = rows.map((r) => JSON.stringify(c.columns.map((col) => r[col])));
+        const keys = rows.map((r) => JSON.stringify(c.columns.map((col) => keyPart(r[col]))));
         const dupes = keys.length - new Set(keys).size;
         results.push({ check: c, ok: dupes === 0, metric: dupes, message: `${dupes} duplicate ${c.columns.join("+")}` });
         break;

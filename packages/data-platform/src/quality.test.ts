@@ -42,6 +42,13 @@ test("uniqueness counts duplicate composite keys", () => {
   assert.equal(r.results[0]!.metric, 1);
 });
 
+test("uniqueness handles bigint and keeps null/undefined/NaN distinct", () => {
+  const c = { kind: "uniqueness", columns: ["a"] } as const;
+  const distinct = [{ a: null }, {}, { a: Number.NaN }, { a: 1n }, { a: 1 }, { a: "1" }];
+  assert.equal(runChecks("d", distinct, [c], now).ok, true);
+  assert.equal(runChecks("d", [{ a: 1n }, { a: 1n }], [c], now).results[0]!.metric, 1);
+});
+
 test("range flags out-of-bound and non-finite numbers, ignores non-numeric values", () => {
   const c = { kind: "range", column: "v", min: 0, max: 10 } as const;
   assert.equal(runChecks("d", [{ v: 0 }, { v: 10 }, { v: "x" }, { v: null }], [c], now).ok, true);

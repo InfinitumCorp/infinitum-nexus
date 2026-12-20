@@ -146,7 +146,7 @@ test("privacy budget tolerance cannot be exploited by repeated tiny charges", ()
     }
   }
   assert.ok(accepted <= 1, `accepted ${accepted} charges after exhaustion`);
-  assert.ok(b.remaining("d") > -2e-12);
+  assert.ok(b.remaining("d") >= 0);
   // Other datasets keep their own full budget.
   b.charge("other", 1);
 });

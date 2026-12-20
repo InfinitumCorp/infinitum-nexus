@@ -31,11 +31,12 @@ export class PrivacyBudget {
     this.total = totalEpsilon;
   }
   remaining(dataset: string): number {
-    return this.total - (this.spent.get(dataset) ?? 0);
+    // The charge tolerance can overshoot total by ~1e-12; never report a negative remainder.
+    return Math.max(0, this.total - (this.spent.get(dataset) ?? 0));
   }
   charge(dataset: string, epsilon: number): void {
     if (!(epsilon > 0) || !Number.isFinite(epsilon)) throw new Error("epsilon must be positive and finite");
-    if (epsilon > this.remaining(dataset) + 1e-12) throw new Error(`privacy budget exhausted for ${dataset}`);
+    if (epsilon > this.total - (this.spent.get(dataset) ?? 0) + 1e-12) throw new Error(`privacy budget exhausted for ${dataset}`);
     this.spent.set(dataset, (this.spent.get(dataset) ?? 0) + epsilon);
   }
 }

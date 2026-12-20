@@ -13,6 +13,7 @@ test("privacy budget refuses over-spend and bad inputs", () => {
   const b = new PrivacyBudget(1);
   assert.throws(() => b.charge("d", 0), /positive/);
   assert.throws(() => b.charge("d", Number.NaN), /positive/);
+  assert.throws(() => b.charge("d", Number.POSITIVE_INFINITY), /positive and finite/);
   b.charge("d", 0.6);
   assert.ok(Math.abs(b.remaining("d") - 0.4) < 1e-9);
   assert.throws(() => b.charge("d", 0.5), /exhausted/);

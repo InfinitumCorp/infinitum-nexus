@@ -32,7 +32,7 @@ export class PrivacyBudget {
     return this.total - (this.spent.get(dataset) ?? 0);
   }
   charge(dataset: string, epsilon: number): void {
-    if (!(epsilon > 0)) throw new Error("epsilon must be positive");
+    if (!(epsilon > 0) || !Number.isFinite(epsilon)) throw new Error("epsilon must be positive and finite");
     if (epsilon > this.remaining(dataset) + 1e-12) throw new Error(`privacy budget exhausted for ${dataset}`);
     this.spent.set(dataset, (this.spent.get(dataset) ?? 0) + epsilon);
   }

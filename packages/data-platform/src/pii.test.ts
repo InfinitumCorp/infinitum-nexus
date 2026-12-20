@@ -447,3 +447,14 @@ test("findings from later recognizers insert in position order, and earlier reco
   // an IPv4-shaped label inside an email domain is claimed by the email, not re-reported as an IP
   assert.deepEqual(kinds("x@1.2.3.4.example.com"), ["email"]);
 });
+
+test("common formatting variants are redacted with trailing punctuation preserved", () => {
+  assert.equal(redact("card 4111-1111-1111-1111"), "card <CREDIT_CARD>");
+  assert.equal(redact("iban DE89370400440532013000"), "iban <IBAN>");
+  assert.equal(redact("iban DE89 3704 0044 0532 0130 00"), "iban <IBAN>");
+  assert.equal(redact("ssn 123 45 6789"), "ssn <US_SSN>");
+  assert.equal(redact("ip fe80::1%eth0"), "ip <IP_ADDRESS>");
+  assert.equal(redact("mail John.Doe+tag@Example.COM."), "mail <EMAIL>.");
+  assert.equal(redact("call +1 (415) 555-2671"), "call <PHONE>");
+  assert.equal(redact("v1.2.3.4"), "v1.2.3.4"); // version string, not an address
+});

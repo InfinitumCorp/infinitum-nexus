@@ -199,16 +199,16 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "phone", re: /(?<![\w.]|\w-)(?:\(\d{2,4}\)|\+?\d{1,3}[ .-]?\(?\d{2,4}\)?)[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g, validate: (m) => { const n = m.replace(/\D/g, "").length; return n <= 15 && !(/^\d+$/.test(m) && n > 11); } }, // E.164 caps at 15 digits; longer runs are ids; bare 12+ digit runs are timestamps/ids
 ];
 
+/** Code points of the digit zero for common BMP decimal-digit scripts (each script is ten consecutive code points). */
+const DIGIT_ZEROS = [0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0xff10];
+
 /**
  * Folds non-ASCII decimal digits (fullwidth, Arabic-Indic, Devanagari, Thai, ...), Unicode space separators (NBSP, ideographic space, ...), Unicode
  * dashes/minus and fullwidth plus to ASCII. One UTF-16 unit each, so offsets into the original string stay valid.
  */
-/** Code points of the digit zero for common BMP decimal-digit scripts (each script is ten consecutive code points). */
-const DIGIT_ZEROS = [0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0x1040, 0xff10];
-
 function foldLookalikes(s: string): string {
   return s
-    .replace(/[\u0660-\u0669\u06f0-\u06f9\u07c0-\u07c9\u0966-\u096f\u09e6-\u09ef\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef\u0d66-\u0d6f\u0e50-\u0e59\u0ed0-\u0ed9\u1040-\u1049\uff10-\uff19]/g, (c) => String(c.charCodeAt(0) - DIGIT_ZEROS.findLast((z) => z <= c.charCodeAt(0))!))
+    .replace(/[\u0660-\u0669\u06f0-\u06f9\u07c0-\u07c9\u0966-\u096f\u09e6-\u09ef\u0a66-\u0a6f\u0ae6-\u0aef\u0b66-\u0b6f\u0be6-\u0bef\u0c66-\u0c6f\u0ce6-\u0cef\u0d66-\u0d6f\u0de6-\u0def\u0e50-\u0e59\u0ed0-\u0ed9\u0f20-\u0f29\u1040-\u1049\u1090-\u1099\u17e0-\u17e9\u1810-\u1819\uff10-\uff19]/g, (c) => String(c.charCodeAt(0) - DIGIT_ZEROS.findLast((z) => z <= c.charCodeAt(0))!))
     .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ")
     .replace(/[\u2010-\u2015\u2212\ufe63\uff0d]/g, "-")
     .replace(/\uff0b/g, "+");

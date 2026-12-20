@@ -693,3 +693,11 @@ test("Arabic-Indic, Devanagari and Thai digits are folded so cards and SSNs are 
   assert.equal(redact("ssn १२३-४५-६७८९"), "ssn <US_SSN>");
   assert.equal(redact("ssn ๑๒๓-๔๕-๖๗๘๙"), "ssn <US_SSN>");
 });
+
+test("Khmer, Tibetan, Mongolian, Sinhala and Myanmar Shan digits are folded", () => {
+  assert.equal(redact("ssn ១២៣-៤៥-៦៧៨៩"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ༡༢༣-༤༥-༦༧༨༩"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ᠑᠒᠓-᠔᠕-᠖᠗᠘᠙"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ෧෨෩-෪෫-෬෭෮෯"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ႑႒႓-႔႕-႖႗႘႙"), "ssn <US_SSN>");
+});

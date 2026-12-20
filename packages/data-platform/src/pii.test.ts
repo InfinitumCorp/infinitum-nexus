@@ -495,3 +495,13 @@ test("non-PII identifiers (MAC, UUID, timestamp, dotted version with 5 parts) ar
   assert.equal(redact("iban gb82 west 1234 5698 7654 32"), "iban <IBAN>");
   assert.equal(redact("IP [2001:db8::1]:443"), "IP [<IP_ADDRESS>]:443");
 });
+
+test("invalid IPv4 octets and over-long IPv6 are not flagged; newline-separated and punctuated PII is", () => {
+  assert.equal(redact("x 1.2.3.256"), "x 1.2.3.256");
+  assert.equal(redact("ip 999.1.1.1"), "ip 999.1.1.1");
+  assert.equal(redact("ip 1:2:3:4:5:6:7:8:9"), "ip 1:2:3:4:5:6:7:8:9");
+  assert.equal(redact("u@x.com\nv@y.com"), "<EMAIL>\n<EMAIL>");
+  assert.equal(redact("mail a@b.co.uk;"), "mail <EMAIL>;");
+  assert.equal(redact("card 4111-1111-1111-1111."), "card <CREDIT_CARD>.");
+  assert.equal(redact("ssn 123-45-6789"), "ssn <US_SSN>");
+});

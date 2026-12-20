@@ -458,3 +458,12 @@ test("common formatting variants are redacted with trailing punctuation preserve
   assert.equal(redact("call +1 (415) 555-2671"), "call <PHONE>");
   assert.equal(redact("v1.2.3.4"), "v1.2.3.4"); // version string, not an address
 });
+
+test("delimiters and URI schemes adjacent to PII do not hide or swallow it", () => {
+  assert.equal(redact("a@b.com,c@d.org"), "<EMAIL>,<EMAIL>");
+  assert.equal(redact("tel:+442079460958"), "tel:<PHONE>");
+  assert.equal(redact("ip [2001:db8::1]:443"), "ip [<IP_ADDRESS>]:443");
+  assert.equal(redact("2001:db8::1."), "<IP_ADDRESS>.");
+  assert.equal(redact("ip 10.0.0.1:8080"), "ip <IP_ADDRESS>:8080");
+  assert.equal(redact("version 1.2.3.4.5"), "version 1.2.3.4.5");
+});

@@ -132,3 +132,21 @@ test("laplace rejects negative and non-finite scales", () => {
   for (const s of [-1, Number.NaN, Number.POSITIVE_INFINITY]) assert.throws(() => laplace(s), /scale/);
   assert.equal(Math.abs(laplace(0)), 0);
 });
+
+test("privacy budget tolerance cannot be exploited by repeated tiny charges", () => {
+  const b = new PrivacyBudget(1);
+  b.charge("d", 1);
+  let accepted = 0;
+  for (let i = 0; i < 1000; i++) {
+    try {
+      b.charge("d", 1e-12);
+      accepted++;
+    } catch {
+      /* exhausted */
+    }
+  }
+  assert.ok(accepted <= 1, `accepted ${accepted} charges after exhaustion`);
+  assert.ok(b.remaining("d") > -2e-12);
+  // Other datasets keep their own full budget.
+  b.charge("other", 1);
+});

@@ -127,3 +127,8 @@ test("dpCountDistinct does not spend budget when the noise function misbehaves",
   );
   assert.equal(budget.remaining("d"), 1);
 });
+
+test("laplace rejects negative and non-finite scales", () => {
+  for (const s of [-1, Number.NaN, Number.POSITIVE_INFINITY]) assert.throws(() => laplace(s), /scale/);
+  assert.equal(Math.abs(laplace(0)), 0);
+});

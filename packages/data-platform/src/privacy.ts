@@ -17,6 +17,8 @@ function uniform(): number {
 }
 
 export function laplace(scale: number): number {
+  // A negative scale would mirror the noise; NaN/Infinity would poison or leak the count.
+  if (!(scale >= 0) || !Number.isFinite(scale)) throw new Error("scale must be non-negative and finite");
   const u = uniform() - 0.5;
   return -scale * Math.sign(u) * Math.log(1 - 2 * Math.abs(u));
 }

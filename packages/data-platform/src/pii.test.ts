@@ -148,3 +148,8 @@ test("lowercase IBAN is detected (mod-97 still validates)", () => {
 test("redacts parenthesised area codes including the opening bracket", () => {
   assert.equal(redact("call (555) 123-4567 now"), "call <PHONE> now");
 });
+
+test("emails with non-ASCII letters are detected whole", () => {
+  assert.equal(redact("contact joé@example.com now"), "contact <EMAIL> now");
+  assert.equal(redact("mail user@bücher.de."), "mail <EMAIL>.");
+});

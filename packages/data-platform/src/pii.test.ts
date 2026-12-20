@@ -359,4 +359,6 @@ test("short Luhn-valid digit runs are only cards for plausible issuers", () => {
   assert.equal(redact("order 20260101120000"), "order 20260101120000"); // timestamp that passes Luhn
   assert.equal(redact("4222222222222"), "<CREDIT_CARD>"); // 13-digit Visa
   assert.equal(redact("30569309025904"), "<CREDIT_CARD>"); // 14-digit Diners Club
+  assert.equal(redact("imei 490154203237518"), "imei 490154203237518"); // 15-digit Luhn-valid IMEI
+  assert.equal(redact("378282246310005"), "<CREDIT_CARD>"); // 15-digit Amex
 });

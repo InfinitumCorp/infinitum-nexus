@@ -87,6 +87,7 @@ function luhn(digits: string): boolean {
 function issuerPlausible(d: string): boolean {
   if (d.length === 13) return d[0] === "4";
   if (d.length === 14) return /^(?:30[0-5]|3[689])/.test(d);
+  if (d.length === 15) return /^(?:3[47]|2131|1800)/.test(d); // Amex, legacy JCB; Luhn-valid IMEIs are 15 digits too
   return true;
 }
 

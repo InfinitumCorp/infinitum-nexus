@@ -45,3 +45,25 @@ test("replay is idempotent and the owner's delete removes the file everywhere", 
   assert.equal(k.platform.ontology.raw("File", "file_1", TENANT), undefined);
   assert.equal((await k.platform.lakehouse.curatedFiles.scan()).length, 0);
 });
+
+test("file.version_added by the owner keeps readers and bumps version; non-owner is ignored", async () => {
+  const k = kit();
+  await upload(k, ALICE, 5);
+  await track(k, "file.shared", ALICE, { grantee_cid: BOB, role: "viewer" });
+  await track(k, "file.version_added", ALICE, { size_bytes: 9, version: 2 });
+  await track(k, "file.version_added", BOB, { size_bytes: 1000, version: 3 });
+  const f = k.platform.ontology.raw("File", "file_1", TENANT)!;
+  assert.equal(f.properties.size_bytes, 9);
+  assert.equal(f.properties.version, 2);
+  assert.deepEqual(new Set(f.readers), new Set([sub(k, ALICE), sub(k, BOB)]));
+});
+
+test("a non-owner cannot unshare, and events for unknown files are ignored", async () => {
+  const k = kit();
+  await upload(k, ALICE, 5);
+  await track(k, "file.shared", ALICE, { grantee_cid: BOB, role: "viewer" });
+  await track(k, "file.unshared", BOB, { grantee_cid: BOB });
+  assert.ok(k.platform.ontology.raw("File", "file_1", TENANT)!.readers.includes(sub(k, BOB)));
+  await track(k, "file.shared", ALICE, { grantee_cid: BOB, role: "viewer" }, "file_missing");
+  assert.equal(k.platform.ontology.raw("File", "file_missing", TENANT), undefined);
+});

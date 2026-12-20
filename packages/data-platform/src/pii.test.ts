@@ -560,3 +560,12 @@ test("uppercase-hex IPv6, comma-adjacent emails, punctuated SSN, dotted phone an
   assert.equal(redact("1.2.3.4:8080"), "<IP_ADDRESS>:8080");
   assert.equal(redact("card 4111-1111-1111-1111x"), "card 4111-1111-1111-1111x");
 });
+
+test("trailing sentence dot, spaced IBAN, mixed-separator SSN, out-of-range IPv4 and IPv4-mapped IPv6", () => {
+  assert.equal(redact("mail: JOHN.DOE+tag@Example.CO.UK."), "mail: <EMAIL>.");
+  assert.equal(redact("GB82 WEST 1234 5698 7654 32"), "<IBAN>");
+  assert.equal(redact("iban GB82WEST12345698765432."), "iban <IBAN>.");
+  assert.equal(redact("ssn 123-45 6789"), "ssn 123-45 6789");
+  assert.equal(redact("1.2.3.256"), "1.2.3.256");
+  assert.equal(redact("::ffff:1.2.3.4"), "<IP_ADDRESS>");
+});

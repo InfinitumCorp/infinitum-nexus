@@ -107,6 +107,8 @@ test("findPaths lists simple multi-hop paths shortest first and never routes thr
   assert.deepEqual(viaOrg[0]!.steps.map((s) => s.direction), ["out", "in"]);
   assert.deepEqual(findPaths(o, owner, "Account:u1", "Account:u1", 3), []);
   assert.equal(findPaths(o, owner, "Dataset:srv", "Source:src", 6, { maxPaths: 1 }).length, 1);
+  // NaN maxPaths must fall back to the default cap rather than disabling it.
+  assert.deepEqual(findPaths(o, owner, "Dataset:srv", "Source:src", 6, { maxPaths: NaN }), findPaths(o, owner, "Dataset:srv", "Source:src", 6));
 });
 
 test("snapshot round-trips objects and links through JSON with a verified checksum", () => {

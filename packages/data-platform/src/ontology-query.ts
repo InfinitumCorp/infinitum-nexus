@@ -269,7 +269,7 @@ export interface OntologyPath {
 export function findPaths(ont: Ontology, v: Viewer, from: string, to: string, maxDepth: number, opts: TraverseOptions & { maxPaths?: number } = {}): OntologyPath[] {
   checkLinkTypes(opts.linkTypes);
   checkDepth(maxDepth);
-  const maxPaths = Math.min(Math.max(1, Math.floor(opts.maxPaths ?? MAX_PATHS)), MAX_PATHS);
+  const maxPaths = Math.min(Math.max(1, Math.floor(finiteOr(opts.maxPaths, MAX_PATHS))), MAX_PATHS);
   const g = new Graph(ont, v);
   if (!g.visible(from) || !g.visible(to)) return [];
   const found: OntologyPath[] = [];

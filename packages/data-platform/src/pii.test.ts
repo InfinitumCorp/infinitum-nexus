@@ -396,3 +396,12 @@ test("short and long Luhn-valid runs with the wrong issuer prefix are not cards"
   assert.equal(redact("id 10000000000000009"), "id 10000000000000009"); // 17 digits, leading 1
   assert.equal(redact("40000000000000006"), "<CREDIT_CARD>"); // 17 digits, Visa-style prefix
 });
+
+test("punctuation and ports adjacent to PII do not leak or extend the match", () => {
+  assert.equal(redact("card 4111-1111-1111-1111."), "card <CREDIT_CARD>.");
+  assert.equal(redact("ip 10.0.0.1:8080"), "ip <IP_ADDRESS>:8080");
+  assert.equal(redact("iban: GB82WEST12345698765432."), "iban: <IBAN>.");
+  assert.equal(redact("mail a@b.co."), "mail <EMAIL>.");
+  assert.equal(redact("v1.2.3.4"), "v1.2.3.4"); // version string, not an IP
+  assert.equal(redact("x 4111111111111111x"), "x 4111111111111111x"); // embedded in a word
+});

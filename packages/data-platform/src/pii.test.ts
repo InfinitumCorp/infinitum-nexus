@@ -320,3 +320,11 @@ test("dashed cards, sentence-final SSN, multiline emails, IP with port and IP li
   assert.equal(redact("1.2.3.4:8080"), "<IP_ADDRESS>:8080");
   assert.equal(redact("ip 10.0.0.1, 10.0.0.2"), "ip <IP_ADDRESS>, <IP_ADDRESS>");
 });
+
+test("long email-like runs without a valid domain scan in linear time", () => {
+  const t = Date.now();
+  assert.equal(redact("x".repeat(50000) + "@a"), "x".repeat(50000) + "@a");
+  assert.equal(redact("a".repeat(30000) + "@" + "b".repeat(30000)), "a".repeat(30000) + "@" + "b".repeat(30000));
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(redact("x.y@z.com"), "<EMAIL>");
+});

@@ -205,4 +205,36 @@ export class Ontology {
   all(tenant: string, type?: ObjectType): OntologyObject[] {
     return [...this.objects.values()].filter((o) => o.tenant_id === tenant && (!type || o.type === type));
   }
+
+  /** Every link in a tenant (copies), without permission checks, for pipelines and the query engine. */
+  allLinks(tenant: string): Link[] {
+    return this.links.filter((l) => l.tenant_id === tenant).map((l) => ({ ...l }));
+  }
+
+  /** Distinct tenant ids that hold at least one object or link. */
+  tenants(): string[] {
+    const out = new Set<string>();
+    for (const o of this.objects.values()) out.add(o.tenant_id);
+    for (const l of this.links) out.add(l.tenant_id);
+    return [...out].sort();
+  }
+
+  /** Plain-JSON image of every object and link, in a stable order. */
+  toJSON(): { objects: OntologyObject[]; links: Link[] } {
+    const objects = [...this.objects.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, o]) => structuredClone(o));
+    const links = this.links.map((l) => ({ ...l }));
+    return { objects, links };
+  }
+
+  /**
+   * Rebuilds an ontology from `toJSON()` output. Objects and links go through `upsert` and
+   * `link`, so a registry re-validates them. The change journal starts empty.
+   */
+  static fromJSON(data: { objects: OntologyObject[]; links: Link[] }, opts: { registry?: OntologyRegistry } = {}): Ontology {
+    const o = new Ontology(opts);
+    for (const obj of data.objects) o.upsert(structuredClone(obj));
+    for (const l of data.links) o.link({ ...l });
+    o.drainChanges();
+    return o;
+  }
 }

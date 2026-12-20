@@ -328,3 +328,12 @@ test("long email-like runs without a valid domain scan in linear time", () => {
   assert.ok(Date.now() - t < 1000);
   assert.equal(redact("x.y@z.com"), "<EMAIL>");
 });
+
+test("long colon runs do not cause quadratic IPv6 scanning", () => {
+  const t = Date.now();
+  const v = ":".repeat(20000);
+  assert.equal(redact(v), v);
+  assert.equal(redact("::1"), "<IP_ADDRESS>");
+  assert.equal(redact("2001:db8::8a2e:370:7334"), "<IP_ADDRESS>");
+  assert.ok(Date.now() - t < 1000);
+});

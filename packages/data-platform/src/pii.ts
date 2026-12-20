@@ -171,11 +171,11 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}([- ])(?!00)\d{2}\1(?!0000)\d{4}\b/g },
   { kind: "iban", re: /(?!)/g, find: findIbans },
   { kind: "ip_address", re: /(?<![\w:])::[fF]{4}:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(7)) }, // IPv4-mapped
-  { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*?(?<=:)(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv6EmbeddedV4Ok(m.replace(/%.*$/, "")) }, // e.g. 64:ff9b::1.2.3.4
+  { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]{0,39}::[0-9a-fA-F:]{0,39}?(?<=:)(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv6EmbeddedV4Ok(m.replace(/%.*$/, "")) }, // e.g. 64:ff9b::1.2.3.4
   { kind: "ip_address", re: /(?<![\w:])(?:[0-9a-fA-F]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?![\w.:])(?:%[\w-]+)?/g, validate: (m) => ipv4Ok(m.replace(/%.*$/, "").slice(m.lastIndexOf(":") + 1)) }, // full form with IPv4 tail
   { kind: "ip_address", re: /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}\b(?!\.\d)/g, validate: ipv4Ok },
   { kind: "ip_address", re: /(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])(?:%[\w-]+)?/g },
-  { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*(?![\w:])(?:%[\w-]+)?/g, validate: (m) => ipv6CompressedOk(m.replace(/%.*$/, "")) },
+  { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]{0,39}::[0-9a-fA-F:]{0,39}(?![\w:])(?:%[\w-]+)?/g, validate: (m) => ipv6CompressedOk(m.replace(/%.*$/, "")) },
   { kind: "crypto_wallet", re: /\b(?:0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,59}|BC1[A-Z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g, validate: cryptoWalletOk },
   {
     kind: "phone", // E.164-style international numbers with arbitrary grouping, e.g. +44 20 7946 0958

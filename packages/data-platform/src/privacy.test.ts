@@ -96,3 +96,16 @@ test("dpCountDistinct: out-of-list groups do not consume a person's contribution
   const out = dpCountDistinct(rows, { dataset: "d", budget: new PrivacyBudget(1), epsilon: 1, person: (r) => r.p, group: (r) => r.g, groups: ["x"], threshold: 0, noise: zero });
   assert.deepEqual([...out], [["x", 1]]);
 });
+
+test("dpCountDistinct rejects invalid epsilon without spending budget or invoking noise", () => {
+  const budget = new PrivacyBudget(1);
+  let noiseCalls = 0;
+  for (const epsilon of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(
+      () => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon, person: (r) => r.p, group: (r) => r.g, noise: () => (noiseCalls++, 0) }),
+      /epsilon/,
+    );
+  }
+  assert.equal(noiseCalls, 0);
+  assert.equal(budget.remaining("d"), 1);
+});

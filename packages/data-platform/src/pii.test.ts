@@ -301,3 +301,13 @@ test("IPv6 with zone id or brackets, and IBAN followed by digits or a hyphen suf
   assert.equal(redact("DE89 3704 0044 0532 0130 00 12"), "<IBAN> 12");
   assert.equal(redact("DE89 3704 0044 0532 0130 00-12"), "<IBAN>-12");
 });
+
+test("punctuation-adjacent values, CIDR suffix, version prefix and ranges of IPs", () => {
+  assert.equal(redact("mail: <a@b.com>"), "mail: <<EMAIL>>");
+  assert.equal(redact("a@b.com."), "<EMAIL>.");
+  assert.equal(redact("1.2.3.4/24"), "<IP_ADDRESS>/24");
+  assert.equal(redact("v1.2.3.4"), "v1.2.3.4");
+  assert.equal(redact("1.2.3.4-5.6.7.8"), "<IP_ADDRESS>-<IP_ADDRESS>");
+  assert.equal(redact("123e4567-e89b-12d3-a456-426614174000"), "123e4567-e89b-12d3-a456-426614174000"); // UUID
+  assert.equal(redact("tel +1-415-555-2671, +44 20 7946 0958"), "tel <PHONE>, <PHONE>");
+});

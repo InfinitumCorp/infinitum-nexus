@@ -514,3 +514,16 @@ test("IPv4 with port/trailing dot, IPv4-mapped IPv6, and space-separated SSN are
   assert.equal(redact("ssn 123-45 6789"), "ssn 123-45 6789");
   assert.equal(redact("1.2.3.4.5.6"), "1.2.3.4.5.6");
 });
+
+test("phone formats, CIDR suffix, trailing punctuation/dots, leading-zero octets and single-char TLDs behave as locked in", () => {
+  assert.equal(redact("call +1 (415) 555-2671 now"), "call <PHONE> now");
+  assert.equal(redact("(415) 555-2671"), "<PHONE>");
+  assert.equal(redact("415-555-2671"), "<PHONE>");
+  assert.equal(redact("1.2.3.4/24"), "<IP_ADDRESS>/24");
+  assert.equal(redact("1.2.3.04"), "1.2.3.04");
+  assert.equal(redact("a@b.c"), "a@b.c");
+  assert.equal(redact("mail:joe@x.com,"), "mail:<EMAIL>,");
+  assert.equal(redact("email JOE@EXAMPLE.COM."), "email <EMAIL>.");
+  assert.equal(redact("ssn 123-45-6789x"), "ssn 123-45-6789x");
+  assert.equal(redact("card 4111 1111 1111 1111 4111"), "card <CREDIT_CARD> 4111");
+});

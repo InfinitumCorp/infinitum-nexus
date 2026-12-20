@@ -107,3 +107,10 @@ test("uniqueness with no columns fails as misconfigured instead of counting ever
   assert.equal(r.ok, false);
   assert.match(r.results[0]!.message, /no columns/);
 });
+
+test("freshness treats bigint epoch-ms timestamps as times, not date strings", () => {
+  const recent = BigInt(now.getTime() - 3_600_000);
+  const f = { kind: "freshness", column: "t", maxAgeHours: 2 } as const;
+  assert.equal(runChecks("d", [{ t: recent }], [f], now).ok, true);
+  assert.equal(runChecks("d", [{ t: 5n }], [f], now).ok, false);
+});

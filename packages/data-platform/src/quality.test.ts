@@ -73,3 +73,11 @@ test("freshness accepts epoch-ms numbers and Date objects, rejects non-finite nu
   assert.equal(runChecks("d", [{ t: Date.parse("2026-12-20T08:00:00Z") }], [f], now).ok, false);
   assert.match(runChecks("d", [{ t: Number.NaN }, { t: new Date("x") }], [f], now).results[0]!.message, /no parseable/);
 });
+
+test("range with a NaN bound fails instead of silently passing", () => {
+  const rows = [{ n: 5 }, { n: 1e9 }];
+  for (const c of [{ min: NaN }, { max: NaN }]) {
+    const r = runChecks("d", rows, [{ kind: "range", column: "n", ...c }]);
+    assert.equal(r.ok, false);
+  }
+});

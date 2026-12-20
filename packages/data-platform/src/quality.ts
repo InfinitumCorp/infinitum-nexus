@@ -64,6 +64,11 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
         break;
       }
       case "range": {
+        // A NaN bound makes every comparison false, which would silently pass all values.
+        if (Number.isNaN(c.min) || Number.isNaN(c.max)) {
+          results.push({ check: c, ok: false, metric: Number.NaN, message: `${c.column} range has a NaN bound` });
+          break;
+        }
         const bad = rows.filter((r) => {
           const v = r[c.column];
           if (typeof v !== "number") return false;

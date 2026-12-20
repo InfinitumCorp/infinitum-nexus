@@ -190,4 +190,6 @@ test("validates bech32 checksum for bc1 wallets", () => {
   assert.deepEqual(kinds("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), ["crypto_wallet"]);
   assert.deepEqual(kinds("bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0"), ["crypto_wallet"]); // bech32m (taproot)
   assert.deepEqual(kinds("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdp"), []); // bad checksum
+  assert.deepEqual(kinds("bc1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ"), []); // mixed-case bech32 is invalid (BIP-173)
+  assert.deepEqual(kinds("Bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), []); // mixed-case hrp is invalid
 });

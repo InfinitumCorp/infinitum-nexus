@@ -326,7 +326,9 @@ export class PlatformClient {
       const retryAfter = retryAfterRaw !== null && /^\d+$/.test(retryAfterRaw) ? Number(retryAfterRaw) : null;
       let err: Record<string, unknown> = {};
       try {
-        err = JSON.parse(text) as Record<string, unknown>;
+        const parsed: unknown = JSON.parse(text);
+        // A body of `null` (or a bare scalar) would make err.errorCode throw and mask the HTTP status.
+        if (parsed !== null && typeof parsed === "object") err = parsed as Record<string, unknown>;
       } catch {
         // not a Conjure error body (a proxy, say); keep the status
       }

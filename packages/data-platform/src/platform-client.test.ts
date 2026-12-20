@@ -232,3 +232,9 @@ test("retry options must be finite non-negative numbers (NaN would retry forever
     () => new PlatformClient({ baseUrl: "https://data-api.example.com", productToken: TOKEN, maxRetries: 0, baseDelayMs: undefined }),
   );
 });
+
+test("a JSON null error body keeps the HTTP status instead of throwing TypeError", async () => {
+  const { client } = scripted([reply(400, "null")]);
+  await assert.rejects(client.searchEvents({ tenant: "acme", from: "a", to: "b" }), (e: unknown) =>
+    e instanceof PlatformApiError && e.status === 400 && e.errorName === "HTTP:400");
+});

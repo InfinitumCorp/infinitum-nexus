@@ -569,3 +569,15 @@ test("trailing sentence dot, spaced IBAN, mixed-separator SSN, out-of-range IPv4
   assert.equal(redact("1.2.3.256"), "1.2.3.256");
   assert.equal(redact("::ffff:1.2.3.4"), "<IP_ADDRESS>");
 });
+
+test("IPv4 with trailing dot, CIDR and parentheses; leading-zero octets, short TLDs and 9-group IPv6 are kept", () => {
+  assert.equal(redact("ip 1.2.3.4."), "ip <IP_ADDRESS>.");
+  assert.equal(redact("1.2.3.4/24"), "<IP_ADDRESS>/24");
+  assert.equal(redact("(1.2.3.4)"), "(<IP_ADDRESS>)");
+  assert.equal(redact("2001:db8::1/64"), "<IP_ADDRESS>/64");
+  assert.equal(redact("ssn 123 45 6789"), "ssn <US_SSN>");
+  assert.equal(redact("01.02.03.04"), "01.02.03.04");
+  assert.equal(redact("192.168.001.1"), "192.168.001.1");
+  assert.equal(redact("a@b.c"), "a@b.c");
+  assert.equal(redact("1:2:3:4:5:6:7:8:9"), "1:2:3:4:5:6:7:8:9");
+});

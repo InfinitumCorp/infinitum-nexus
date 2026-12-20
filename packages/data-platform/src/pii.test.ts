@@ -267,3 +267,10 @@ test("wallet checksums, mixed kinds and invalid octets", () => {
   assert.equal(redact("999.1.1.1"), "999.1.1.1");
   assert.equal(redact("user+tag@sub.example.com"), "<EMAIL>");
 });
+
+test("IPv4 with port is redacted; 5-octet versions and 13-digit timestamps are left alone", () => {
+  assert.equal(redact("ver 10.0.0.1:8080"), "ver <IP_ADDRESS>:8080");
+  assert.equal(redact("ip 1.2.3.4.5 x"), "ip 1.2.3.4.5 x");
+  assert.equal(redact("ts 1700000000000"), "ts 1700000000000");
+  assert.equal(redact("a@b.co,c@d.io"), "<EMAIL>,<EMAIL>");
+});

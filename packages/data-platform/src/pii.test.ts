@@ -701,3 +701,11 @@ test("Khmer, Tibetan, Mongolian, Sinhala and Myanmar Shan digits are folded", ()
   assert.equal(redact("ssn ෧෨෩-෪෫-෬෭෮෯"), "ssn <US_SSN>");
   assert.equal(redact("ssn ႑႒႓-႔႕-႖႗႘႙"), "ssn <US_SSN>");
 });
+
+test("Balinese, Javanese, Cham, Limbu, Vai and other BMP digit scripts are folded", () => {
+  assert.equal(redact("ssn ᭑᭒᭓-᭔᭕-᭖᭗᭘᭙"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ꧑꧒꧓-꧔꧕-꧖꧗꧘꧙"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ꩑꩒꩓-꩔꩕-꩖꩗꩘꩙"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ᥇᥈᥉-᥆᥇-᥈᥉᥆᥇"), "ssn <US_SSN>");
+  assert.equal(redact("ssn ꘡꘢꘣-꘤꘥-꘦꘧꘨꘩"), "ssn <US_SSN>");
+});

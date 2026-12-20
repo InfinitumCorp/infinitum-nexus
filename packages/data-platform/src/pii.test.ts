@@ -93,6 +93,7 @@ test("redacts uncompressed IPv6 with IPv4 tail and zone ids; ignores over-long g
 
 test("IPv4-mapped IPv6: zone id redacted, trailing dotted junk and sentence period handled", () => {
   assert.equal(redact("from ::ffff:1.2.3.4%eth0 ok"), "from <IP_ADDRESS> ok");
+  assert.equal(redact("from 1:2:3:4:5:6:1.2.3.4%eth0 ok"), "from <IP_ADDRESS> ok");
   assert.equal(redact("ip ::ffff:1.2.3.4."), "ip <IP_ADDRESS>.");
   assert.equal(redact("fe80::1%eth0."), "<IP_ADDRESS>.");
 });

@@ -111,3 +111,19 @@ test("appendRaw rejects an invalid retention before claiming any event", async (
   assert.deepEqual(r.duplicates, []);
   assert.equal(r.added.length, 1);
 });
+
+test("a store error while claiming a later event releases earlier claims", async () => {
+  const store = new MemoryObjectStore();
+  const lh = new Lakehouse(store);
+  const bad = dedupeKey("t1", "b1");
+  const putIf = store.putIf.bind(store);
+  store.putIf = async (k: string, v: Uint8Array, etag: string | null) => {
+    if (k === bad) throw new Error("store down");
+    return putIf(k, v, etag);
+  };
+  await assert.rejects(lh.appendRaw([{ envelope: env("g1"), retentionDays: 1 }, { envelope: env("b1"), retentionDays: 1 }]), /store down/);
+  store.putIf = putIf;
+  const r = await lh.appendRaw([{ envelope: env("g1"), retentionDays: 1 }]);
+  assert.deepEqual(r.duplicates, []);
+  assert.equal(r.added.length, 1);
+});

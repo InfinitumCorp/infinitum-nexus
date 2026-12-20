@@ -77,25 +77,28 @@ export class Lakehouse {
       });
       const seen = new Set<string>();
       const claimed: string[] = [];
-      for (const [i, { envelope }] of items.entries()) {
-        const key = dedupeKey(envelope.tenant_id, envelope.event_id);
-        if (seen.has(key) || !(await this.claim(key, envelope))) {
-          duplicates.push(envelope.event_id);
-          continue;
+      const release = async () => {
+        for (const k of claimed) await this.store.delete(k).catch(() => undefined);
+      };
+      try {
+        for (const [i, { envelope }] of items.entries()) {
+          const key = dedupeKey(envelope.tenant_id, envelope.event_id);
+          if (seen.has(key) || !(await this.claim(key, envelope))) {
+            duplicates.push(envelope.event_id);
+            continue;
+          }
+          seen.add(key);
+          claimed.push(key);
+          rows.push({ envelope, retention_until: untils[i]! });
+          added.push(envelope);
         }
-        seen.add(key);
-        claimed.push(key);
-        rows.push({ envelope, retention_until: untils[i]! });
-        added.push(envelope);
+        if (rows.length) await this.raw.append(rows, partitionOf);
+      } catch (e) {
+        // A failed claim or raw write must not leave earlier claims pending; release them so a retry can store these events.
+        await release();
+        throw e;
       }
       if (rows.length) {
-        try {
-          await this.raw.append(rows, partitionOf);
-        } catch (e) {
-          // Release the claims so a retry can store these events.
-          for (const k of claimed) await this.store.delete(k).catch(() => undefined);
-          throw e;
-        }
         // Turn each claim into a committed marker that records the retention date.
         for (const r of rows) {
           await this.store.put(dedupeKey(r.envelope.tenant_id, r.envelope.event_id), enc.encode(r.retention_until));

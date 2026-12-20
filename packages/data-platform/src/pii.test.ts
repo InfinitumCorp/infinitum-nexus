@@ -414,3 +414,18 @@ test("delimiters around PII: brackets, commas, MAC addresses, out-of-range octet
   assert.equal(redact("ip 256.1.1.1"), "ip 256.1.1.1");
   assert.equal(redact("ts 1700000000000"), "ts 1700000000000");
 });
+
+test("large adversarial inputs scan in roughly linear time and still find trailing PII", () => {
+  const filler = "1 ".repeat(20000);
+  const start = performance.now();
+  assert.ok(redact(filler + "a@b.com").endsWith("<EMAIL>"));
+  for (const s of [":".repeat(20000), "a::".repeat(10000), "a.".repeat(10000) + "@b", "AB12 ".repeat(10000)]) redact(s);
+  assert.ok(performance.now() - start < 10000, "pii scan too slow");
+});
+
+test("near-miss values are left alone", () => {
+  assert.equal(redact("4111 1111 1111 1112"), "4111 1111 1111 1112"); // fails Luhn
+  assert.equal(redact("123-45 6789"), "123-45 6789"); // inconsistent SSN separators
+  assert.equal(redact("0x" + "a".repeat(41)), "0x" + "a".repeat(41)); // wallet one hex digit too long
+  assert.equal(redact("ver 10.0.0.1."), "ver <IP_ADDRESS>."); // trailing sentence period
+});

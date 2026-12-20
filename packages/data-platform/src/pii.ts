@@ -105,6 +105,7 @@ function bech32Ok(s: string): boolean {
   const v = s.toLowerCase();
   if (v[3] === "q" && v.length !== 42 && v.length !== 62) return false; // v0 programs are 20 or 32 bytes
   const charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+  if (charset.indexOf(v[3]!) > 16) return false; // witness version is 0-16 (charset index of the first data char)
   const gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
   const values = [3, 3, 0, 2, 3]; // hrp "bc" expanded
   for (const ch of v.slice(3)) {

@@ -200,3 +200,7 @@ test("bech32 constant must match witness version (v0 bech32, v1+ bech32m)", () =
   assert.deepEqual(kinds("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwfp8ad9r"), []); // v0 with bech32m checksum is invalid (BIP-350)
   assert.deepEqual(kinds("bc1pqypqxpq9qcrsszg2pvxq6rs0zqg3yyc5z5tpwxqergd3c8g7ruszzg3rysjjvfeg9yfzvla3"), []); // valid bech32m checksum but 41-byte program (max is 40); excluded by the 62-char regex bound
 });
+
+test("bech32m address with out-of-range witness version (>16) is rejected", () => {
+  assert.deepEqual(kinds("bc1lppppppppppppppppppppppppppppppppqwje5f"), []); // valid bech32m checksum, version char 'l' = 31
+});

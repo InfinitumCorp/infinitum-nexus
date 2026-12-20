@@ -236,3 +236,14 @@ test("tel: URIs, CIDR suffixes and US-formatted phones are redacted; MAC address
   assert.equal(redact("mac 00:1A:2B:3C:4D:5E"), "mac 00:1A:2B:3C:4D:5E");
   assert.equal(redact("a@b.com,c@d.org"), "<EMAIL>,<EMAIL>");
 });
+
+test("separator consistency, length and case boundaries", () => {
+  assert.equal(redact("ssn 123 45 6789"), "ssn <US_SSN>");
+  assert.equal(redact("ssn 123-45 6789"), "ssn 123-45 6789"); // mixed separators are not an SSN
+  assert.equal(redact("0x" + "a".repeat(41)), "0x" + "a".repeat(41)); // 41 hex digits is not a wallet
+  assert.equal(redact("JOHN@EXAMPLE.COM"), "<EMAIL>");
+  assert.equal(redact("a@b"), "a@b"); // no TLD
+  assert.equal(redact("x@y.com."), "<EMAIL>.");
+  assert.equal(redact("1.2.3.4/32"), "<IP_ADDRESS>/32");
+  assert.equal(redact("at 12:34:56 on 2026-12-20"), "at 12:34:56 on 2026-12-20");
+});

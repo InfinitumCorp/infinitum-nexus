@@ -57,3 +57,9 @@ test("explicitly undefined ttlMs/now fall back to defaults so the cache still ex
   assert.equal(await dir.isMember("org-1", "alice"), true);
   assert.equal(calls, 1);
 });
+
+test("rejects NaN/negative/infinite ttlMs so membership cannot be cached forever", () => {
+  for (const ttlMs of [NaN, -1, Infinity]) {
+    assert.throws(() => new CidTenancy({ membership: async () => null, ttlMs }), /ttlMs/);
+  }
+});

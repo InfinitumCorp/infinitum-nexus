@@ -59,6 +59,9 @@ export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string,
   const k = o.maxGroupsPerPerson ?? 1;
   // Validate before charging so a bad call never burns privacy budget.
   if (!Number.isInteger(k) || k < 1) throw new Error("maxGroupsPerPerson must be a positive integer");
+  const threshold = o.threshold ?? 10;
+  if (Number.isNaN(threshold)) throw new Error("threshold must not be NaN");
+  const allowed = o.groups ? new Set(o.groups) : undefined;
   const perPerson = new Map<string, Set<string>>();
   for (const r of rows) {
     const p = o.person(r);
@@ -68,7 +71,7 @@ export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string,
   }
   const counts = new Map<string, number>();
   for (const g of o.groups ?? []) counts.set(g, 0);
-  for (const s of perPerson.values()) for (const g of s) if (!o.groups || o.groups.includes(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+  for (const s of perPerson.values()) for (const g of s) if (!allowed || allowed.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
   // Charge only after caller callbacks succeeded; a throwing person()/group() must not burn budget.
   o.budget.charge(o.dataset, o.epsilon);
   const noise = o.noise ?? laplace;
@@ -76,7 +79,7 @@ export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string,
   const out = new Map<string, number>();
   for (const [g, c] of counts) {
     const v = Math.round(c + noise(scale));
-    if (v >= (o.threshold ?? 10)) out.set(g, v);
+    if (v >= threshold) out.set(g, v);
   }
   return out;
 }

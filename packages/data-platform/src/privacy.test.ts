@@ -84,3 +84,9 @@ test("dpCountDistinct does not spend budget when a row callback throws", () => {
   assert.throws(() => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon: 0.5, person: () => { throw new Error("boom"); }, group: (r) => r.g }), /boom/);
   assert.equal(budget.remaining("d"), 1);
 });
+
+test("dpCountDistinct rejects a NaN threshold without spending budget", () => {
+  const budget = new PrivacyBudget(1);
+  assert.throws(() => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon: 0.5, threshold: NaN, person: (r) => r.p, group: (r) => r.g }), /threshold/);
+  assert.equal(budget.remaining("d"), 1);
+});

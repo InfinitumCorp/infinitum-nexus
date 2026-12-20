@@ -132,3 +132,10 @@ test("credit card is found next to other digit groups", () => {
   assert.equal(redact("4111111111111111 4111111111111111"), "<CREDIT_CARD> <CREDIT_CARD>");
   assert.deepEqual(kinds("41111111111111111"), []); // 17 digits, no group-aligned Luhn-valid window
 });
+
+test("credit cards: comma-separated, between groups, beside email, and Luhn-invalid runs", () => {
+  assert.equal(redact("4111-1111-1111-1111, 5500 0000 0000 0004"), "<CREDIT_CARD>, <CREDIT_CARD>");
+  assert.equal(redact("1234 4111 1111 1111 1111 5678"), "1234 <CREDIT_CARD> 5678");
+  assert.equal(redact("a@b.co 4111111111111111"), "<EMAIL> <CREDIT_CARD>");
+  assert.deepEqual(kinds("4111 1111 1111 1112"), []); // fails Luhn
+});

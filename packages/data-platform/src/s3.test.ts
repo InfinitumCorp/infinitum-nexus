@@ -57,10 +57,10 @@ test("constructor rejects insecure endpoints and bad bucket names", () => {
 test("get returns bytes+etag, undefined on 404, throws on other errors", async () => {
   const { f, calls } = fake([{ status: 200, body: "hi", etag: '"e1"' }, { status: 404 }, { status: 403, body: "<Code>AccessDenied</Code>" }]);
   const s = mk(f, "pre");
-  const got = await s.getWithEtag("a/b+c.json");
+  const got = await s.getWithEtag("a/b=c.json");
   assert.equal(new TextDecoder().decode(got!.bytes), "hi");
   assert.equal(got!.etag, '"e1"');
-  assert.equal(calls[0].url, "https://acct.r2.example.com/lake/pre/a/b%2Bc.json");
+  assert.equal(calls[0].url, "https://acct.r2.example.com/lake/pre/a/b%3Dc.json");
   assert.ok(calls[0].init.headers.authorization.startsWith("AWS4-HMAC-SHA256"));
   assert.equal("host" in calls[0].init.headers, false);
   assert.equal(await s.get("missing"), undefined);

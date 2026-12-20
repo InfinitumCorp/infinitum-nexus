@@ -101,3 +101,9 @@ test("uniqueness does not throw on bigint nested inside array/object values", ()
   const r = runChecks("d", rows, [c]);
   assert.equal(r.results[0]!.metric, 1);
 });
+
+test("uniqueness with no columns fails as misconfigured instead of counting every row as a duplicate", () => {
+  const r = runChecks("d", [{ a: 1 }, { a: 2 }], [{ kind: "uniqueness", columns: [] }]);
+  assert.equal(r.ok, false);
+  assert.match(r.results[0]!.message, /no columns/);
+});

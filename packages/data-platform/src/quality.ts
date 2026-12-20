@@ -61,6 +61,11 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
         break;
       }
       case "uniqueness": {
+        // With no columns every row keys to "[]", so all rows would be reported as duplicates.
+        if (c.columns.length === 0) {
+          results.push({ check: c, ok: false, metric: Number.NaN, message: "uniqueness check has no columns" });
+          break;
+        }
         const keys = rows.map((r) => JSON.stringify(c.columns.map((col) => keyPart(r[col]))));
         const dupes = keys.length - new Set(keys).size;
         results.push({ check: c, ok: dupes === 0, metric: dupes, message: `${dupes} duplicate ${c.columns.join("+")}` });

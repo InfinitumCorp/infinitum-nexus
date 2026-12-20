@@ -189,7 +189,7 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "crypto_wallet", re: /\b(?:0[xX][a-fA-F0-9]{40}|bc1[a-z0-9]{25,59}|BC1[A-Z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g, validate: cryptoWalletOk },
   {
     kind: "phone", // E.164-style international numbers with arbitrary grouping, e.g. +44 20 7946 0958
-    re: /(?<![\w.])\+\d{1,3}(?:[ .-]?(?:\(\d{1,4}\)|\d{1,4})){2,5}(?!\w|\.\w)/g, // balanced parens only; a sentence-final dot is not part of the number
+    re: /(?<![\w.])\+\d{1,3}(?:[ .-]?(?:\(\d{1,4}\)|\d{1,4})){2,5}(?![\d_]|\.\w)/g, // balanced parens only; a sentence-final dot is not part of the number
     validate: (m) => {
       const n = m.replace(/\D/g, "").length;
       return n >= 8 && n <= 15;

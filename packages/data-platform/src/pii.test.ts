@@ -587,3 +587,8 @@ test("international phone: sentence-final dot and surrounding parentheses do not
   assert.equal(redact("(+44 20 7946 0958)"), "(<PHONE>)");
   assert.equal(redact("tel +1 (415) 555-2671"), "tel <PHONE>");
 });
+
+test("international phone: a letter glued to the end (extension marker) does not hide the number", () => {
+  assert.equal(redact("+1-555-123-4567x12"), "<PHONE>x12");
+  assert.equal(redact("+44 20 7946 0958ext"), "<PHONE>ext");
+});

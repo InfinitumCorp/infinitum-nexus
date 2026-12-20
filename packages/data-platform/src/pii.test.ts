@@ -204,3 +204,9 @@ test("bech32 constant must match witness version (v0 bech32, v1+ bech32m)", () =
 test("bech32m address with out-of-range witness version (>16) is rejected", () => {
   assert.deepEqual(kinds("bc1lppppppppppppppppppppppppppppppppqwje5f"), []); // valid bech32m checksum, version char 'l' = 31
 });
+
+test("all-uppercase bech32 address is valid (BIP-173) and redacted", () => {
+  const addr = "BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ";
+  assert.deepEqual(kinds(addr), ["crypto_wallet"]);
+  assert.equal(redact(`pay ${addr} now`), "pay <CRYPTO_WALLET> now");
+});

@@ -274,3 +274,11 @@ test("IPv4 with port is redacted; 5-octet versions and 13-digit timestamps are l
   assert.equal(redact("ts 1700000000000"), "ts 1700000000000");
   assert.equal(redact("a@b.co,c@d.io"), "<EMAIL>,<EMAIL>");
 });
+
+test("back-to-back cards, one-letter TLD, mixed SSN separators and lowercase IBAN", () => {
+  assert.equal(redact("4111 1111 1111 1111 4111 1111 1111 1111"), "<CREDIT_CARD> <CREDIT_CARD>");
+  assert.equal(redact("x@y.z"), "x@y.z"); // TLD needs 2+ letters
+  assert.equal(redact("ssn 123-45 6789"), "ssn 123-45 6789"); // separators must match
+  assert.equal(redact("iban gb82west12345698765432"), "iban <IBAN>");
+  assert.equal(redact("de89370400440532013000x"), "de89370400440532013000x"); // trailing word char blocks the IBAN
+});

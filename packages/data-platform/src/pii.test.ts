@@ -673,3 +673,8 @@ test("emails with an IP-literal domain are redacted whole", () => {
   assert.equal(redact("bob@[192.168.1.1]"), "<EMAIL>");
   assert.equal(redact("mail bob@[IPv6:2001:db8::1] now"), "mail <EMAIL> now");
 });
+
+test("fullwidth digits are folded so cards and SSNs are still redacted, offsets preserved", () => {
+  assert.equal(redact("card \uff14\uff11\uff11\uff11 \uff11\uff11\uff11\uff11 \uff11\uff11\uff11\uff11 \uff11\uff11\uff11\uff11 ok"), "card <CREDIT_CARD> ok");
+  assert.equal(redact("\uff11\uff12\uff13-\uff14\uff15-\uff16\uff17\uff18\uff19"), "<US_SSN>");
+});

@@ -83,3 +83,10 @@ test("redacts the whole IPv6 address with an embedded IPv4 tail, not just the IP
   assert.equal(redact("nat64 64:ff9b::192.0.2.33 ok"), "nat64 <IP_ADDRESS> ok");
   assert.equal(redact("::1.2.3.4"), "<IP_ADDRESS>");
 });
+
+test("redacts uncompressed IPv6 with IPv4 tail and zone ids; ignores over-long group chains", () => {
+  assert.equal(redact("x 1:2:3:4:5:6:1.2.3.4 y"), "x <IP_ADDRESS> y");
+  assert.equal(redact("fe80::1%eth0 up"), "<IP_ADDRESS> up");
+  assert.equal(redact("1:2:3:4:5:6:7:8%en0"), "<IP_ADDRESS>");
+  assert.equal(redact("1:2:3:4:5:6:7:8:9"), "1:2:3:4:5:6:7:8:9");
+});

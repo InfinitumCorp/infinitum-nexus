@@ -217,3 +217,13 @@ test("IPv4 with port or sentence period is redacted; version-like dotted runs ar
   assert.equal(redact("id:1.2.3.4.5"), "id:1.2.3.4.5");
   assert.equal(redact("v1.2.3.4"), "v1.2.3.4");
 });
+
+test("formats adjacent to punctuation or labels are still redacted", () => {
+  assert.equal(redact("amex 3782 822463 10005"), "amex <CREDIT_CARD>");
+  assert.equal(redact("IBAN:GB82WEST12345698765432"), "IBAN:<IBAN>");
+  assert.equal(redact("gb82west12345698765432"), "<IBAN>");
+  assert.equal(redact("[2001:db8::1]:443"), "[<IP_ADDRESS>]:443");
+  assert.equal(redact("mailto:me@x.com?subject=1"), "mailto:<EMAIL>?subject=1");
+  assert.equal(redact("cards 4111111111111111,5500000000000004"), "cards <CREDIT_CARD>,<CREDIT_CARD>");
+  assert.equal(redact("uuid 123e4567-e89b-12d3-a456-426614174000"), "uuid 123e4567-e89b-12d3-a456-426614174000");
+});

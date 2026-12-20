@@ -142,3 +142,11 @@ test("explicit undefined options keep the gateway defaults, so the replay window
   assert.equal((await gw.ingest(stale, body)).status, 401);
   assert.equal((await gw.ingest(signedHeaders("key_cloud", TEST_SECRET, body), body)).status, 200);
 });
+
+test("gateway rejects NaN/negative/infinite limits that would disable checks", () => {
+  const k = kit();
+  const { policy, pseudonymizer, lakehouse } = k.platform;
+  for (const bad of [{ replayWindowSeconds: NaN }, { maxBatch: -1 }, { maxBodyBytes: Infinity }]) {
+    assert.throws(() => new Gateway({ credentials: k.credentials, policy, pseudonymizer, lakehouse, ...bad }), /finite number/);
+  }
+});

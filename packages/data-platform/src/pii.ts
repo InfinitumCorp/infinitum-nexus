@@ -89,7 +89,7 @@ function issuerPlausible(d: string): boolean {
   if (d.length === 14) return /^(?:30[0-5]|3[689])/.test(d);
   if (d.length === 15) return /^(?:3[47]|2131|1800)/.test(d); // Amex, legacy JCB; Luhn-valid IMEIs are 15 digits too
   if (d.length >= 17) return /^[456]/.test(d); // 17-19 digit PANs (Visa, Maestro, UnionPay, Discover); Luhn-valid snowflake ids start with 1
-  if (d.length === 16) return /^(?:[3-6]|2[2-7])/.test(d); // Mastercard 2-series, JCB, Visa, MC, Discover; rejects Luhn-valid ids starting 0/1/8/9
+  if (d.length === 16) return /^(?:[3-6]|222[1-9]|22[3-9]|2[3-6]|27[01]|2720)/.test(d); // Mastercard 2-series (2221-2720), JCB, Visa, MC, Discover; rejects Luhn-valid ids starting 0/1/8/9
   return true;
 }
 

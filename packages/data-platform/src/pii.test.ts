@@ -375,6 +375,8 @@ test("16-digit Mastercard 2-series range boundaries", () => {
   assert.equal(redact("2221000000000009"), "<CREDIT_CARD>"); // 2221 start of 2-series
   assert.equal(redact("2720999999999004"), "<CREDIT_CARD>"); // 2720 end of 2-series
   assert.equal(redact("id 2800000000000008"), "id 2800000000000008"); // outside 2-series
+  assert.equal(redact("id 2220000000000000"), "id 2220000000000000"); // just below 2221
+  assert.equal(redact("id 2721000000000004"), "id 2721000000000004"); // just above 2720
   assert.equal(redact("id 2100000000000005"), "id 2100000000000005"); // below 2-series
   assert.equal(redact("id 9000000000000001"), "id 9000000000000001"); // no issuer
 });

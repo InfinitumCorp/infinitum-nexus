@@ -405,3 +405,12 @@ test("punctuation and ports adjacent to PII do not leak or extend the match", ()
   assert.equal(redact("v1.2.3.4"), "v1.2.3.4"); // version string, not an IP
   assert.equal(redact("x 4111111111111111x"), "x 4111111111111111x"); // embedded in a word
 });
+
+test("delimiters around PII: brackets, commas, MAC addresses, out-of-range octets", () => {
+  assert.equal(redact("ipv6 [2001:db8::1]:443"), "ipv6 [<IP_ADDRESS>]:443");
+  assert.equal(redact("a@b.com,c@d.org"), "<EMAIL>,<EMAIL>");
+  assert.equal(redact("ssn 123-45-6789"), "ssn <US_SSN>");
+  assert.equal(redact("mac 00:1A:2B:3C:4D:5E"), "mac 00:1A:2B:3C:4D:5E"); // not an IPv6 address
+  assert.equal(redact("ip 256.1.1.1"), "ip 256.1.1.1");
+  assert.equal(redact("ts 1700000000000"), "ts 1700000000000");
+});

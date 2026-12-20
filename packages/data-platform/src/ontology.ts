@@ -9,6 +9,7 @@
  * index entries together.
  */
 import type { Classification } from "./envelope.ts";
+import type { Link, OntologyChange, OntologyObject, Viewer } from "./ontology.ts";
 
 export const OBJECT_TYPES = [
   "Account",

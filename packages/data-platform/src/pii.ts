@@ -93,6 +93,7 @@ function base58CheckOk(s: string): boolean {
     bytes.unshift(0);
   }
   if (bytes.length !== 25) return false;
+  if (bytes[0] !== (s[0] === "1" ? 0x00 : 0x05)) return false; // mainnet P2PKH / P2SH version bytes
   const buf = Buffer.from(bytes);
   const sum = createHash("sha256").update(createHash("sha256").update(buf.subarray(0, 21)).digest()).digest();
   return buf.subarray(21).equals(sum.subarray(0, 4));
@@ -102,6 +103,7 @@ function base58CheckOk(s: string): boolean {
 function bech32Ok(s: string): boolean {
   if (s !== s.toLowerCase() && s !== s.toUpperCase()) return false;
   const v = s.toLowerCase();
+  if (v[3] === "q" && v.length !== 42 && v.length !== 62) return false; // v0 programs are 20 or 32 bytes
   const charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
   const gen = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
   const values = [3, 3, 0, 2, 3]; // hrp "bc" expanded

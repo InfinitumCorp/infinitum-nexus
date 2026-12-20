@@ -9,6 +9,7 @@
  * index entries together.
  */
 import type { Classification } from "./envelope.ts";
+import type { OntologyRegistry } from "./ontology-registry.ts";
 
 export const OBJECT_TYPES = [
   "Account",
@@ -81,6 +82,12 @@ export class Ontology {
   private links: Link[] = [];
   private index = new Map<string, Set<string>>();
   private journal: OntologyChange[] = [];
+  /** When set, every upsert and link is validated against the governed schema. */
+  readonly registry: OntologyRegistry | undefined;
+
+  constructor(opts: { registry?: OntologyRegistry } = {}) {
+    this.registry = opts.registry;
+  }
 
   /** Returns and clears the changes since the last call. */
   drainChanges(): OntologyChange[] {
@@ -119,6 +126,7 @@ export class Ontology {
           source_events: [...new Set([...prev.source_events, ...o.source_events])],
         }
       : o;
+    this.registry?.assertObject(merged);
     this.objects.set(key, merged);
     this.reindex(key, merged);
     this.journal.push({ op: "upsert", object: merged });
@@ -137,6 +145,7 @@ export class Ontology {
 
   link(l: Link): void {
     if (!this.links.some((x) => x.type === l.type && x.from === l.from && x.to === l.to && x.tenant_id === l.tenant_id)) {
+      this.registry?.assertLink(l, this.links);
       this.links.push(l);
       this.journal.push({ op: "link", link: l });
     }

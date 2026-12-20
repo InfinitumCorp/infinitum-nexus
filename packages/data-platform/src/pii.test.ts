@@ -227,3 +227,12 @@ test("formats adjacent to punctuation or labels are still redacted", () => {
   assert.equal(redact("cards 4111111111111111,5500000000000004"), "cards <CREDIT_CARD>,<CREDIT_CARD>");
   assert.equal(redact("uuid 123e4567-e89b-12d3-a456-426614174000"), "uuid 123e4567-e89b-12d3-a456-426614174000");
 });
+
+test("tel: URIs, CIDR suffixes and US-formatted phones are redacted; MAC addresses are not", () => {
+  assert.equal(redact("tel:+14155552671"), "tel:<PHONE>");
+  assert.equal(redact("net 1.2.3.4/24"), "net <IP_ADDRESS>/24");
+  assert.equal(redact("call (415) 555-2671"), "call <PHONE>");
+  assert.equal(redact("+1 (415) 555-2671"), "<PHONE>");
+  assert.equal(redact("mac 00:1A:2B:3C:4D:5E"), "mac 00:1A:2B:3C:4D:5E");
+  assert.equal(redact("a@b.com,c@d.org"), "<EMAIL>,<EMAIL>");
+});

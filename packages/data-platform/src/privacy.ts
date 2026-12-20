@@ -64,14 +64,17 @@ export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string,
   const allowed = o.groups ? new Set(o.groups) : undefined;
   const perPerson = new Map<string, Set<string>>();
   for (const r of rows) {
+    const g = o.group(r);
+    // Drop out-of-list groups first so they cannot use up a person's contribution slots.
+    if (allowed && !allowed.has(g)) continue;
     const p = o.person(r);
     let s = perPerson.get(p);
     if (!s) perPerson.set(p, (s = new Set()));
-    if (s.size < k) s.add(o.group(r));
+    if (s.size < k) s.add(g);
   }
   const counts = new Map<string, number>();
   for (const g of o.groups ?? []) counts.set(g, 0);
-  for (const s of perPerson.values()) for (const g of s) if (!allowed || allowed.has(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
+  for (const s of perPerson.values()) for (const g of s) counts.set(g, (counts.get(g) ?? 0) + 1);
   // Charge only after caller callbacks succeeded; a throwing person()/group() must not burn budget.
   o.budget.charge(o.dataset, o.epsilon);
   const noise = o.noise ?? laplace;

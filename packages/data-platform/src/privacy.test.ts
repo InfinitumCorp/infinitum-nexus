@@ -90,3 +90,9 @@ test("dpCountDistinct rejects a NaN threshold without spending budget", () => {
   assert.throws(() => dpCountDistinct([{ p: "a", g: "x" }], { dataset: "d", budget, epsilon: 0.5, threshold: NaN, person: (r) => r.p, group: (r) => r.g }), /threshold/);
   assert.equal(budget.remaining("d"), 1);
 });
+
+test("dpCountDistinct: out-of-list groups do not consume a person's contribution slot", () => {
+  const rows = [{ p: "a", g: "hidden" }, { p: "a", g: "x" }];
+  const out = dpCountDistinct(rows, { dataset: "d", budget: new PrivacyBudget(1), epsilon: 1, person: (r) => r.p, group: (r) => r.g, groups: ["x"], threshold: 0, noise: zero });
+  assert.deepEqual([...out], [["x", 1]]);
+});

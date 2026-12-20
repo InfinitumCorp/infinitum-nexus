@@ -115,3 +115,12 @@ test("no partial redaction of dotted versions or UUID tails", () => {
   assert.equal(redact("uuid 123e4567-e89b-12d3-a456-426614174000"), "uuid 123e4567-e89b-12d3-a456-426614174000");
   assert.equal(redact("415-555-2671"), "<PHONE>");
 });
+
+test("colon-separated non-IP values and trailing punctuation are handled", () => {
+  assert.equal(redact("12:30:45"), "12:30:45");
+  assert.equal(redact("mac 00:1a:2b:3c:4d:5e"), "mac 00:1a:2b:3c:4d:5e");
+  assert.equal(redact("mail a@b.co."), "mail <EMAIL>.");
+  assert.equal(redact("card 4111 1111 1111 1111."), "card <CREDIT_CARD>.");
+  assert.equal(redact("GB82 WEST 1234 5698 7654 32"), "<IBAN>");
+  assert.equal(redact("0x52908400098527886E0F7030069857D2E4169EE7"), "<CRYPTO_WALLET>");
+});

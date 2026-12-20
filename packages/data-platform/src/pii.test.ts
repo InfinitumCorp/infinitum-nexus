@@ -38,6 +38,7 @@ test("IPv4 validates octet range and rejects leading zeros", () => {
 test("detects full-form IPv6 and ethereum wallets", () => {
   assert.deepEqual(kinds("2001:0db8:85a3:0000:0000:8a2e:0370:7334"), ["ip_address"]);
   assert.deepEqual(kinds("0x" + "a".repeat(40)), ["crypto_wallet"]);
+  assert.deepEqual(kinds("BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ"), ["crypto_wallet"]); // all-uppercase bech32 is valid
 });
 
 test("detects compressed IPv6 and ignores look-alikes", () => {

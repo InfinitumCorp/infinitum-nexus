@@ -436,3 +436,14 @@ test("many findings in one value scan in roughly linear time", () => {
   assert.ok(out.startsWith("<EMAIL> <EMAIL>") && out.endsWith("<EMAIL> "));
   assert.ok(performance.now() - start < 5000, "overlap resolution too slow");
 });
+
+test("findings from later recognizers insert in position order, and earlier recognizers win overlaps", () => {
+  // email (first recognizer) sits after the IPv4 (later recognizer) in the text; output must still be position-sorted
+  const s = "host 10.0.0.1 mail a@b.com ssn 123-45-6789";
+  const found = detectPii(s);
+  assert.deepEqual(found.map((f) => f.kind), ["ip_address", "email", "us_ssn"]);
+  assert.ok(found.every((f, i) => i === 0 || found[i - 1]!.end <= f.start));
+  assert.equal(redact(s), "host <IP_ADDRESS> mail <EMAIL> ssn <US_SSN>");
+  // an IPv4-shaped label inside an email domain is claimed by the email, not re-reported as an IP
+  assert.deepEqual(kinds("x@1.2.3.4.example.com"), ["email"]);
+});

@@ -678,3 +678,11 @@ test("fullwidth digits are folded so cards and SSNs are still redacted, offsets 
   assert.equal(redact("card \uff14\uff11\uff11\uff11 \uff11\uff11\uff11\uff11 \uff11\uff11\uff11\uff11 \uff11\uff11\uff11\uff11 ok"), "card <CREDIT_CARD> ok");
   assert.equal(redact("\uff11\uff12\uff13-\uff14\uff15-\uff16\uff17\uff18\uff19"), "<US_SSN>");
 });
+
+test("Unicode space and dash separators do not hide cards, SSNs or phone numbers", () => {
+  assert.equal(redact("card 4111 1111 1111 1111 ok"), "card <CREDIT_CARD> ok");
+  assert.equal(redact("4111　1111　1111　1111"), "<CREDIT_CARD>");
+  assert.equal(redact("4111‑1111‑1111‑1111"), "<CREDIT_CARD>");
+  assert.equal(redact("123–45–6789"), "<US_SSN>");
+  assert.equal(redact("call ＋44 20 7946 0958 now"), "call <PHONE> now");
+});

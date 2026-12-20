@@ -199,13 +199,20 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "phone", re: /(?<![\w.]|\w-)(?:\(\d{2,4}\)|\+?\d{1,3}[ .-]?\(?\d{2,4}\)?)[ .-]?\d{3}[ .-]?\d{2,4}(?:[ .-]?\d{2})?(?![\w.])/g, validate: (m) => { const n = m.replace(/\D/g, "").length; return n <= 15 && !(/^\d+$/.test(m) && n > 11); } }, // E.164 caps at 15 digits; longer runs are ids; bare 12+ digit runs are timestamps/ids
 ];
 
-/** Folds fullwidth digits (U+FF10-FF19) to ASCII. One UTF-16 unit each, so offsets into the original string stay valid. */
-function foldFullwidthDigits(s: string): string {
-  return s.replace(/[\uff10-\uff19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+/**
+ * Folds fullwidth digits (U+FF10-FF19), Unicode space separators (NBSP, ideographic space, ...), Unicode
+ * dashes/minus and fullwidth plus to ASCII. One UTF-16 unit each, so offsets into the original string stay valid.
+ */
+function foldLookalikes(s: string): string {
+  return s
+    .replace(/[\uff10-\uff19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ")
+    .replace(/[\u2010-\u2015\u2212\ufe63\uff0d]/g, "-")
+    .replace(/\uff0b/g, "+");
 }
 
 export function detectPii(input: string): PiiFinding[] {
-  const value = foldFullwidthDigits(input); // fullwidth digits must not slip past the ASCII-digit recognizers
+  const value = foldLookalikes(input); // lookalike digits/separators must not slip past the ASCII recognizers
   const out: PiiFinding[] = [];
   for (const r of RECOGNIZERS) {
     r.re.lastIndex = 0;

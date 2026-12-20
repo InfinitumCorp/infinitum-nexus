@@ -62,7 +62,12 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
           const t = Date.parse(String(r[c.column] ?? ""));
           if (!Number.isNaN(t) && t > newest) newest = t;
         }
-        const ageH = rows.length && newest ? (now.getTime() - newest) / 3_600_000 : 0;
+        if (rows.length && !newest) {
+          // Rows exist but none carries a parseable timestamp: freshness cannot be shown, so fail.
+          results.push({ check: c, ok: false, metric: Number.POSITIVE_INFINITY, message: `no parseable ${c.column} timestamps` });
+          break;
+        }
+        const ageH = rows.length ? (now.getTime() - newest) / 3_600_000 : 0;
         results.push({ check: c, ok: ageH <= c.maxAgeHours, metric: ageH, message: `newest ${c.column} is ${ageH.toFixed(1)}h old` });
         break;
       }

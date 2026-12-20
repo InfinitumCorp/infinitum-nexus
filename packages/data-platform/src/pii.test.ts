@@ -622,3 +622,8 @@ test("emails whose domain contains an underscore are redacted whole", () => {
   assert.equal(redact("a@sub_domain.example.com"), "<EMAIL>");
   assert.equal(redact("mail a@b_c.com now"), "mail <EMAIL> now");
 });
+
+test("emails written with a fullwidth or small commercial at sign are redacted", () => {
+  assert.equal(redact("bob＠example.com"), "<EMAIL>");
+  assert.equal(redact("mail bob﹫example.com now"), "mail <EMAIL> now");
+});

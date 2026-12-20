@@ -87,7 +87,7 @@ export class Catalog {
     const t = q.toLowerCase();
     return this.list().filter(
       (d) =>
-        d.id.includes(t) ||
+        d.id.toLowerCase().includes(t) ||
         d.description.toLowerCase().includes(t) ||
         Object.entries(d.glossary).some(([k, v]) => k.toLowerCase().includes(t) || v.toLowerCase().includes(t)),
     );

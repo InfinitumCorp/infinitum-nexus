@@ -606,3 +606,8 @@ test("redact: zero-width characters inside an email address do not hide it", () 
   assert.equal(redact("john⁠.doe@exam​ple.com"), "<EMAIL>");
   assert.equal(redact("a@b.com​"), "<EMAIL>​");
 });
+
+test("emails with an apostrophe in the local part are redacted whole, but surrounding quotes are kept", () => {
+  assert.equal(redact("o'brien@example.com"), "<EMAIL>");
+  assert.equal(redact("mail 'bob@example.com' now"), "mail '<EMAIL>' now");
+});

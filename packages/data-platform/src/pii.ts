@@ -8,6 +8,8 @@
  * gateway rejects such events rather than storing them; `redact` exists for exports.
  */
 
+import { createHash } from "node:crypto";
+
 export type PiiKind = "email" | "phone" | "credit_card" | "us_ssn" | "iban" | "ip_address" | "crypto_wallet";
 
 export interface PiiFinding {
@@ -75,6 +77,31 @@ function ibanOk(s: string): boolean {
   return rem === 1;
 }
 
+/** Base58Check: decoded payload's trailing 4 bytes must equal the first 4 of double-SHA256 of the rest. */
+function base58CheckOk(s: string): boolean {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const ch of s) {
+    const i = alphabet.indexOf(ch);
+    if (i < 0) return false;
+    n = n * 58n + BigInt(i);
+  }
+  const bytes: number[] = [];
+  for (; n > 0n; n >>= 8n) bytes.unshift(Number(n & 0xffn));
+  for (const ch of s) {
+    if (ch !== "1") break;
+    bytes.unshift(0);
+  }
+  if (bytes.length !== 25) return false;
+  const buf = Buffer.from(bytes);
+  const sum = createHash("sha256").update(createHash("sha256").update(buf.subarray(0, 21)).digest()).digest();
+  return buf.subarray(21).equals(sum.subarray(0, 4));
+}
+
+function cryptoWalletOk(m: string): boolean {
+  return /^[13]/.test(m) ? base58CheckOk(m) : true; // 0x / bech32 forms keep the shape-only check
+}
+
 function ipv4Ok(s: string): boolean {
   return s.split(".").every((p) => Number(p) <= 255 && String(Number(p)) === p);
 }
@@ -104,7 +131,7 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "ip_address", re: /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}\b(?!\.\d)/g, validate: ipv4Ok },
   { kind: "ip_address", re: /(?<![\w:])(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}(?![\w:])(?:%[\w-]+)?/g },
   { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*(?![\w:])(?:%[\w-]+)?/g, validate: (m) => ipv6CompressedOk(m.replace(/%.*$/, "")) },
-  { kind: "crypto_wallet", re: /\b(?:0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,59}|BC1[A-Z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g },
+  { kind: "crypto_wallet", re: /\b(?:0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,59}|BC1[A-Z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g, validate: cryptoWalletOk },
   {
     kind: "phone", // E.164-style international numbers with arbitrary grouping, e.g. +44 20 7946 0958
     re: /(?<![\w.])\+\d{1,3}(?:[ .-]?\(?\d{1,4}\)?){2,5}(?![\w.])/g,

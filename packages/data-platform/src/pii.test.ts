@@ -178,3 +178,10 @@ test("trunk-prefixed national numbers grouped 3-4-4 are phones", () => {
   assert.deepEqual(kinds("tel 020-7946-0958"), ["phone"]);
   assert.deepEqual(kinds("2024 1234 5678"), []);
 });
+
+test("legacy bitcoin addresses require a valid Base58Check checksum", () => {
+  assert.deepEqual(kinds("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"), ["crypto_wallet"]);
+  assert.deepEqual(kinds("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"), ["crypto_wallet"]);
+  assert.deepEqual(kinds("1abcdefghijkmnopqrstuvwxyzABC"), []); // right shape, bad checksum
+  assert.deepEqual(kinds("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3"), []); // one char off
+});

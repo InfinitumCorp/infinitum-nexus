@@ -11,6 +11,8 @@ export * from "./catalog.ts";
 export * from "./ontology.ts";
 export * from "./ontology-registry.ts";
 export * from "./ontology-metrics.ts";
+export * from "./ontology-query.ts";
+export * from "./ontology-lineage.ts";
 export * from "./signing.ts";
 export * from "./gateway.ts";
 export * from "./pipeline.ts";

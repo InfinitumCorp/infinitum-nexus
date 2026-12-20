@@ -652,3 +652,9 @@ test("emails with & in the local part are redacted whole", () => {
   }
   assert.equal(redact("mail a&b@x.com now"), "mail <EMAIL> now");
 });
+
+test("emails after URL delimiters (/ ? =) keep the surrounding URL context", () => {
+  assert.equal(redact("https://x.io/?e=a@b.com&y=1"), "https://x.io/?e=<EMAIL>&y=1");
+  assert.equal(redact("https://x.io/u/a@b.com"), "https://x.io/u/<EMAIL>");
+  assert.equal(redact("see ?mail=a@b.com"), "see ?mail=<EMAIL>");
+});

@@ -139,3 +139,7 @@ test("credit cards: comma-separated, between groups, beside email, and Luhn-inva
   assert.equal(redact("a@b.co 4111111111111111"), "<EMAIL> <CREDIT_CARD>");
   assert.deepEqual(kinds("4111 1111 1111 1112"), []); // fails Luhn
 });
+test("lowercase IBAN is detected (mod-97 still validates)", () => {
+  assert.equal(redact("iban gb82 west 1234 5698 7654 32"), "iban <IBAN>");
+  assert.deepEqual(kinds("gb83 west 1234 5698 7654 32"), []); // bad checksum
+});

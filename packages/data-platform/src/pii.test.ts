@@ -98,3 +98,13 @@ test("IPv4-mapped IPv6: zone id redacted, trailing dotted junk and sentence peri
   assert.equal(redact("ip ::ffff:1.2.3.4."), "ip <IP_ADDRESS>.");
   assert.equal(redact("fe80::1%eth0."), "<IP_ADDRESS>.");
 });
+
+test("IPv6 boundaries: brackets, ports, punctuation, case; rejects invalid octets and over-long compressed forms", () => {
+  assert.equal(redact("[2001:db8::1]:443"), "[<IP_ADDRESS>]:443");
+  assert.equal(redact("a 2001:db8::1, b"), "a <IP_ADDRESS>, b");
+  assert.equal(redact("id=::1;"), "id=<IP_ADDRESS>;");
+  assert.equal(redact("2001:DB8::ff00:42:8329"), "<IP_ADDRESS>");
+  assert.equal(redact("1:2:3:4:5:6:7::"), "<IP_ADDRESS>");
+  assert.equal(redact("x::ffff:999.1.1.1"), "x::ffff:999.1.1.1");
+  assert.equal(redact("1:2:3:4:5:6:7:8::"), "1:2:3:4:5:6:7:8::");
+});

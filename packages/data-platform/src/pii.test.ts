@@ -663,3 +663,8 @@ test("emails followed directly by a hyphen are still redacted", () => {
   assert.equal(redact("bob@example.com-x"), "<EMAIL>-x");
   assert.equal(redact("mail bob@example.com- now"), "mail <EMAIL>- now");
 });
+
+test("emails with a quoted local part are redacted whole", () => {
+  assert.equal(redact('"a b"@example.com'), "<EMAIL>");
+  assert.equal(redact('mail "john doe"@x.com now'), "mail <EMAIL> now");
+});

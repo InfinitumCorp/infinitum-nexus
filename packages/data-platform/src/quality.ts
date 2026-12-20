@@ -73,8 +73,8 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
         }
         const bad = rows.filter((r) => {
           const v = r[c.column];
-          if (typeof v !== "number") return false;
-          if (!Number.isFinite(v)) return true; // NaN/Infinity can never satisfy a bound
+          if (typeof v !== "number" && typeof v !== "bigint") return false;
+          if (typeof v === "number" && !Number.isFinite(v)) return true; // NaN/Infinity can never satisfy a bound
           return (c.min !== undefined && v < c.min) || (c.max !== undefined && v > c.max);
         }).length;
         results.push({ check: c, ok: bad === 0, metric: bad, message: `${bad} ${c.column} values out of range` });

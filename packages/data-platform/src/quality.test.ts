@@ -63,6 +63,12 @@ test("range flags out-of-bound and non-finite numbers, ignores non-numeric value
   assert.equal(r.results[0]!.metric, 4);
 });
 
+test("range checks bigint values instead of letting them bypass bounds", () => {
+  const c = { kind: "range", column: "v", min: 0, max: 10 } as const;
+  const r = runChecks("d", [{ v: 5n }, { v: 11n }, { v: -1n }], [c], now);
+  assert.equal(r.results[0]!.metric, 2);
+});
+
 test("freshness treats epoch and pre-epoch timestamps as parseable (stale), not missing", () => {
   const f = { kind: "freshness", column: "t", maxAgeHours: 1 } as const;
   const r = runChecks("d", [{ t: "1970-01-01T00:00:00Z" }], [f], now);

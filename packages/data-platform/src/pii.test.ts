@@ -536,3 +536,10 @@ test("uppercase 0X-prefixed ethereum wallets are redacted", () => {
 test("EIP-55 mixed-case checksummed ethereum address is redacted inside punctuation", () => {
   assert.equal(redact("send to (0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed), thanks"), "send to (<CRYPTO_WALLET>), thanks");
 });
+
+test("adjacent cards, Luhn-invalid numbers, zero-width suffix and quoted local parts", () => {
+  assert.equal(redact("4111 1111 1111 1111 4111 1111 1111 1111"), "<CREDIT_CARD> <CREDIT_CARD>");
+  assert.equal(redact("id 4111111111111112"), "id 4111111111111112");
+  assert.equal(redact("a@b.com​"), "<EMAIL>​");
+  assert.equal(redact("fe80::1%eth0"), "<IP_ADDRESS>");
+});

@@ -116,7 +116,8 @@ function bech32Ok(s: string): boolean {
     chk = ((chk & 0x1ffffff) << 5) ^ x;
     for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= gen[i]!;
   }
-  return chk === 1 || chk === 0x2bc830a3;
+  // BIP-350: witness v0 (`q`) must use bech32; v1+ must use bech32m.
+  return chk === (v[3] === "q" ? 1 : 0x2bc830a3);
 }
 
 function cryptoWalletOk(m: string): boolean {

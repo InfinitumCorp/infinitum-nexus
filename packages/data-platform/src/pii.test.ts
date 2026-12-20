@@ -74,3 +74,7 @@ test("detects internationally grouped phone numbers, not short or dotted-version
   assert.deepEqual(kinds("+12 34 5"), []);
   assert.deepEqual(kinds("v1.2.3"), []);
 });
+
+test("redacts the whole IPv4-mapped IPv6 address, including the ::ffff: prefix", () => {
+  assert.equal(redact("from ::ffff:192.168.1.1 ok"), "from <IP_ADDRESS> ok");
+});

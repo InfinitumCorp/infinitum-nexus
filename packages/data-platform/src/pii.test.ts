@@ -172,3 +172,9 @@ test("bare 12+ digit runs (epoch ms, build ids) are not phones; separated or + n
   assert.deepEqual(kinds("tel 07911123456"), ["phone"]);
   assert.deepEqual(kinds("tel +447911123456"), ["phone"]);
 });
+
+test("trunk-prefixed national numbers grouped 3-4-4 are phones", () => {
+  assert.deepEqual(kinds("tel 020 7946 0958"), ["phone"]);
+  assert.deepEqual(kinds("tel 020-7946-0958"), ["phone"]);
+  assert.deepEqual(kinds("2024 1234 5678"), []);
+});

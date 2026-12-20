@@ -294,3 +294,10 @@ test("two IBANs in one value and emails inside URLs are redacted independently",
   assert.equal(redact("BE68 5390 0754 7034 and GB82WEST12345698765432 ok"), "<IBAN> and <IBAN> ok");
   assert.equal(redact("https://x.io/?e=bob@ex.com&y=1"), "https://x.io/?e=<EMAIL>&y=1");
 });
+
+test("IPv6 with zone id or brackets, and IBAN followed by digits or a hyphen suffix", () => {
+  assert.equal(redact("fe80::1%eth0 x"), "<IP_ADDRESS> x");
+  assert.equal(redact("[2001:db8::1]:443"), "[<IP_ADDRESS>]:443");
+  assert.equal(redact("DE89 3704 0044 0532 0130 00 12"), "<IBAN> 12");
+  assert.equal(redact("DE89 3704 0044 0532 0130 00-12"), "<IBAN>-12");
+});

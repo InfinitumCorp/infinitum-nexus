@@ -505,3 +505,12 @@ test("invalid IPv4 octets and over-long IPv6 are not flagged; newline-separated 
   assert.equal(redact("card 4111-1111-1111-1111."), "card <CREDIT_CARD>.");
   assert.equal(redact("ssn 123-45-6789"), "ssn <US_SSN>");
 });
+
+test("IPv4 with port/trailing dot, IPv4-mapped IPv6, and space-separated SSN are redacted; mixed-separator SSN and 5-part dotted ids are not", () => {
+  assert.equal(redact("a 1.2.3.4."), "a <IP_ADDRESS>.");
+  assert.equal(redact("ip 1.2.3.4:80"), "ip <IP_ADDRESS>:80");
+  assert.equal(redact("::ffff:1.2.3.4"), "<IP_ADDRESS>");
+  assert.equal(redact("ssn 123 45 6789"), "ssn <US_SSN>");
+  assert.equal(redact("ssn 123-45 6789"), "ssn 123-45 6789");
+  assert.equal(redact("1.2.3.4.5.6"), "1.2.3.4.5.6");
+});

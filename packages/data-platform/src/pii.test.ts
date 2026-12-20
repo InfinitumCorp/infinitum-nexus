@@ -477,3 +477,11 @@ test("crypto wallets, repeated findings, and empty input redact predictably", ()
   assert.equal(redact("btc bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), "btc <CRYPTO_WALLET>");
   assert.equal(redact("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"); // bad checksum
 });
+
+test("taproot, P2SH, and uppercase-hex wallets are redacted; trailing punctuation and CIDR suffixes survive", () => {
+  assert.equal(redact("bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297"), "<CRYPTO_WALLET>");
+  assert.equal(redact("pay 3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy."), "pay <CRYPTO_WALLET>.");
+  assert.equal(redact(`0x${"A".repeat(40)}`), "<CRYPTO_WALLET>");
+  assert.equal(redact("net 1.2.3.4/24"), "net <IP_ADDRESS>/24");
+  assert.equal(redact("::1"), "<IP_ADDRESS>");
+});

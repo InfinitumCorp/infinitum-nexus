@@ -354,3 +354,9 @@ test("redact is idempotent: placeholders are not re-detected as personal data", 
   assert.equal(detectPii(s).length, 7);
   assert.equal(redact(once), once);
 });
+
+test("short Luhn-valid digit runs are only cards for plausible issuers", () => {
+  assert.equal(redact("order 20260101120000"), "order 20260101120000"); // timestamp that passes Luhn
+  assert.equal(redact("4222222222222"), "<CREDIT_CARD>"); // 13-digit Visa
+  assert.equal(redact("30569309025904"), "<CREDIT_CARD>"); // 14-digit Diners Club
+});

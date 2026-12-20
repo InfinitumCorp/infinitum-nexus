@@ -80,7 +80,14 @@ function luhn(digits: string): boolean {
     }
     sum += n;
   }
-  return sum % 10 === 0;
+  return sum % 10 === 0 && issuerPlausible(d);
+}
+
+/** Short PANs only exist for a few issuers (13: legacy Visa; 14: Diners Club); otherwise a Luhn-valid 14-digit timestamp/id would be flagged. */
+function issuerPlausible(d: string): boolean {
+  if (d.length === 13) return d[0] === "4";
+  if (d.length === 14) return /^(?:30[0-5]|3[689])/.test(d);
+  return true;
 }
 
 function ibanOk(s: string): boolean {

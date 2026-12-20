@@ -53,6 +53,14 @@ function ipv4Ok(s: string): boolean {
   return s.split(".").every((p) => Number(p) <= 255 && String(Number(p)) === p);
 }
 
+/** Compressed IPv6 (`::` once, at most 7 groups of 1-4 hex digits); rejects e.g. "::" alone or "a::b::c". */
+function ipv6CompressedOk(s: string): boolean {
+  const halves = s.split("::");
+  if (halves.length !== 2) return false;
+  const groups = halves.flatMap((h) => (h === "" ? [] : h.split(":")));
+  return groups.length >= 1 && groups.length <= 7 && groups.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g));
+}
+
 const RECOGNIZERS: Recognizer[] = [
   { kind: "email", re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
   { kind: "credit_card", re: /\b(?:\d[ -]?){12,18}\d\b/g, validate: luhn },
@@ -60,6 +68,7 @@ const RECOGNIZERS: Recognizer[] = [
   { kind: "iban", re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/g, validate: ibanOk },
   { kind: "ip_address", re: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, validate: ipv4Ok },
   { kind: "ip_address", re: /\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b/g },
+  { kind: "ip_address", re: /(?<![\w:])[0-9a-fA-F:]*::[0-9a-fA-F:]*(?![\w:])/g, validate: ipv6CompressedOk },
   { kind: "crypto_wallet", re: /\b(?:0x[a-fA-F0-9]{40}|bc1[a-z0-9]{25,59}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g },
   {
     kind: "phone", // E.164-style international numbers with arbitrary grouping, e.g. +44 20 7946 0958

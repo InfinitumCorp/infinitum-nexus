@@ -40,6 +40,15 @@ test("detects full-form IPv6 and ethereum wallets", () => {
   assert.deepEqual(kinds("0x" + "a".repeat(40)), ["crypto_wallet"]);
 });
 
+test("detects compressed IPv6 and ignores look-alikes", () => {
+  assert.deepEqual(kinds("2001:db8::1"), ["ip_address"]);
+  assert.deepEqual(kinds("loopback ::1 ok"), ["ip_address"]);
+  assert.equal(redact("peer fe80::8a2e:370:7334 up"), "peer <IP_ADDRESS> up");
+  assert.deepEqual(kinds("::"), []);
+  assert.deepEqual(kinds("a::b::c"), []);
+  assert.deepEqual(kinds("12:30:45"), []);
+});
+
 test("clean strings produce no findings and redact is identity", () => {
   assert.deepEqual(detectPii("tool.search_v2"), []);
   assert.equal(redact("tool.search_v2"), "tool.search_v2");

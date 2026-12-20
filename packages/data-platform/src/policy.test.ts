@@ -18,6 +18,14 @@ function svc() {
   return new PolicyService(new MemoryTenancy().add("org_a", "cid_1"));
 }
 
+test("put rejects NaN, negative and infinite retentionDays", () => {
+  const s = svc();
+  for (const retentionDays of [Number.NaN, -1, Infinity, -Infinity]) {
+    assert.throws(() => s.put(rec({ retentionDays })), /retentionDays/);
+  }
+  s.put(rec({ retentionDays: 0 }));
+});
+
 test("put rejects excluded products and products without a contract", () => {
   const s = svc();
   assert.throws(() => s.put(rec({ product: "odin" })), /excluded/);

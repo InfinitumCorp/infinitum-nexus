@@ -102,3 +102,12 @@ test("a stale pending claim with no stored event is taken over; a fresh one is n
   await store.put(key, enc.encode(`pending:${new Date(Date.now() - STALE_CLAIM_MS - 1000).toISOString()}`));
   assert.equal((await lh.appendRaw([{ envelope: env("e1"), retentionDays: 1 }])).added.length, 1);
 });
+
+test("appendRaw rejects an invalid retention before claiming any event", async () => {
+  const store = new MemoryObjectStore();
+  const lh = new Lakehouse(store);
+  await assert.rejects(lh.appendRaw([{ envelope: env("g1"), retentionDays: 1 }, { envelope: env("b1"), retentionDays: Number.NaN }]), /invalid retention/);
+  const r = await lh.appendRaw([{ envelope: env("g1"), retentionDays: 1 }]);
+  assert.deepEqual(r.duplicates, []);
+  assert.equal(r.added.length, 1);
+});

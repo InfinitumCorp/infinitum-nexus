@@ -66,9 +66,18 @@ export class Lakehouse {
       const added: Envelope[] = [];
       const duplicates: string[] = [];
       const rows: RawRow[] = [];
+      // Validate every retention date before claiming anything: a bad value would otherwise throw
+      // from toISOString() mid-loop and leave earlier claims pending until they go stale.
+      const untils = items.map(({ envelope, retentionDays }) => {
+        const t = Date.parse(envelope.received_at) + retentionDays * 86_400_000;
+        if (!Number.isFinite(t) || Number.isNaN(new Date(t).getTime())) {
+          throw new Error(`appendRaw: invalid retention for event ${envelope.event_id}`);
+        }
+        return new Date(t).toISOString();
+      });
       const seen = new Set<string>();
       const claimed: string[] = [];
-      for (const { envelope, retentionDays } of items) {
+      for (const [i, { envelope }] of items.entries()) {
         const key = dedupeKey(envelope.tenant_id, envelope.event_id);
         if (seen.has(key) || !(await this.claim(key, envelope))) {
           duplicates.push(envelope.event_id);
@@ -76,8 +85,7 @@ export class Lakehouse {
         }
         seen.add(key);
         claimed.push(key);
-        const until = new Date(Date.parse(envelope.received_at) + retentionDays * 86_400_000).toISOString();
-        rows.push({ envelope, retention_until: until });
+        rows.push({ envelope, retention_until: untils[i]! });
         added.push(envelope);
       }
       if (rows.length) {

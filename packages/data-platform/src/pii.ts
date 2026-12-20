@@ -207,11 +207,19 @@ export function detectPii(value: string): PiiFinding[] {
       ? r.find(value)
       : [...value.matchAll(r.re)].filter((m) => !r.validate || r.validate(m[0])).map((m) => [m.index ?? 0, (m.index ?? 0) + m[0].length]);
     for (const [start, end] of spans) {
-      if (out.some((f) => start < f.end && end > f.start)) continue; // earlier recognizers win overlaps
-      out.push({ kind: r.kind, start, end });
+      // Accepted findings stay disjoint and sorted, so an overlap check is a binary search, not a scan.
+      let lo = 0;
+      let hi = out.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (out[mid]!.start < start) lo = mid + 1;
+        else hi = mid;
+      }
+      if ((lo > 0 && out[lo - 1]!.end > start) || (lo < out.length && out[lo]!.start < end)) continue; // earlier recognizers win overlaps
+      out.splice(lo, 0, { kind: r.kind, start, end });
     }
   }
-  return out.sort((a, b) => a.start - b.start);
+  return out;
 }
 
 /** Replaces each finding with `<KIND>`. */

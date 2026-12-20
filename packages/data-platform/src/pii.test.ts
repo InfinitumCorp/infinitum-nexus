@@ -429,3 +429,10 @@ test("near-miss values are left alone", () => {
   assert.equal(redact("0x" + "a".repeat(41)), "0x" + "a".repeat(41)); // wallet one hex digit too long
   assert.equal(redact("ver 10.0.0.1."), "ver <IP_ADDRESS>."); // trailing sentence period
 });
+
+test("many findings in one value scan in roughly linear time", () => {
+  const start = performance.now();
+  const out = redact("a@b.com ".repeat(60000));
+  assert.ok(out.startsWith("<EMAIL> <EMAIL>") && out.endsWith("<EMAIL> "));
+  assert.ok(performance.now() - start < 5000, "overlap resolution too slow");
+});

@@ -247,3 +247,14 @@ test("separator consistency, length and case boundaries", () => {
   assert.equal(redact("1.2.3.4/32"), "<IP_ADDRESS>/32");
   assert.equal(redact("at 12:34:56 on 2026-12-20"), "at 12:34:56 on 2026-12-20");
 });
+
+test("trailing punctuation, ranges, zone ids and bracketed IPv4 are handled", () => {
+  assert.equal(redact("ssn 123-45-6789."), "ssn <US_SSN>.");
+  assert.equal(redact("1.2.3.4-5.6.7.8"), "<IP_ADDRESS>-<IP_ADDRESS>");
+  assert.equal(redact("email: a.b@c.co.uk;"), "email: <EMAIL>;");
+  assert.equal(redact("+1-415-555-2671"), "<PHONE>");
+  assert.equal(redact("fe80::1%eth0 x"), "<IP_ADDRESS> x");
+  assert.equal(redact("time 1700000000000"), "time 1700000000000"); // epoch millis are not a phone
+  assert.equal(redact("user@[1.2.3.4]"), "user@[<IP_ADDRESS>]");
+  assert.equal(redact("ip=::1"), "ip=<IP_ADDRESS>");
+});

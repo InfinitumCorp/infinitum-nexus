@@ -58,12 +58,12 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
         break;
       }
       case "freshness": {
-        let newest = 0;
+        let newest = Number.NEGATIVE_INFINITY;
         for (const r of rows) {
           const t = Date.parse(String(r[c.column] ?? ""));
           if (!Number.isNaN(t) && t > newest) newest = t;
         }
-        if (rows.length && !newest) {
+        if (rows.length && newest === Number.NEGATIVE_INFINITY) {
           // Rows exist but none carries a parseable timestamp: freshness cannot be shown, so fail.
           results.push({ check: c, ok: false, metric: Number.POSITIVE_INFINITY, message: `no parseable ${c.column} timestamps` });
           break;

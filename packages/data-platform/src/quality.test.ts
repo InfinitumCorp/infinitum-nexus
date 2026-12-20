@@ -48,3 +48,12 @@ test("range flags out-of-bound and non-finite numbers, ignores non-numeric value
   const r = runChecks("d", [{ v: -1 }, { v: 11 }, { v: Number.NaN }, { v: Number.POSITIVE_INFINITY }, { v: 5 }], [c], now);
   assert.equal(r.results[0]!.metric, 4);
 });
+
+test("freshness treats epoch and pre-epoch timestamps as parseable (stale), not missing", () => {
+  const f = { kind: "freshness", column: "t", maxAgeHours: 1 } as const;
+  const r = runChecks("d", [{ t: "1970-01-01T00:00:00Z" }], [f], now);
+  assert.equal(r.ok, false);
+  assert.match(r.results[0]!.message, /is .*h old/);
+  assert.ok(Number.isFinite(r.results[0]!.metric));
+  assert.match(runChecks("d", [{ t: "1960-01-01T00:00:00Z" }], [f], now).results[0]!.message, /h old/);
+});

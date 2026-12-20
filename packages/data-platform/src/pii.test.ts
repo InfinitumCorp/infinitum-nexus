@@ -387,3 +387,12 @@ test("legacy 15-digit JCB and Diners 36 prefixes are detected as cards", () => {
   assert.equal(redact("36000000000008"), "<CREDIT_CARD>"); // 14-digit Diners 36
   assert.equal(redact("30000000000004"), "<CREDIT_CARD>"); // 14-digit Diners 300
 });
+
+test("short and long Luhn-valid runs with the wrong issuer prefix are not cards", () => {
+  assert.equal(redact("id 5000000000005"), "id 5000000000005"); // 13 digits must start with 4
+  assert.equal(redact("id 37000000000007"), "id 37000000000007"); // 14 digits: Amex prefix is only valid at 15
+  assert.equal(redact("id 31000000000003"), "id 31000000000003"); // 14 digits outside Diners ranges
+  assert.equal(redact("id 200000000000008"), "id 200000000000008"); // 15 digits without Amex/JCB prefix
+  assert.equal(redact("id 10000000000000009"), "id 10000000000000009"); // 17 digits, leading 1
+  assert.equal(redact("40000000000000006"), "<CREDIT_CARD>"); // 17 digits, Visa-style prefix
+});

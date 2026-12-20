@@ -485,3 +485,13 @@ test("taproot, P2SH, and uppercase-hex wallets are redacted; trailing punctuatio
   assert.equal(redact("net 1.2.3.4/24"), "net <IP_ADDRESS>/24");
   assert.equal(redact("::1"), "<IP_ADDRESS>");
 });
+
+test("non-PII identifiers (MAC, UUID, timestamp, dotted version with 5 parts) are left alone; zone ids and IBAN spacing are handled", () => {
+  assert.equal(redact("mac 00:1a:2b:3c:4d:5e"), "mac 00:1a:2b:3c:4d:5e");
+  assert.equal(redact("id 123e4567-e89b-12d3-a456-426614174000"), "id 123e4567-e89b-12d3-a456-426614174000");
+  assert.equal(redact("at 2026-12-20T10:20:30"), "at 2026-12-20T10:20:30");
+  assert.equal(redact("v 1.2.3.4.5"), "v 1.2.3.4.5");
+  assert.equal(redact("ip fe80::1%eth0 z"), "ip <IP_ADDRESS> z");
+  assert.equal(redact("iban gb82 west 1234 5698 7654 32"), "iban <IBAN>");
+  assert.equal(redact("IP [2001:db8::1]:443"), "IP [<IP_ADDRESS>]:443");
+});

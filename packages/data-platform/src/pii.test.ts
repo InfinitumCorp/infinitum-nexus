@@ -289,3 +289,8 @@ test("IBAN followed by a short word is still redacted", () => {
   assert.equal(redact("BE68539007547034 next"), "<IBAN> next");
   assert.equal(redact("BE68 5390 0754 7035 next"), "BE68 5390 0754 7035 next"); // bad checksum stays
 });
+
+test("two IBANs in one value and emails inside URLs are redacted independently", () => {
+  assert.equal(redact("BE68 5390 0754 7034 and GB82WEST12345698765432 ok"), "<IBAN> and <IBAN> ok");
+  assert.equal(redact("https://x.io/?e=bob@ex.com&y=1"), "https://x.io/?e=<EMAIL>&y=1");
+});

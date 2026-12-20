@@ -154,3 +154,9 @@ test("emails with non-ASCII letters are detected whole", () => {
   assert.equal(redact("mail user@bücher.de."), "mail <EMAIL>.");
   assert.equal(redact("mail user@example.xn--p1ai."), "mail <EMAIL>.");
 });
+
+test("space-separated SSNs are detected; mixed separators are not", () => {
+  assert.equal(redact("ssn 123 45 6789."), "ssn <US_SSN>.");
+  assert.deepEqual(kinds("123 45-6789"), []);
+  assert.deepEqual(kinds("000 12 3456"), []);
+});

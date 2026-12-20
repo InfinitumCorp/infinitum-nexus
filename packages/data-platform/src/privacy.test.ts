@@ -1,0 +1,69 @@
+// © Infinitum Corporation®. All rights reserved.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { PrivacyBudget, dpCountDistinct, laplace } from "./privacy.ts";
+import { sign, signedHeaders, verify } from "./signing.ts";
+
+const zero = () => 0;
+
+test("privacy budget refuses over-spend and bad inputs", () => {
+  assert.throws(() => new PrivacyBudget(0), /positive/);
+  const b = new PrivacyBudget(1);
+  assert.throws(() => b.charge("d", 0), /positive/);
+  assert.throws(() => b.charge("d", Number.NaN), /positive/);
+  b.charge("d", 0.6);
+  assert.ok(Math.abs(b.remaining("d") - 0.4) < 1e-9);
+  assert.throws(() => b.charge("d", 0.5), /exhausted/);
+  assert.equal(b.remaining("other"), 1);
+});
+
+test("dpCountDistinct bounds contributions, counts distinct people and suppresses small groups", () => {
+  const rows = [
+    ...Array.from({ length: 12 }, (_, i) => ({ p: `a${i}`, g: "big" })),
+    { p: "a0", g: "big" }, // duplicate person/group counts once
+    { p: "a0", g: "other" }, // beyond k=1, dropped
+    { p: "z", g: "small" },
+  ];
+  const budget = new PrivacyBudget(1);
+  const out = dpCountDistinct(rows, { dataset: "d", budget, epsilon: 0.5, person: (r) => r.p, group: (r) => r.g, noise: zero });
+  assert.deepEqual([...out], [["big", 12]]);
+  assert.equal(budget.remaining("d"), 0.5);
+});
+
+test("dpCountDistinct honours explicit groups and the budget", () => {
+  const budget = new PrivacyBudget(0.5);
+  const rows = Array.from({ length: 10 }, (_, i) => ({ p: `p${i}`, g: i < 5 ? "x" : "hidden" }));
+  const out = dpCountDistinct(rows, { dataset: "d", budget, epsilon: 0.5, person: (r) => r.p, group: (r) => r.g, groups: ["x", "y"], threshold: 0, noise: zero });
+  assert.deepEqual([...out].sort(), [["x", 5], ["y", 0]]);
+  assert.throws(() => dpCountDistinct(rows, { dataset: "d", budget, epsilon: 0.1, person: (r) => r.p, group: (r) => r.g }), /exhausted/);
+});
+
+test("laplace noise is finite and roughly centred", () => {
+  let sum = 0;
+  for (let i = 0; i < 2000; i++) {
+    const v = laplace(1);
+    assert.ok(Number.isFinite(v));
+    sum += v;
+  }
+  assert.ok(Math.abs(sum / 2000) < 0.2);
+});
+
+test("signing verifies only the exact request", () => {
+  const nonce = "ab".repeat(16);
+  const sig = sign("secret", 100, nonce, "{}");
+  assert.equal(verify("secret", 100, nonce, "{}", sig), true);
+  assert.equal(verify("secret", 101, nonce, "{}", sig), false);
+  assert.equal(verify("secret", 100, nonce, "{ }", sig), false);
+  assert.equal(verify("other", 100, nonce, "{}", sig), false);
+  assert.equal(verify("secret", 100, "short", "{}", sig), false);
+  assert.equal(verify("secret", 100, nonce, "{}", sig.toUpperCase()), false);
+  assert.equal(verify("secret", 100, nonce, "{}", "zz"), false);
+});
+
+test("signedHeaders produce a verifiable signature with a fresh nonce", () => {
+  const a = signedHeaders("k", "s", "body", 5_500);
+  const b = signedHeaders("k", "s", "body", 5_500);
+  assert.equal(a["x-infinitum-timestamp"], "5");
+  assert.notEqual(a["x-infinitum-nonce"], b["x-infinitum-nonce"]);
+  assert.equal(verify("s", 5, a["x-infinitum-nonce"], "body", a["x-infinitum-signature"]), true);
+});

@@ -380,3 +380,10 @@ test("16-digit Mastercard 2-series range boundaries", () => {
   assert.equal(redact("id 2100000000000005"), "id 2100000000000005"); // below 2-series
   assert.equal(redact("id 9000000000000001"), "id 9000000000000001"); // no issuer
 });
+
+test("legacy 15-digit JCB and Diners 36 prefixes are detected as cards", () => {
+  assert.equal(redact("213100000000001"), "<CREDIT_CARD>"); // 2131 legacy JCB
+  assert.equal(redact("180000000000002"), "<CREDIT_CARD>"); // 1800 legacy JCB
+  assert.equal(redact("36000000000008"), "<CREDIT_CARD>"); // 14-digit Diners 36
+  assert.equal(redact("30000000000004"), "<CREDIT_CARD>"); // 14-digit Diners 300
+});

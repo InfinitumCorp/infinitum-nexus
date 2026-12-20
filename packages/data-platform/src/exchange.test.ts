@@ -89,3 +89,11 @@ test("offer is refused once the dataset budget is exhausted", () => {
   prepareOffer({ ...input, epsilon: 1 });
   assert.throws(() => prepareOffer(input), /budget exhausted/);
 });
+
+test("invalid prices are refused before any privacy budget is spent", () => {
+  const { input } = setup();
+  for (const priceUsd of [-1, NaN, Infinity]) {
+    assert.throws(() => prepareOffer({ ...input, priceUsd }), /priceUsd/);
+  }
+  assert.equal(prepareOffer(input).priceUsd, 1);
+});

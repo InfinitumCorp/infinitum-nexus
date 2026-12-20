@@ -258,3 +258,12 @@ test("trailing punctuation, ranges, zone ids and bracketed IPv4 are handled", ()
   assert.equal(redact("user@[1.2.3.4]"), "user@[<IP_ADDRESS>]");
   assert.equal(redact("ip=::1"), "ip=<IP_ADDRESS>");
 });
+
+test("wallet checksums, mixed kinds and invalid octets", () => {
+  assert.equal(redact("BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ"), "<CRYPTO_WALLET>"); // all-caps bech32 is valid
+  assert.equal(redact("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"), "<CRYPTO_WALLET>"); // P2SH
+  assert.equal(redact("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"); // bad base58 checksum
+  assert.equal(redact("a@b.com 1.2.3.4 ssn 123-45-6789"), "<EMAIL> <IP_ADDRESS> ssn <US_SSN>");
+  assert.equal(redact("999.1.1.1"), "999.1.1.1");
+  assert.equal(redact("user+tag@sub.example.com"), "<EMAIL>");
+});

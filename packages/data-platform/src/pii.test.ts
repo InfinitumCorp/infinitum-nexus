@@ -627,3 +627,9 @@ test("emails written with a fullwidth or small commercial at sign are redacted",
   assert.equal(redact("bob＠example.com"), "<EMAIL>");
   assert.equal(redact("mail bob﹫example.com now"), "mail <EMAIL> now");
 });
+
+test("emails whose domain uses an ideographic, fullwidth or halfwidth full stop are redacted", () => {
+  assert.equal(redact("bob@example。com"), "<EMAIL>");
+  assert.equal(redact("bob@example．com"), "<EMAIL>");
+  assert.equal(redact("mail bob@mail｡example.com now"), "mail <EMAIL> now");
+});

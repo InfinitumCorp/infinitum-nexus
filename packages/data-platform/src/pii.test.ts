@@ -152,4 +152,5 @@ test("redacts parenthesised area codes including the opening bracket", () => {
 test("emails with non-ASCII letters are detected whole", () => {
   assert.equal(redact("contact joé@example.com now"), "contact <EMAIL> now");
   assert.equal(redact("mail user@bücher.de."), "mail <EMAIL>.");
+  assert.equal(redact("mail user@example.xn--p1ai."), "mail <EMAIL>.");
 });

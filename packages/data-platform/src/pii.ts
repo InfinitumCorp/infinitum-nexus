@@ -94,7 +94,7 @@ function ipv6EmbeddedV4Ok(s: string): boolean {
 }
 
 const RECOGNIZERS: Recognizer[] = [
-  { kind: "email", re: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu }, // unicode-aware: "joé@example.com", "user@bücher.de"
+  { kind: "email", re: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.(?:xn--[a-z0-9-]{2,}|\p{L}{2,})(?![\p{L}\p{N}-])/giu }, // unicode-aware; punycode TLDs: "joé@example.com", "user@bücher.de"
   { kind: "credit_card", re: /(?!)/g, find: findCards },
   { kind: "us_ssn", re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
   { kind: "iban", re: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b/gi, validate: ibanOk },

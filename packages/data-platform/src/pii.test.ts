@@ -337,3 +337,13 @@ test("long colon runs do not cause quadratic IPv6 scanning", () => {
   assert.equal(redact("2001:db8::8a2e:370:7334"), "<IP_ADDRESS>");
   assert.ok(Date.now() - t < 1000);
 });
+
+test("long runs of digit groups stay fast and still find a trailing card", () => {
+  const t = Date.now();
+  for (const run of ["1 ".repeat(5000), "1-".repeat(5000), "+1" + " 1".repeat(5000)]) {
+    detectPii(run); // must terminate promptly; findings in a pathological run are not asserted
+  }
+  assert.equal(redact("ok 4111 1111 1111 1111"), "ok <CREDIT_CARD>");
+  assert.equal(redact("a@b.com " + "9 ".repeat(2000) + "x"), "<EMAIL> " + redact("9 ".repeat(2000) + "x"));
+  assert.ok(Date.now() - t < 5000);
+});

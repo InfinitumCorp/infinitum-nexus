@@ -543,3 +543,11 @@ test("adjacent cards, Luhn-invalid numbers, zero-width suffix and quoted local p
   assert.equal(redact("a@b.com​"), "<EMAIL>​");
   assert.equal(redact("fe80::1%eth0"), "<IP_ADDRESS>");
 });
+
+test("IPv6 in brackets with port, trailing compression and assignment context; version-prefixed dotted ids are kept", () => {
+  assert.equal(redact("[::1]:80"), "[<IP_ADDRESS>]:80");
+  assert.equal(redact("ip=::1"), "ip=<IP_ADDRESS>");
+  assert.equal(redact("net 2001:db8::"), "net <IP_ADDRESS>");
+  assert.equal(redact("v1.2.3.4"), "v1.2.3.4");
+  assert.equal(redact("1.2.3.4.5"), "1.2.3.4.5");
+});

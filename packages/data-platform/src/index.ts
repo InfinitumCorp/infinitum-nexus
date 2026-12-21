@@ -32,6 +32,7 @@ import { Lakehouse } from "./lakehouse.ts";
 import { Ontology } from "./ontology.ts";
 import { Pipeline } from "./pipeline.ts";
 import { PolicyService, Pseudonymizer, type TenancyDirectory } from "./policy.ts";
+import { createOntologyApi, type OntologyApi } from "./ontology-api.ts";
 import type { ObjectStore } from "./storage.ts";
 
 export interface PlatformOptions {
@@ -41,6 +42,8 @@ export interface PlatformOptions {
   /** HMAC key for subject pseudonyms. From a secret manager, never from source. */
   pseudonymSecret: string | Buffer;
   now?: () => number;
+  /** Build the governed ontology API (schema, metrics, lineage, actions) over this platform. */
+  ontologyApi?: boolean;
 }
 
 export interface Platform {
@@ -51,6 +54,8 @@ export interface Platform {
   pseudonymizer: Pseudonymizer;
   pipeline: Pipeline;
   gateway: Gateway;
+  /** Present when `ontologyApi: true` was passed to createPlatform. */
+  ontologyApi?: OntologyApi;
 }
 
 /** Wires gateway → raw zone → pipeline → ontology in one process. */
@@ -71,5 +76,6 @@ export function createPlatform(o: PlatformOptions): Platform {
     },
     ...(o.now ? { now: o.now } : {}),
   });
-  return { lakehouse, ontology, catalog, policy, pseudonymizer, pipeline, gateway };
+  const ontologyApi = o.ontologyApi ? createOntologyApi({ ontology, catalog }, o.now ? { clock: () => new Date(o.now!()) } : {}) : undefined;
+  return { lakehouse, ontology, catalog, policy, pseudonymizer, pipeline, gateway, ...(ontologyApi ? { ontologyApi } : {}) };
 }

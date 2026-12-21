@@ -13,7 +13,8 @@ import { createOntologyApi, OntologyApi, type ApiResponse } from "./ontology-api
 import { MemoryObjectStore } from "./storage.ts";
 import { createHttpServer } from "./http.ts";
 import { signedHeaders } from "./signing.ts";
-import { ALICE as ALICE_CID, BOB as BOB_CID, kit, TENANT, TEST_SECRET } from "./testkit.test-util.ts";
+import { ALICE as ALICE_CID, BOB as BOB_CID, kit, PSEUDONYM_SECRET, TENANT, TEST_SECRET } from "./testkit.test-util.ts";
+import { createPlatform, MemoryCredentials, MemoryTenancy } from "./index.ts";
 
 const T = "t1";
 const ALICE: ActionPrincipal = { tenant_id: T, subject_id: "sub_alice", agent: "agent:copilot" };
@@ -279,6 +280,28 @@ test("HTTP: /v1/ontology routes serve agents over the wire with session-derived 
   } finally {
     await new Promise<void>((r) => server.close(() => r()));
   }
+});
+
+test("createPlatform builds the ontology API only when asked, over the live platform", async () => {
+  const store = new MemoryObjectStore();
+  const tenancy = new MemoryTenancy().add("org_api", "cid_api");
+  const credentials = new MemoryCredentials();
+  const base = { store, tenancy, credentials, pseudonymSecret: PSEUDONYM_SECRET };
+  assert.equal(createPlatform(base).ontologyApi, undefined);
+
+  const platform = createPlatform({ ...base, ontologyApi: true });
+  const api = platform.ontologyApi!;
+  assert.ok(api);
+  const p: ActionPrincipal = { tenant_id: "org_api", subject_id: "sub_a", agent: "agent:test" };
+  const schema = await api.handle(p, "GET", "/v1/ontology/schema", new URLSearchParams(), undefined);
+  assert.equal(schema?.status, 200);
+  assert.ok((schema?.body as { object_types: unknown[] }).object_types.length > 0);
+
+  // The API reads the same live ontology the pipeline writes to.
+  platform.ontology.upsert({ type: "File", id: "f_live", tenant_id: "org_api", readers: [], owner: "sub_a", classification: "internal", properties: { size_bytes: 4096, media_type: "text/plain" }, source_events: [], updated_at: "2026-12-21T00:00:00Z" });
+  const metric = await api.handle(p, "POST", "/v1/ontology/metrics/storage_bytes", new URLSearchParams(), {});
+  assert.equal(metric?.status, 200);
+  assert.equal((metric?.body as { rows: { value: number }[] }).rows[0]!.value, 4096);
 });
 
 test("HTTP: without an ontologyApi the /v1/ontology routes do not exist", async () => {

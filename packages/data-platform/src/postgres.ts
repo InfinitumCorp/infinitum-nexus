@@ -8,6 +8,8 @@
 import type { OntologyChange } from "./ontology.ts";
 import type { PolicyRecord, PolicyService, Pseudonymizer } from "./policy.ts";
 import type { Purpose } from "./envelope.ts";
+import { PreconditionFailed, checkKey, type ConditionalStore, type ObjectStore } from "./storage.ts";
+import { createHash } from "node:crypto";
 
 export interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null }>;
@@ -138,5 +140,60 @@ ON CONFLICT (tenant_id, object_id, dataset) DO UPDATE SET deleted_at = now()`,
       await this.db.query("ROLLBACK").catch(() => undefined);
       throw e;
     }
+  }
+}
+
+const pgEtag = (b: Uint8Array) => '"' + createHash("sha256").update(b).digest("hex").slice(0, 32) + '"';
+const toBytes = (v: unknown): Uint8Array => (v instanceof Uint8Array ? new Uint8Array(v) : new Uint8Array(Buffer.from(String(v), "hex")));
+
+/**
+ * ObjectStore + compare-and-swap over the ontology_state table (migrations/0002). Lets the
+ * ontology snapshot, lineage and audit stores persist to Postgres/Supabase unchanged. The
+ * compare-and-swap is a single conditional statement, so concurrent writers cannot both win.
+ */
+export class PgObjectStore implements ObjectStore, ConditionalStore {
+  private readonly db: Queryable;
+  constructor(db: Queryable) {
+    this.db = db;
+  }
+  async getWithEtag(key: string): Promise<{ bytes: Uint8Array; etag: string } | undefined> {
+    const r = await this.db.query("-- state.get\nSELECT body, etag FROM ontology_state WHERE key = $1", [checkKey(key)]);
+    const row = r.rows[0];
+    return row ? { bytes: toBytes(row.body), etag: String(row.etag) } : undefined;
+  }
+  async get(key: string): Promise<Uint8Array | undefined> {
+    return (await this.getWithEtag(key))?.bytes;
+  }
+  async putIf(key: string, bytes: Uint8Array, etag: string | null): Promise<void> {
+    checkKey(key);
+    const next = pgEtag(bytes);
+    const r =
+      etag === null
+        ? await this.db.query(
+            "-- state.insert\nINSERT INTO ontology_state (key, body, etag) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING",
+            [key, Buffer.from(bytes), next],
+          )
+        : await this.db.query(
+            "-- state.update\nUPDATE ontology_state SET body = $2, etag = $3, updated_at = now() WHERE key = $1 AND etag = $4",
+            [key, Buffer.from(bytes), next, etag],
+          );
+    if (!r.rowCount) throw new PreconditionFailed(key);
+  }
+  async put(key: string, bytes: Uint8Array): Promise<void> {
+    checkKey(key);
+    await this.db.query(
+      `-- state.upsert
+INSERT INTO ontology_state (key, body, etag) VALUES ($1, $2, $3)
+ON CONFLICT (key) DO UPDATE SET body = EXCLUDED.body, etag = EXCLUDED.etag, updated_at = now()`,
+      [key, Buffer.from(bytes), pgEtag(bytes)],
+    );
+  }
+  async delete(key: string): Promise<void> {
+    await this.db.query("-- state.delete\nDELETE FROM ontology_state WHERE key = $1", [checkKey(key)]);
+  }
+  async list(prefix: string): Promise<string[]> {
+    const escaped = prefix.replace(/[\\%_]/g, (c) => "\\" + c);
+    const r = await this.db.query("-- state.list\nSELECT key FROM ontology_state WHERE key LIKE $1 ESCAPE '\\' ORDER BY key", [escaped + "%"]);
+    return r.rows.map((x) => String(x.key));
   }
 }

@@ -348,3 +348,7 @@ Ontology suites: `ontology-registry.test.ts`, `ontology-metrics.test.ts`,
 metrics and group-by, search/traversal/paths, persistence round-trips and checksum rejection,
 lineage impact, action validation, policy denial, dry-run versus apply, audit-log immutability
 and tamper detection, and the REST and tool surfaces.
+
+## Postgres / Supabase persistence
+
+`migrations/0002_ontology_state.sql` adds the `ontology_state` table (RLS enabled, key shape checked). `PgObjectStore` in `packages/data-platform/src/postgres.ts` implements `ObjectStore` and the compare-and-swap interface over it, so `OntologySnapshotStore`, `LineageStore` and `ActionAuditStore` persist to Postgres unchanged: `new ActionAuditStore(new PgObjectStore(client))`. Pass a single `pg`-compatible client. The append-only and fork-refusal checks of the audit store apply as on files.

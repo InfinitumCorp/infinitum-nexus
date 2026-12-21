@@ -54,7 +54,7 @@ function keyPart(v: unknown): string {
         if (ancestors.includes(x)) return { $cycle: 1 };
         ancestors.push(x);
       }
-      if (raw === undefined && Array.isArray(this)) return { $undef: 1 }; // array holes/undefined would otherwise serialize as null
+      if (raw === undefined && k !== "") return { $undef: 1 }; // array holes/undefined would serialize as null; undefined object props would be dropped (so {a: undefined} collided with {})
       if (typeof x === "bigint") return { $big: String(x) }; // tagged object so it cannot collide with a plain string like "b1"
       if (typeof raw === "number" && !Number.isFinite(raw)) return { $num: String(raw) };
       if (raw instanceof Date) return { $date: Number.isNaN(raw.getTime()) ? "invalid" : raw.getTime() }; // valid Dates would otherwise become ISO strings, colliding with equal strings

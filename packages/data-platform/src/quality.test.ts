@@ -203,3 +203,9 @@ test("uniqueness tells structurally different circular values apart but still ma
   const r = runChecks("d", [{ a: mk(1) }, { a: mk(2) }, { a: mk(1) }], [{ kind: "uniqueness", columns: ["a"] }]);
   assert.equal(r.results[0]!.metric, 1);
 });
+
+test("uniqueness keeps undefined object properties distinct from missing ones", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  assert.equal(runChecks("d", [{ a: { x: undefined } }, { a: {} }], [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: { x: undefined } }, { a: { x: undefined } }], [u]).ok, false);
+});

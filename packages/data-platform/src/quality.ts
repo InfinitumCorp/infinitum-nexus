@@ -106,7 +106,7 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
           break;
         }
         const bad = rows.filter((r) => {
-          const v = r[c.column];
+          const v = cell(r, c.column);
           if (typeof v !== "number" && typeof v !== "bigint") return false;
           if (typeof v === "number" && !Number.isFinite(v)) return true; // NaN/Infinity can never satisfy a bound
           return (c.min !== undefined && v < c.min) || (c.max !== undefined && v > c.max);
@@ -117,7 +117,7 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
       case "freshness": {
         let newest = Number.NEGATIVE_INFINITY;
         for (const r of rows) {
-          const t = toTime(r[c.column]);
+          const t = toTime(cell(r, c.column));
           if (!Number.isNaN(t) && t > newest) newest = t;
         }
         if (rows.length && newest === Number.NEGATIVE_INFINITY) {

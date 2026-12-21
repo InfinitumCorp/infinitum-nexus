@@ -192,7 +192,9 @@ export class Ontology {
       if (o && (!opts.type || o.type === opts.type) && this.canRead(v, o)) out.push(o);
     }
     out.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-    return out.slice(0, opts.limit ?? 50);
+    // A negative limit would make slice() drop trailing items; NaN would return none.
+    const limit = Number.isFinite(opts.limit) ? Math.max(0, Math.floor(opts.limit!)) : 50;
+    return out.slice(0, limit);
   }
 
   /** Number of index entries, for tests and metrics. */

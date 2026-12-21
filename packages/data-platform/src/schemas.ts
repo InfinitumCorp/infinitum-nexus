@@ -474,7 +474,7 @@ export function checkPayload(contract: EventContract, payload: Payload): Problem
         else if (spec.max !== undefined && value > spec.max) bad(`greater than ${spec.max}`);
         break;
       case "number":
-        if (typeof value !== "number" || value < 0) bad("must be a non-negative number");
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0) bad("must be a non-negative number");
         else if (spec.max !== undefined && value > spec.max) bad(`greater than ${spec.max}`);
         break;
     }

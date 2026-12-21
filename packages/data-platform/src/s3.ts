@@ -93,10 +93,10 @@ export class S3ObjectStore implements ObjectStore, ConditionalStore {
     if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(options.bucket)) throw new Error("invalid bucket name");
     this.url = url;
     this.o = {
-      region: "auto",
-      fetch: fetch as unknown as FetchLike,
-      now: () => new Date(),
       ...options,
+      region: options.region ?? "auto",
+      fetch: options.fetch ?? (fetch as unknown as FetchLike),
+      now: options.now ?? (() => new Date()),
       prefix: options.prefix ? checkKey(options.prefix).replace(/\/$/, "") + "/" : "",
     };
   }

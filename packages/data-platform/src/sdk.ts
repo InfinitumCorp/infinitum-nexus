@@ -58,13 +58,19 @@ export class Collector {
     if (!/^https:\/\//.test(options.endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(options.endpoint)) {
       throw new Error("endpoint must use https");
     }
+    for (const k of ["batchSize", "maxRetries", "baseDelayMs"] as const) {
+      const v = options[k];
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0 || (k === "batchSize" && v < 1))) {
+        throw new Error(`${k} must be a finite number${k === "batchSize" ? " >= 1" : " >= 0"}`);
+      }
+    }
     this.o = {
-      batchSize: 100,
-      maxRetries: 5,
-      baseDelayMs: 200,
-      transport: defaultTransport,
-      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       ...options,
+      batchSize: options.batchSize ?? 100,
+      maxRetries: options.maxRetries ?? 5,
+      baseDelayMs: options.baseDelayMs ?? 200,
+      transport: options.transport ?? defaultTransport,
+      sleep: options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     };
   }
 

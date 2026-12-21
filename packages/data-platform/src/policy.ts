@@ -87,6 +87,9 @@ export class PolicyService {
   put(record: PolicyRecord): void {
     if (EXCLUDED_PRODUCTS.has(record.product)) throw new Error(`${record.product} is excluded from the data platform`);
     if (!CONTRACTS[record.product]) throw new Error(`no collection contract for ${record.product}`);
+    const rd = record.retentionDays;
+    // NaN would make Math.min() return NaN and crash retention-date maths at ingest; a negative value would expire data on arrival.
+    if (rd !== undefined && (typeof rd !== "number" || !Number.isFinite(rd) || rd < 0)) throw new Error("retentionDays must be a finite number >= 0");
     this.store.set(this.key(record.tenant_id, record.product), { ...record, purposes: [...record.purposes] });
   }
 

@@ -76,3 +76,9 @@ test("HTTP: an oversized body is answered with 413, not a dropped connection", a
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
+
+test("HTTP: maxBodyBytes rejects NaN/negative/infinite values", () => {
+  for (const bad of [NaN, -1, Infinity]) {
+    assert.throws(() => createHttpServer(kit().platform, { resolveViewer: async () => null, maxBodyBytes: bad }), /maxBodyBytes/);
+  }
+});

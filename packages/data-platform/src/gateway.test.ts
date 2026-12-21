@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { signedHeaders } from "./signing.ts";
+import { Gateway } from "./gateway.ts";
 import { ALICE, kit, MALLORY, TENANT, TEST_SECRET } from "./testkit.test-util.ts";
 
 const base = {
@@ -30,6 +31,25 @@ test("rejects unsigned, badly signed, stale and replayed requests", async () => 
   const h = signedHeaders("key_cloud", TEST_SECRET, body);
   assert.equal((await k.platform.gateway.ingest(h, body)).status, 200);
   assert.equal((await k.platform.gateway.ingest(h, body)).status, 409);
+});
+
+test("rejects future-dated and non-integer timestamps and a signature replayed with another body", async () => {
+  const k = kit();
+  const body = JSON.stringify({ events: [{ ...base, event_id: "e1" }] });
+  // Future timestamps outside the window are as invalid as stale ones.
+  assert.equal((await k.platform.gateway.ingest(signedHeaders("key_cloud", TEST_SECRET, body, Date.now() + 3_600_000), body)).status, 401);
+  // A fractional timestamp can never match the signed integer.
+  const h = signedHeaders("key_cloud", TEST_SECRET, body);
+  assert.equal((await k.platform.gateway.ingest({ ...h, "x-infinitum-timestamp": `${h["x-infinitum-timestamp"]}.5` }, body)).status, 401);
+  // Non-canonical spellings (sign prefix, padding) of the signed integer are rejected, not coerced.
+  for (const alt of [`+${h["x-infinitum-timestamp"]}`, ` ${h["x-infinitum-timestamp"]} `]) {
+    assert.equal((await k.platform.gateway.ingest({ ...h, "x-infinitum-timestamp": alt }, body)).status, 401);
+  }
+  // Reusing a valid signature with a different body fails authentication, not the replay check.
+  const other = JSON.stringify({ events: [{ ...base, event_id: "e2" }] });
+  assert.equal((await k.platform.gateway.ingest(h, other)).status, 401);
+  // The untouched original request is still accepted afterwards.
+  assert.equal((await k.platform.gateway.ingest(h, body)).status, 200);
 });
 
 test("clients cannot set server-only fields or send other products' events", async () => {
@@ -102,4 +122,31 @@ test("SDK retries transient failures and the gateway stores each event once", as
   const r = await c.flush();
   assert.deepEqual(r.duplicates, [id]);
   assert.equal((await k.platform.lakehouse.rawEvents()).length, 1);
+});
+
+test("explicit undefined options keep the gateway defaults, so the replay window still applies", async () => {
+  const k = kit();
+  const { policy, pseudonymizer, lakehouse } = k.platform;
+  const gw = new Gateway({
+    credentials: k.credentials,
+    policy,
+    pseudonymizer,
+    lakehouse,
+    replayWindowSeconds: undefined,
+    maxBatch: undefined,
+    maxBodyBytes: undefined,
+    now: undefined,
+  });
+  const body = JSON.stringify({ events: [{ ...base, event_id: "e1" }] });
+  const stale = signedHeaders("key_cloud", TEST_SECRET, body, Date.now() - 3_600_000);
+  assert.equal((await gw.ingest(stale, body)).status, 401);
+  assert.equal((await gw.ingest(signedHeaders("key_cloud", TEST_SECRET, body), body)).status, 200);
+});
+
+test("gateway rejects NaN/negative/infinite limits that would disable checks", () => {
+  const k = kit();
+  const { policy, pseudonymizer, lakehouse } = k.platform;
+  for (const bad of [{ replayWindowSeconds: NaN }, { maxBatch: -1 }, { maxBodyBytes: Infinity }]) {
+    assert.throws(() => new Gateway({ credentials: k.credentials, policy, pseudonymizer, lakehouse, ...bad }), /finite number/);
+  }
 });

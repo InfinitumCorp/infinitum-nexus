@@ -116,13 +116,18 @@ export function matches(o: OntologyObject, f: PropertyFilter): boolean {
   }
 }
 
+/** NaN would defeat every comparison below (traverse would become unbounded); fall back to the default. */
+function finiteOr(n: number | undefined, dflt: number): number {
+  return n === undefined || Number.isNaN(n) ? dflt : n;
+}
+
 /** Filtered, ordered, paged search over the objects the viewer may read. */
 export function findObjects(ont: Ontology, v: Viewer, q: FindQuery = {}): FindResult {
   if (q.type !== undefined && !(OBJECT_TYPES as readonly string[]).includes(q.type)) throw new OntologyQueryError(`unknown object type: ${q.type}`);
   const where = q.where ?? [];
   where.forEach(checkFilter);
-  const limit = Math.min(Math.max(0, Math.floor(q.limit ?? 50)), MAX_LIMIT);
-  const offset = Math.max(0, Math.floor(q.offset ?? 0));
+  const limit = Math.min(Math.max(0, Math.floor(finiteOr(q.limit, 50))), MAX_LIMIT);
+  const offset = Math.max(0, Math.floor(finiteOr(q.offset, 0)));
   if (ont.registry && q.type) {
     const def = ont.registry.objectType(q.type);
     const known = new Set(["id", "updated_at", "owner", "classification", ...(def?.properties ?? []).map((p) => p.name)]);
@@ -227,7 +232,7 @@ export interface TraverseHit {
 export function traverse(ont: Ontology, v: Viewer, start: string, depth: number, opts: TraverseOptions & { limit?: number } = {}): TraverseHit[] {
   checkLinkTypes(opts.linkTypes);
   checkDepth(depth);
-  const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? MAX_LIMIT)), MAX_LIMIT);
+  const limit = Math.min(Math.max(1, Math.floor(finiteOr(opts.limit, MAX_LIMIT))), MAX_LIMIT);
   const g = new Graph(ont, v);
   if (!g.visible(start)) return [];
   const seen = new Set([start]);
@@ -264,7 +269,7 @@ export interface OntologyPath {
 export function findPaths(ont: Ontology, v: Viewer, from: string, to: string, maxDepth: number, opts: TraverseOptions & { maxPaths?: number } = {}): OntologyPath[] {
   checkLinkTypes(opts.linkTypes);
   checkDepth(maxDepth);
-  const maxPaths = Math.min(Math.max(1, Math.floor(opts.maxPaths ?? MAX_PATHS)), MAX_PATHS);
+  const maxPaths = Math.min(Math.max(1, Math.floor(finiteOr(opts.maxPaths, MAX_PATHS))), MAX_PATHS);
   const g = new Graph(ont, v);
   if (!g.visible(from) || !g.visible(to)) return [];
   const found: OntologyPath[] = [];

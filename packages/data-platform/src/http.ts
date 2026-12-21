@@ -63,6 +63,8 @@ function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
 
 export function createHttpHandler(p: Platform, o: HttpOptions) {
   const limit = o.maxBodyBytes ?? 1_000_000;
+  // NaN would make `n > limit` never true, disabling the body cap.
+  if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 0) throw new Error("maxBodyBytes must be a finite non-negative number");
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");

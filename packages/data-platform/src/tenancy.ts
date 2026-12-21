@@ -23,7 +23,11 @@ export class CidTenancy implements TenancyDirectory {
   private cache = new Map<string, { org: string | null; at: number }>();
 
   constructor(options: CidTenancyOptions) {
-    this.o = { ttlMs: 60_000, now: Date.now, ...options };
+    // NaN would make the expiry check never true, caching a revoked membership forever.
+    if (options.ttlMs !== undefined && (!Number.isFinite(options.ttlMs) || options.ttlMs < 0)) {
+      throw new Error("ttlMs must be a non-negative finite number");
+    }
+    this.o = { ...options, ttlMs: options.ttlMs ?? 60_000, now: options.now ?? Date.now };
   }
 
   async isMember(tenantId: string, cid: string): Promise<boolean> {

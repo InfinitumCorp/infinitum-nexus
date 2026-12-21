@@ -83,6 +83,7 @@ export function prepareOffer(i: OfferInput): ExchangeOffer {
       reasons.push(`tenant ${t} has not allowed export`);
     }
   }
+  if (!Number.isFinite(i.priceUsd) || i.priceUsd < 0) reasons.push("priceUsd must be a finite non-negative number");
   if (reasons.length) throw new ExportRefused(reasons);
 
   const counts = dpCountDistinct(i.rows, {

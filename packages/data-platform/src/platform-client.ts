@@ -283,6 +283,12 @@ export class PlatformClient {
     if (!options.productToken || options.productToken.length < 32) {
       throw new Error("productToken must be the product's gateway token (32+ characters)");
     }
+    for (const k of ["maxRetries", "baseDelayMs", "maxRetryAfterSeconds"] as const) {
+      const v = options[k];
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
+        throw new Error(`${k} must be a finite number >= 0`);
+      }
+    }
     this.base = base;
     this.o = {
       productToken: options.productToken,
@@ -320,7 +326,9 @@ export class PlatformClient {
       const retryAfter = retryAfterRaw !== null && /^\d+$/.test(retryAfterRaw) ? Number(retryAfterRaw) : null;
       let err: Record<string, unknown> = {};
       try {
-        err = JSON.parse(text) as Record<string, unknown>;
+        const parsed: unknown = JSON.parse(text);
+        // A body of `null` (or a bare scalar) would make err.errorCode throw and mask the HTTP status.
+        if (parsed !== null && typeof parsed === "object") err = parsed as Record<string, unknown>;
       } catch {
         // not a Conjure error body (a proxy, say); keep the status
       }

@@ -156,7 +156,8 @@ export class Pipeline {
       case "file.shared":
       case "file.unshared": {
         if (!existing || existing.owner !== e.subject_id) return { upserted: 0, deleted: 0 };
-        const grantee = String(e.payload.grantee_cid);
+        const grantee = e.payload.grantee_cid;
+        if (typeof grantee !== "string" || !grantee) return { upserted: 0, deleted: 0 }; // never link a literal "undefined" account
         const readers = new Set(existing.readers);
         if (e.event_type === "file.shared") {
           readers.add(grantee);

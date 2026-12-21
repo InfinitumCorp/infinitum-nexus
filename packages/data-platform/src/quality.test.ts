@@ -218,3 +218,13 @@ test("completeness and uniqueness ignore inherited Object.prototype members", ()
   const uniq = runChecks("d", [{ constructor: "a" }, { constructor: "b" }, {}], [{ kind: "uniqueness", columns: ["constructor"] }]);
   assert.equal(uniq.results[0].ok, true);
 });
+
+test("range and freshness ignore inherited properties", () => {
+  const inheritedRow = Object.create({ v: 100, t: now.getTime() - 1000 * 3_600_000 }) as Record<string, unknown>;
+  const range = runChecks("d", [inheritedRow], [{ kind: "range", column: "v", max: 10 }]);
+  assert.equal(range.results[0].ok, true);
+  assert.equal(range.results[0].metric, 0);
+  const fresh = runChecks("d", [inheritedRow], [{ kind: "freshness", column: "t", maxAgeHours: 1 }], now);
+  assert.equal(fresh.results[0].ok, false);
+  assert.match(fresh.results[0].message, /no parseable t timestamps/);
+});

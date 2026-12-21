@@ -200,3 +200,8 @@ test("lineage store uses compare-and-swap: a stale writer is refused", async () 
   await a.save(platform());
   await assert.rejects(() => b.save(platform()), PreconditionFailed);
 });
+
+test("lineageId builds kind:name and parent-qualified field ids", () => {
+  assert.equal(lineageId("object_type", "Device"), "object_type:Device");
+  assert.equal(lineageId("field", "id", "object_type:Device"), "field:Device.id");
+});

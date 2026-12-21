@@ -184,3 +184,10 @@ test("uniqueness keeps Map/Set distinct from look-alike arrays", () => {
   assert.equal(runChecks("d", rows, [u]).ok, true);
   assert.equal(runChecks("d", [{ a: new Set([1]) }, { a: new Set([1]) }], [u]).ok, false);
 });
+
+test("uniqueness keeps nested valid Dates distinct from their ISO strings", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  const d = new Date(0);
+  assert.equal(runChecks("d", [{ a: [d] }, { a: [d.toISOString()] }], [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: [d] }, { a: [new Date(0)] }], [u]).ok, false);
+});

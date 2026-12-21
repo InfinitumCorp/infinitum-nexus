@@ -49,7 +49,7 @@ function keyPart(v: unknown): string {
       const raw = this[k];
       if (typeof x === "bigint") return { $big: String(x) }; // tagged object so it cannot collide with a plain string like "b1"
       if (typeof raw === "number" && !Number.isFinite(raw)) return { $num: String(raw) };
-      if (raw instanceof Date && Number.isNaN(raw.getTime())) return { $date: "invalid" };
+      if (raw instanceof Date) return { $date: Number.isNaN(raw.getTime()) ? "invalid" : raw.getTime() }; // valid Dates would otherwise become ISO strings, colliding with equal strings
       return x instanceof Map ? { $map: [...x] } : x instanceof Set ? { $set: [...x] } : x; // tagged objects so they cannot collide with look-alike arrays
     };
     return `j${JSON.stringify(v, replacer) ?? String(v)}`;

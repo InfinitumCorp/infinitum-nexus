@@ -50,7 +50,7 @@ function keyPart(v: unknown): string {
       if (typeof x === "bigint") return { $big: String(x) }; // tagged object so it cannot collide with a plain string like "b1"
       if (typeof raw === "number" && !Number.isFinite(raw)) return { $num: String(raw) };
       if (raw instanceof Date && Number.isNaN(raw.getTime())) return { $date: "invalid" };
-      return x instanceof Map ? ["Map", [...x]] : x instanceof Set ? ["Set", [...x]] : x;
+      return x instanceof Map ? { $map: [...x] } : x instanceof Set ? { $set: [...x] } : x; // tagged objects so they cannot collide with look-alike arrays
     };
     return `j${JSON.stringify(v, replacer) ?? String(v)}`;
   } catch {

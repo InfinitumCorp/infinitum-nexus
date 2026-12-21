@@ -177,3 +177,10 @@ test("uniqueness keeps nested bigint/NaN/invalid Date distinct from look-alike s
   const rows = [{ a: [1n] }, { a: ["b1"] }, { a: [Number.NaN] }, { a: ["nNaN"] }, { a: [new Date("x")] }, { a: ["dNaN"] }];
   assert.equal(runChecks("d", rows, [u]).ok, true);
 });
+
+test("uniqueness keeps Map/Set distinct from look-alike arrays", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  const rows = [{ a: new Set([1]) }, { a: ["Set", [1]] }, { a: new Map([[1, 2]]) }, { a: ["Map", [[1, 2]]] }];
+  assert.equal(runChecks("d", rows, [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: new Set([1]) }, { a: new Set([1]) }], [u]).ok, false);
+});

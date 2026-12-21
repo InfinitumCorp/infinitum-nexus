@@ -47,6 +47,7 @@ function keyPart(v: unknown): string {
     // Nested NaN/Infinity/invalid Dates would otherwise serialize as null, colliding with real nulls.
     const replacer = function (this: any, k: string, x: unknown): unknown {
       const raw = this[k];
+      if (raw === undefined && Array.isArray(this)) return { $undef: 1 }; // array holes/undefined would otherwise serialize as null
       if (typeof x === "bigint") return { $big: String(x) }; // tagged object so it cannot collide with a plain string like "b1"
       if (typeof raw === "number" && !Number.isFinite(raw)) return { $num: String(raw) };
       if (raw instanceof Date) return { $date: Number.isNaN(raw.getTime()) ? "invalid" : raw.getTime() }; // valid Dates would otherwise become ISO strings, colliding with equal strings

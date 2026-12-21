@@ -191,3 +191,9 @@ test("uniqueness keeps nested valid Dates distinct from their ISO strings", () =
   assert.equal(runChecks("d", [{ a: [d] }, { a: [d.toISOString()] }], [u]).ok, true);
   assert.equal(runChecks("d", [{ a: [d] }, { a: [new Date(0)] }], [u]).ok, false);
 });
+
+test("uniqueness keeps nested undefined distinct from null in arrays", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  assert.equal(runChecks("d", [{ a: [undefined] }, { a: [null] }], [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: [undefined] }, { a: [undefined] }], [u]).ok, false);
+});

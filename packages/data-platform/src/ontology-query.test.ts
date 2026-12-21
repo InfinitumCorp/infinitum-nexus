@@ -183,7 +183,7 @@ test("traversal is cycle-safe, enforces depth bounds and caps path counts", () =
   // Introduce a cycle raw -> srv (derived_from) on top of srv -> cur -> raw.
   o.link({ type: "derived_from", from: "Dataset:raw", to: "Dataset:srv", tenant_id: "t1" });
   const hits = traverse(o, u1, "Dataset:raw", 6);
-  const refs = hits.map((h) => h.ref ?? `${h.object.type}:${h.object.id}`);
+  const refs = hits.map((h) => `${h.object.type}:${h.object.id}`);
   assert.equal(new Set(refs).size, refs.length, "each object is reported once despite the cycle");
   assert.ok(!refs.includes("Dataset:raw"), "the start object is not revisited");
   for (const bad of [0, -1, 7, 1.5]) {

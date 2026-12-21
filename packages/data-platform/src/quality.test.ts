@@ -128,3 +128,12 @@ test("uniqueness distinguishes different Maps and Sets", () => {
   assert.equal(runChecks("d", [{ a: new Map([[1, 2]]) }, { a: new Map([[1, 3]]) }], [u]).ok, true);
   assert.equal(runChecks("d", [{ a: new Set([1]) }, { a: new Set([1]) }], [u]).ok, false);
 });
+
+test("NaN thresholds fail completeness, row_count and freshness instead of passing", () => {
+  const now = new Date("2026-01-02T00:00:00Z");
+  const rows = [{ a: 1, t: "2026-01-01T23:00:00Z" }];
+  assert.equal(runChecks("d", rows, [{ kind: "completeness", column: "a", min: Number.NaN }], now).ok, false);
+  assert.equal(runChecks("d", rows, [{ kind: "row_count", min: Number.NaN }], now).ok, false);
+  assert.equal(runChecks("d", rows, [{ kind: "row_count", max: Number.NaN }], now).ok, false);
+  assert.equal(runChecks("d", rows, [{ kind: "freshness", column: "t", maxAgeHours: Number.NaN }], now).ok, false);
+});

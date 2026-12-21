@@ -197,3 +197,9 @@ test("uniqueness keeps nested undefined distinct from null in arrays", () => {
   assert.equal(runChecks("d", [{ a: [undefined] }, { a: [null] }], [u]).ok, true);
   assert.equal(runChecks("d", [{ a: [undefined] }, { a: [undefined] }], [u]).ok, false);
 });
+
+test("uniqueness tells structurally different circular values apart but still matches equal ones", () => {
+  const mk = (n: number) => { const o: Record<string, unknown> = { n }; o.self = o; return o; };
+  const r = runChecks("d", [{ a: mk(1) }, { a: mk(2) }, { a: mk(1) }], [{ kind: "uniqueness", columns: ["a"] }]);
+  assert.equal(r.results[0]!.metric, 1);
+});

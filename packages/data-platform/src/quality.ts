@@ -45,8 +45,15 @@ function keyPart(v: unknown): string {
   // Nested bigints (e.g. inside arrays/objects) would make JSON.stringify throw, so tag them.
   try {
     // Nested NaN/Infinity/invalid Dates would otherwise serialize as null, colliding with real nulls.
+    const ancestors: unknown[] = [];
     const replacer = function (this: any, k: string, x: unknown): unknown {
       const raw = this[k];
+      // Track the ancestor chain so cycles serialize as a marker instead of throwing (and all collapsing to "[object Object]").
+      while (ancestors.length && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+      if (typeof x === "object" && x !== null) {
+        if (ancestors.includes(x)) return { $cycle: 1 };
+        ancestors.push(x);
+      }
       if (raw === undefined && Array.isArray(this)) return { $undef: 1 }; // array holes/undefined would otherwise serialize as null
       if (typeof x === "bigint") return { $big: String(x) }; // tagged object so it cannot collide with a plain string like "b1"
       if (typeof raw === "number" && !Number.isFinite(raw)) return { $num: String(raw) };
@@ -55,7 +62,7 @@ function keyPart(v: unknown): string {
     };
     return `j${JSON.stringify(v, replacer) ?? String(v)}`;
   } catch {
-    // Circular references or a throwing toJSON: fall back to identity-free string form rather than crash the run.
+    // A throwing toJSON: fall back to the string form rather than crash the run.
     return `s${String(v)}`;
   }
 }

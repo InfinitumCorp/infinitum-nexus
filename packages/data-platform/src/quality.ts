@@ -32,7 +32,7 @@ export interface QualityReport {
 function toTime(v: unknown): number {
   if (v instanceof Date) return v.getTime();
   if (typeof v === "number") return Number.isFinite(v) ? v : Number.NaN;
-  if (typeof v === "bigint") return Number(v); // String(5n) would go through Date.parse as a year
+  if (typeof v === "bigint") { const n = Number(v); return Number.isFinite(n) ? n : Number.NaN; } // String(5n) would parse as a year; huge bigints overflow to Infinity
   return Date.parse(String(v ?? ""));
 }
 

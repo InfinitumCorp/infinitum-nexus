@@ -137,3 +137,9 @@ test("NaN thresholds fail completeness, row_count and freshness instead of passi
   assert.equal(runChecks("d", rows, [{ kind: "row_count", max: Number.NaN }], now).ok, false);
   assert.equal(runChecks("d", rows, [{ kind: "freshness", column: "t", maxAgeHours: Number.NaN }], now).ok, false);
 });
+
+test("freshness treats an overflowing bigint timestamp as unparseable, not infinitely new", () => {
+  const now = new Date("2026-01-02T00:00:00Z");
+  const r = runChecks("d", [{ t: 10n ** 400n }], [{ kind: "freshness", column: "t", maxAgeHours: 1 }], now);
+  assert.equal(r.ok, false);
+});

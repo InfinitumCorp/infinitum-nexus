@@ -50,3 +50,35 @@ test("Ontology action dry-run", () => {
     const result = o.dryRunAction(v, "testAction", "d1", {});
     assert.strictEqual(result.allowed, true);
 });
+
+test("legacy Ontology rejects bad versions, metrics, lineage and conflicting formulas", () => {
+  const o = new Ontology();
+  assert.throws(() => o.setSchemaVersion("v2"));
+  o.setSchemaVersion("1.2.3-rc.1");
+  o.registerMetric({ name: "rev", description: "d", formula: "sum(x)", governed: true });
+  assert.throws(() => o.registerMetric({ name: "rev", description: "d", formula: "avg(x)", governed: true }));
+  assert.throws(() => o.registerMetric({ name: "1bad", description: "d", formula: "f", governed: true }));
+  assert.throws(() => o.addLineage({ upstream_id: "", upstream_field: "a", downstream_id: "b", downstream_field: "c", timestamp: new Date().toISOString() }));
+  assert.throws(() => o.addLineage({ upstream_id: "a", upstream_field: "a", downstream_id: "b", downstream_field: "c", timestamp: "nope" }));
+  assert.throws(() => o.registerAction({ name: "x", description: "", parameters: { p: "object" }, pre_conditions: () => true, policy_check: () => true }));
+});
+
+test("legacy Ontology transitive impact is cycle-safe", () => {
+  const o = new Ontology();
+  const ts = new Date().toISOString();
+  const e = (a: string, b: string) => o.addLineage({ upstream_id: a, upstream_field: "f", downstream_id: b, downstream_field: "f", timestamp: ts });
+  e("a", "b"); e("b", "c"); e("c", "a");
+  assert.strictEqual(o.getImpact("a", "f").length, 1);
+  assert.strictEqual(o.getTransitiveImpact("a", "f").length, 3);
+});
+
+test("legacy Ontology dry-run validates parameters", () => {
+  const o = new Ontology();
+  const v: Viewer = { tenant_id: "t1", subject_id: "u1" };
+  o.upsert({ type: "Dataset", id: "d1", tenant_id: "t1", readers: [], owner: "u1", classification: "public", properties: {}, source_events: [], updated_at: new Date().toISOString() });
+  o.registerAction({ name: "tag", description: "", parameters: { label: "string" }, pre_conditions: () => true, policy_check: () => true });
+  assert.strictEqual(o.dryRunAction(v, "tag", "d1", {}).allowed, false);
+  assert.strictEqual(o.dryRunAction(v, "tag", "d1", { label: 3 }).allowed, false);
+  assert.strictEqual(o.dryRunAction(v, "tag", "d1", { label: "x", extra: 1 }).allowed, false);
+  assert.strictEqual(o.dryRunAction(v, "tag", "d1", { label: "x" }).allowed, true);
+});

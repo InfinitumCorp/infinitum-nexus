@@ -121,3 +121,10 @@ test("uniqueness does not throw on circular values", () => {
   const r = runChecks("d", [{ a }, { a: 1 }], [{ kind: "uniqueness", columns: ["a"] }]);
   assert.equal(r.results[0]!.ok, true);
 });
+
+test("uniqueness distinguishes different Maps and Sets", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  assert.equal(runChecks("d", [{ a: new Set([1]) }, { a: new Set([2]) }], [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: new Map([[1, 2]]) }, { a: new Map([[1, 3]]) }], [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: new Set([1]) }, { a: new Set([1]) }], [u]).ok, false);
+});

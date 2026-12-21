@@ -149,3 +149,12 @@ test("freshness treats an overflowing bigint timestamp as unparseable, not infin
   const r = runChecks("d", [{ t: 10n ** 400n }], [{ kind: "freshness", column: "t", maxAgeHours: 1 }], now);
   assert.equal(r.ok, false);
 });
+
+test("range check counts NaN/Infinity values as out of range, even with no bounds", () => {
+  const rows = [{ v: 1 }, { v: Number.NaN }, { v: Number.POSITIVE_INFINITY }, { v: Number.NEGATIVE_INFINITY }];
+  const bounded = runChecks("d", rows, [{ kind: "range", column: "v", min: 0, max: 10 }], now).results[0]!;
+  assert.equal(bounded.metric, 3);
+  assert.equal(bounded.ok, false);
+  const unbounded = runChecks("d", rows, [{ kind: "range", column: "v" }], now).results[0]!;
+  assert.equal(unbounded.metric, 3);
+});

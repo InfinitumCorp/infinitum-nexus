@@ -157,8 +157,8 @@ importers:
   apps/firm-wallet:
     dependencies:
       '@amplitude/analytics-browser':
-        specifier: 2.52.0
-        version: 2.52.0
+        specifier: 2.55.1
+        version: 2.55.1
       '@infinitum/conjure':
         specifier: workspace:*
         version: link:../../packages/conjure
@@ -172,33 +172,33 @@ importers:
         specifier: workspace:*
         version: link:../../packages/metatron
       '@noble/curves':
-        specifier: ^2.4.0
-        version: 2.4.0
+        specifier: ^2.5.1
+        version: 2.5.1
       '@noble/hashes':
-        specifier: ^2.4.0
-        version: 2.4.0
+        specifier: ^2.5.1
+        version: 2.5.1
       '@scure/base':
-        specifier: ^2.4.0
-        version: 2.4.0
+        specifier: ^2.5.1
+        version: 2.5.1
       '@scure/bip32':
-        specifier: ^2.4.0
-        version: 2.4.0
+        specifier: ^2.5.0
+        version: 2.5.0
       '@scure/bip39':
-        specifier: ^2.4.0
-        version: 2.4.0
+        specifier: ^2.5.0
+        version: 2.5.0
       preact:
-        specifier: ^11.2.0
-        version: 11.2.0
+        specifier: ^11.3.0
+        version: 11.3.0
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
       viem:
-        specifier: ^2.58.10
-        version: 2.58.10(typescript@7.0.2)(zod@4.6.6)
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2)(zod@4.6.6)
     devDependencies:
       '@preact/preset-vite':
         specifier: ^2.10.6
-        version: 2.10.6(@babel/core@7.29.13)(preact@11.2.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))
+        version: 2.10.6(@babel/core@7.29.13)(preact@11.3.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -865,8 +865,8 @@ importers:
   packages/lbrnth-openclaw:
     dependencies:
       typebox:
-        specifier: 1.4.8
-        version: 1.4.8
+        specifier: 1.4.10
+        version: 1.4.10
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -1008,38 +1008,38 @@ packages:
   '@adraffy/ens-normalize@1.11.1':
     resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
 
-  '@amplitude/analytics-browser@2.52.0':
-    resolution: {integrity: sha512-u72utZYIDzjeIzyb5DcRQAZsCYpwzNV6D+zsGI4AjprZuTMTYMf85Ut6i1zSLAB1TyNcn62KKkT1w5mSip9EeQ==}
+  '@amplitude/analytics-browser@2.55.1':
+    resolution: {integrity: sha512-cYGGK5coa+bPiqunn5Kzja7om3VZm+Nudc5bgS20gqOyXTYBt3RwXRAebctRZ0qj9HHneTDTSHQ9SnuJ1/Q5GA==}
 
   '@amplitude/analytics-connector@1.7.0':
     resolution: {integrity: sha512-HTnunOzcN+CdJUxdaim3E/CA5xbYRng4rpYvobjzl2ud2BXtpJdRnGuVmPKskYYyUTkz7X6QIOQPYlAgcGaWcg==}
 
-  '@amplitude/analytics-core@2.65.0':
-    resolution: {integrity: sha512-MZVsEOKonfxiGDhqN9sdjHExAoVb7oq61g5vIhsm6WI33pURXUFqsXs4wr6OdROFfJJsBKEg2+rll1dIFVRuKQ==}
+  '@amplitude/analytics-core@2.68.0':
+    resolution: {integrity: sha512-eDJU/qXsWK6KQritUgLgURKc0gLp9iHuKOtIluO75C3yC8sVismrm6OZIbb1LZxeA21sEC1hcHSLg7ouZayx3g==}
 
-  '@amplitude/element-selector@0.3.3':
-    resolution: {integrity: sha512-apf77qQH8f1a7UaFY8VWjvaJjQJFrp86iUSiuTEqcvtYX/ZL8+kS76GkwELfYFLFooHwcdzIUc1W5gqHKeNijg==}
+  '@amplitude/element-selector@0.3.4':
+    resolution: {integrity: sha512-KIiHfL3658H2VBsgSyaIY99sjbh+zkqeJUNnP5v51ZdEkEPnDnqQojFw0PcmxK2FsBFPNVTB9EuUXB1VubrvPQ==}
 
-  '@amplitude/plugin-autocapture-browser@1.31.8':
-    resolution: {integrity: sha512-nM0F7iZTNoioQpz7xAHLCn8bQ8w9RpxURAaHKdKZjUh1vRi5NE2gLVp/mgpg8fByJIbtyKyFW0+Q37LEdFb8gA==}
+  '@amplitude/plugin-autocapture-browser@1.34.1':
+    resolution: {integrity: sha512-j4M3LPhPNo5gc+gX3tRbbRT8nbZgjbn27BQ1G9m5faaYHxTLGJGXLlv1ant5UHVOfpuYXKQ/WUJniRFu7mvu/w==}
 
-  '@amplitude/plugin-engaged-time-tracking-browser@1.1.0':
-    resolution: {integrity: sha512-LBQV2Bi4Hh3ScR/ol0DAwlAIcjAbDjs63pwstzlXpSO0y/++nC5nfXkMuM6uvnnLQyAKYvZ4Ey2uRVHbUPRE9A==}
+  '@amplitude/plugin-engaged-time-tracking-browser@1.1.3':
+    resolution: {integrity: sha512-49hYCvkBUFYZ+p4FEjKuIv3Q23/ce2r2JFX5s00QXe9K2gEhnU26aiAcnCe5JJuRHMsZ/mbeBujsSE1HsuV6ig==}
 
-  '@amplitude/plugin-event-property-attribution-browser@0.2.31':
-    resolution: {integrity: sha512-01d0O0fsO0BtosQ19au2crd4RLM0T3XcpdGTy8ms4WhPhoimBgXn6AHcQV0NQOcB8+A1UznBF0ViEQEb/l8bdg==}
+  '@amplitude/plugin-event-property-attribution-browser@0.2.34':
+    resolution: {integrity: sha512-h6CfE+mNlq7b7iSrxSngJ0dxeudSnpukD27HtBet0xw81SjLl93AUbmrsoAM5jNVuxF0r2+05ToozbM4caglAA==}
 
-  '@amplitude/plugin-network-capture-browser@1.11.6':
-    resolution: {integrity: sha512-EFwF5wXaFjvEwY6smjDJRn2gD6Z5Lzj+f8QC9Hjx+nv5TIqf1Lj2Dz0Zxe0PiNdmMLfO+aRi3olVt6LCcad7+Q==}
+  '@amplitude/plugin-network-capture-browser@1.11.9':
+    resolution: {integrity: sha512-AFHgv0wH9jN83JX79mK4CK9N09BtQUvyBDsD9YxYGjJEzTkKXZAl09OiVavS7VZshAWZ/Phw8vGvIDo2EMuZAg==}
 
-  '@amplitude/plugin-page-url-enrichment-browser@0.8.0':
-    resolution: {integrity: sha512-qHLz36I06uwT3Be0tAHzGXLF0PRwshSTbcjjF53MoESsl+HwT/HMi4HAKBufYOWqyc5rVcBM2WYHj6DZDt4mzg==}
+  '@amplitude/plugin-page-url-enrichment-browser@0.8.3':
+    resolution: {integrity: sha512-v1CszsfWfFIK/Wcm57U3eE/NfnE9HmHj00SwEZk6HbmWpoDicrehsHAiNCdCi/oVqu+D0JNkHG3e6rubyljfcw==}
 
-  '@amplitude/plugin-page-view-tracking-browser@2.13.0':
-    resolution: {integrity: sha512-pAR33I58aSy37qMpKS8q8+kWu4Nl2cYQz5riB6b1140kazsQW0YQ7ckmkVjycGbldHn4GFx4A2G3e/j8gGtd1g==}
+  '@amplitude/plugin-page-view-tracking-browser@2.13.3':
+    resolution: {integrity: sha512-6Qu55lkxkC7DOhGeKO8QRNt6BFsqWYdY0gbx4QpI5KWwdkt7J8/gPQMXaKjjoXfs+sG7qlJdR0L5JgII6vKToA==}
 
-  '@amplitude/plugin-web-vitals-browser@1.2.14':
-    resolution: {integrity: sha512-m8J5Ob8G3y0l5Oa65cjk7nXXU6NLZcmBTHBdAiHJdex1BNwakPIjtJV4+mTLA3DSaffH1nclI2FH0Fx0RA7Spg==}
+  '@amplitude/plugin-web-vitals-browser@1.2.17':
+    resolution: {integrity: sha512-N35sLRM81LjBEnv7dlhxw9DVXLmv26d3fJU52B+y2opWRDa3YMQ8KCq2ITAyCQWl9aHVmvP7leaD/KnguVPfRg==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -1428,89 +1428,105 @@ packages:
     resolution: {integrity: sha512-Y3dgX/6lE2QhQb+Gxy0WZxfg9MEm/JBjamZpS2IklP7xIQoKN4hzAm7KcMVGtaVDt3neE9OKBC7vAfonA/Lr1A==}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-arm@1.3.4':
     resolution: {integrity: sha512-LmRtTsOHuvM2+wlO2Db37dx5MiZhB0FvSunciw48YjdOkZz9KAiRbm8ujeMOA1INqmei5NapFxYEK1D1ZSidmw==}
     cpu: [arm]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-ppc64@1.3.4':
     resolution: {integrity: sha512-Le6boB8Tai0Nis+gIxIpKx68UDVVIqdR8Tin5Yf1z2LJJQLDJvCDRqRu+jC2qCoD+eIomonmOwB4smBRxfVpYQ==}
     cpu: [ppc64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-riscv64@1.3.4':
     resolution: {integrity: sha512-aHkkIEHPRdQEegJN20MLmGtxYD9R2wQr3Cwpddnu5+YKMt6Uzax7S9h5gpZTo8wyrGuZSlfQ63OevL5mTyOC7Q==}
     cpu: [riscv64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-s390x@1.3.4':
     resolution: {integrity: sha512-ra/mB6MikESDUO7Yg+Mi95bFBb9GsObURuhnOv3OqknjGe9sZrG8tCe9q0xSIGrtLgvgw0gKnFWcK4blSgQOuQ==}
     cpu: [s390x]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linux-x64@1.3.4':
     resolution: {integrity: sha512-GJ//SSXbnwSDes02umB3nDJLFcQzw8a18V8fyhqr6tV515tOEMdImjjxj1AoafMRz56F3PHgftnj1QEKSU1zkw==}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-libvips-linuxmusl-arm64@1.3.4':
     resolution: {integrity: sha512-hvulFwtjUcagsis6BBxHwGFwWoNZjgYmULGVrZcyfNbjA8hKILbRxGg15/7w5HDyXHXUos/j6baAWqnCyQ2DWA==}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@img/sharp-libvips-linuxmusl-x64@1.3.4':
     resolution: {integrity: sha512-6zXKeE/p39I1AmA3cJG35eyBGNqNddLnUXjhwBnsGjFPWqf5VKkDBEqaEkPDoTEtkxwi2vv8Tcr2mDyP4So7Fg==}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@img/sharp-linux-arm64@0.35.5':
     resolution: {integrity: sha512-LYVx5JTsOM2CBzmxreh+nl64/3H6Xb09iSLknqH47z2T2DFFxDeFLP5y4dJwe6H7uGQlHPyEEtIqyo3DYsRwdQ==}
     engines: {node: '>=20.9.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-arm@0.35.5':
     resolution: {integrity: sha512-LEaXK2WdXVK5ykcw0buWyPMsmLLL2vpHLD6yrNSW+JGEL3BZPA4tpKN6iaMc4AxTTAoaX/sU1rOL51lcIz48ZQ==}
     engines: {node: '>=20.9.0'}
     cpu: [arm]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-ppc64@0.35.5':
     resolution: {integrity: sha512-QVxAAq8evVRI9ia2vqgwrmWucn5Dfv+JdWzj75pD8omHLPSP7f8p20O8jxzjCcuCEQEOtYOZUmX1hkiZ0kdevA==}
     engines: {node: '>=20.9.0'}
     cpu: [ppc64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-riscv64@0.35.5':
     resolution: {integrity: sha512-LtdreXguaavKODPIfzJ4kffx7UNt1omwtK0rch4EBbbSTXPnxWmYSayXdLJw0fJzQ97kHt1gL/yh4tvU+nCyRQ==}
     engines: {node: '>=20.9.0'}
     cpu: [riscv64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-s390x@0.35.5':
     resolution: {integrity: sha512-UZasTOFiYzotTsGOCu42BfUzP6Tu6Do/947iRm1RsLKvlllxwGcn4RN27LibGWceix4Y+Pmw3jsnTcCQIgWjqA==}
     engines: {node: '>=20.9.0'}
     cpu: [s390x]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linux-x64@0.35.5':
     resolution: {integrity: sha512-SxFtLTeJInhAA9Q836kux2vZNeOBQEx658qvbboZScr0wIARym3IcGmW7KpVD5sbVg0Ojy+udFQdayYIZyoNog==}
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@img/sharp-linuxmusl-arm64@0.35.5':
     resolution: {integrity: sha512-9HbMclmI1zlNkFRs3z9/eBtDjfD0sGlrX1z6b1qwmiFY5ElDLh4BC0LPBdVp7z1DXFiKlIcznf+ZlsuZzLxQqg==}
     engines: {node: '>=20.9.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@img/sharp-linuxmusl-x64@0.35.5':
     resolution: {integrity: sha512-4KOphqB035HrVdqLZfCgMzzERrQkkzOwRhl4OAkRO1YCldbaFjySXMaK534Mo0V+LndnlJk+sbUyLeU0ULyD1A==}
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@img/sharp-wasm32@0.35.5':
     resolution: {integrity: sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==}
@@ -1566,17 +1582,28 @@ packages:
     resolution: {integrity: sha512-k11yZxZg+t+gWvBbIswW0yoJlu8cHOC7dhunwOzoWH/mXGBiYyR4YY6hAEK/3EUs4UpB8la1RfdRpeGsFHkWsA==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@noble/curves@2.4.0':
-    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+  '@noble/curves@2.5.0':
+    resolution: {integrity: sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/curves@2.5.1':
+    resolution: {integrity: sha512-1FShlPp+nntgIrpGmAShGLiF/hOJGFV7oP99Wckc1VQEXnt9NURZQqXwdAe9f/1lC3tbYs30ca3tiGI/Kg0wdQ==}
     engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@noble/hashes@2.4.0':
-    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
     engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.5.1':
+    resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/post-quantum@0.4.1':
+    resolution: {integrity: sha512-TRXjvnY9jAFNWbxOx+pKt21BNsCEWKFjMbIKwdx9CQXBudDanpY20EfOcooV7DIsRS/+Mf8D8utpUPjfGrQ8fA==}
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
@@ -1656,36 +1683,42 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-arm64-musl@1.4.0':
     resolution: {integrity: sha512-m82cq/8eVjEwNHiqY50PWlMUH7H41PJVuj4B5i6oHjRLvst5uelqfE4ssd+pOcRW0bFn4cyzZ50gXimZghlwSg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   '@rolldown/binding-linux-ppc64-gnu@1.4.0':
     resolution: {integrity: sha512-PE0c4F0YSFEu8Ce0QnCoI63gtFQqT2WrJM2PGN3lcR0iXL6CNLMx9h2NrGf4nOWurIvjKBUx8SJ0ol11jNvj+Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-s390x-gnu@1.4.0':
     resolution: {integrity: sha512-dZdyz6Jopus+HPoGUnFu+y2zJoBdueWw+WV1B3nOaKi//sUnxp6gjLNYlb/srfPnFR/aSX4n3JbdhclzZgDRDA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [s390x]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-x64-gnu@1.4.0':
     resolution: {integrity: sha512-ORhO42q6+vHmpu9jns2WB3WoBYGLJLJYqtFJLRow0J+WqdGls0W6WTfYIPS6U0/j4JRzkcdH/KEAi1Pa83mcjQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   '@rolldown/binding-linux-x64-musl@1.4.0':
     resolution: {integrity: sha512-7vfFdVAExGFf2Kh9RDJKtID/M/p/BDohXjWXHonANmFu+cPgYqpTFjsm7KgBkKnBo1LYcz4yTn1QISl+W9GGzw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   '@rolldown/binding-openharmony-arm64@1.4.0':
     resolution: {integrity: sha512-xR9cPk5OrPYlvVfbnI9VdomeeGweeuVAlcZ+KepplkhRkmG3+ySWW7tAvdPCfH0qXprZUSYUrK5zeGH8/YsyEw==}
@@ -1729,20 +1762,20 @@ packages:
   '@scure/base@1.2.6':
     resolution: {integrity: sha512-g/nm5FgUa//MCj1gV09zTJTaM6KBAHqLN907YVQqf7zC49+DcO4B1so4ZX07Ef10Twr6nuqYEH9GEggFXA4Fmg==}
 
-  '@scure/base@2.4.0':
-    resolution: {integrity: sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg==}
+  '@scure/base@2.5.1':
+    resolution: {integrity: sha512-pi38Cjk4fPUzffos11L3gf7w5WQMcY1PUG96T7FNb7OOdUxpvJaKg/SCSU/O8xaDqoJdcfDj1w3bz75wYW6fqQ==}
 
   '@scure/bip32@1.7.0':
     resolution: {integrity: sha512-E4FFX/N3f4B80AKWp5dP6ow+flD1LQZo/w8UnLGYZO674jS6YnYeepycOOksv+vLPSpgN35wgKgy+ybfTb2SMw==}
 
-  '@scure/bip32@2.4.0':
-    resolution: {integrity: sha512-i3DS0CptAocyvqE4n3SUkpzeQK4vJMFwWLofTwRiiKo2aWojBOfyMCgfKw9HVpO6fSY5AK86sHS/Uzn8kK9Few==}
+  '@scure/bip32@2.5.0':
+    resolution: {integrity: sha512-ZdQ3fO9XtSEu1iyJLMAmR3r0Io7UYqIXrOod+SJnlYqtTaWNXqcuVOFanSIGXQ5C6a8ZjkunHWu8be5X7eAElg==}
 
   '@scure/bip39@1.6.0':
     resolution: {integrity: sha512-+lF0BbLiJNwVlev4eKelw1WWLaiKXw7sSl8T6FvBlWkdX+94aGJ4o8XjUdlyhTCjd8c+B3KT3JfS8P0bLRNU6A==}
 
-  '@scure/bip39@2.4.0':
-    resolution: {integrity: sha512-82dxFbZUYboyOf0AXiydsQrFQ5Q4h9mX+O2UkE91ROYmsc0BKMGZLwDmy96Jpa2+vrtoxomjUhy1RPIgH/r2nA==}
+  '@scure/bip39@2.5.0':
+    resolution: {integrity: sha512-xkr8ksnPEvrofXL/xO/hPejbGKQgWY7+trEyCOdV7ZcY+mZFbTHCgZEcEaRg73gU8UXXl1NxAlNRKwalsksLnA==}
 
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
@@ -2232,24 +2265,28 @@ packages:
     engines: {node: '>= 12.0.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
   lightningcss-linux-arm64-musl@1.33.0:
     resolution: {integrity: sha512-yiO5ROMuYQgXbC60yjZU5CYSFZGKXL0HFATXt9mHJn1+zW55oCtMI9NfcVhYLMFDL7gV7oBPon/EmMMGg2OvtQ==}
     engines: {node: '>= 12.0.0'}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
   lightningcss-linux-x64-gnu@1.33.0:
     resolution: {integrity: sha512-ar+Ju7LmcN0Jo4FpL4hpFybwNG9/3A/Br5KW2n2jyODg3MEZXaDYADdemoNS+BDNfMgKvylJLj4S5tyRActuAg==}
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
   lightningcss-linux-x64-musl@1.33.0:
     resolution: {integrity: sha512-RYiYbkokw0trfKqqzfF55lginwEPrD3OJDfTuJzFs1MK6iFnDenaz1fqLLtX4ITG3OktJQXOeTaw1awrBAlZPw==}
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
   lightningcss-win32-arm64-msvc@1.33.0:
     resolution: {integrity: sha512-1K+MPfLSFVpphzpdbfkhlWk6wBrTObBzS2T6db10PNOZgR9GoVsAWzwNyuhUYYbTp23j+4RrncfujZ4uAzXvwA==}
@@ -2348,11 +2385,14 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
-  ox@0.14.67:
-    resolution: {integrity: sha512-6v6UlwgsmiyTujZp0aVDuN8uIBAtl/QZadBADFRZ2zp1+CM9TqDzd+rPKJ5PYvWPlCvz8JvoO9dTr42+1PhBhA==}
+  ox@0.16.7:
+    resolution: {integrity: sha512-jBxtEv+XdXahtWG9J2Rb+kgqFixNY/d2WahAfOhqrMLQ59x9AazQkq8bsV3JbvY0YCiQIzHWiKS6pYn3tPKqyw==}
     peerDependencies:
+      fastslhdsa: ^0.1.0
       typescript: '>=5.4.0'
     peerDependenciesMeta:
+      fastslhdsa:
+        optional: true
       typescript:
         optional: true
 
@@ -2431,8 +2471,8 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  preact@11.2.0:
-    resolution: {integrity: sha512-/HfHI/7N84e6GrWBJ3J280z3mLaRJiDcSvj/A+y/4AbLnND/1UlGHe1sR6oYuTGwId0nP7dqDU9OnLxMPZ7xBg==}
+  preact@11.3.0:
+    resolution: {integrity: sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==}
     peerDependencies:
       preact-render-to-string: '>=6.7.0'
     peerDependenciesMeta:
@@ -2512,8 +2552,8 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
-  typebox@1.4.8:
-    resolution: {integrity: sha512-f+JRzrqPeTFAPWt7V8GA5T42MZHOIpjLVAqZYo/wQ4Wze/hjd3xz4Vul2ps53Bky1Ko+fees1Pe7CWH121Rhaw==}
+  typebox@1.4.10:
+    resolution: {integrity: sha512-J4vXsQP+0BgbTD/VXngh2nNvCYDoOUmxX86q3f3CMXDns2O5P5HNezEspzwH3pBztHDy6rFQb6X6FqoXsZocqA==}
 
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
@@ -2539,8 +2579,8 @@ packages:
     peerDependencies:
       browserslist: '>= 4.21.0'
 
-  viem@2.58.10:
-    resolution: {integrity: sha512-/jbUhu/aKTMT7E//ooGfW1UH2kcGgs42INvx1+HhsY4DHeGFiom/NU5rI/Fzl01GsMuLaMc/TflEX425AGxe4A==}
+  viem@2.58.14:
+    resolution: {integrity: sha512-yPGwlHuYBa1cSAURpQ8wIvShpCkp3fvpoOHqk+WmoeS0xopckS9Jzu2GnJGeirD9v/rFw8Aro+v73+msz4RlMA==}
     peerDependencies:
       mppx: '>=0.17.0'
       typescript: '>=5.0.4'
@@ -2684,6 +2724,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   xtend@4.0.2:
     resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
     engines: {node: '>=0.4'}
@@ -2710,21 +2762,21 @@ snapshots:
 
   '@adraffy/ens-normalize@1.11.1': {}
 
-  '@amplitude/analytics-browser@2.52.0':
+  '@amplitude/analytics-browser@2.55.1':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
-      '@amplitude/plugin-autocapture-browser': 1.31.8
-      '@amplitude/plugin-engaged-time-tracking-browser': 1.1.0
-      '@amplitude/plugin-event-property-attribution-browser': 0.2.31
-      '@amplitude/plugin-network-capture-browser': 1.11.6
-      '@amplitude/plugin-page-url-enrichment-browser': 0.8.0
-      '@amplitude/plugin-page-view-tracking-browser': 2.13.0
-      '@amplitude/plugin-web-vitals-browser': 1.2.14
+      '@amplitude/analytics-core': 2.68.0
+      '@amplitude/plugin-autocapture-browser': 1.34.1
+      '@amplitude/plugin-engaged-time-tracking-browser': 1.1.3
+      '@amplitude/plugin-event-property-attribution-browser': 0.2.34
+      '@amplitude/plugin-network-capture-browser': 1.11.9
+      '@amplitude/plugin-page-url-enrichment-browser': 0.8.3
+      '@amplitude/plugin-page-view-tracking-browser': 2.13.3
+      '@amplitude/plugin-web-vitals-browser': 1.2.17
       tslib: 2.9.1
 
   '@amplitude/analytics-connector@1.7.0': {}
 
-  '@amplitude/analytics-core@2.65.0':
+  '@amplitude/analytics-core@2.68.0':
     dependencies:
       '@amplitude/analytics-connector': 1.7.0
       '@types/zen-observable': 0.8.3
@@ -2732,44 +2784,44 @@ snapshots:
       tslib: 2.9.1
       zen-observable: 0.10.0
 
-  '@amplitude/element-selector@0.3.3':
+  '@amplitude/element-selector@0.3.4':
     dependencies:
       tslib: 2.9.1
 
-  '@amplitude/plugin-autocapture-browser@1.31.8':
+  '@amplitude/plugin-autocapture-browser@1.34.1':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
-      '@amplitude/element-selector': 0.3.3
+      '@amplitude/analytics-core': 2.68.0
+      '@amplitude/element-selector': 0.3.4
       tslib: 2.9.1
 
-  '@amplitude/plugin-engaged-time-tracking-browser@1.1.0':
+  '@amplitude/plugin-engaged-time-tracking-browser@1.1.3':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/analytics-core': 2.68.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-event-property-attribution-browser@0.2.31':
+  '@amplitude/plugin-event-property-attribution-browser@0.2.34':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/analytics-core': 2.68.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-network-capture-browser@1.11.6':
+  '@amplitude/plugin-network-capture-browser@1.11.9':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/analytics-core': 2.68.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-page-url-enrichment-browser@0.8.0':
+  '@amplitude/plugin-page-url-enrichment-browser@0.8.3':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/analytics-core': 2.68.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-page-view-tracking-browser@2.13.0':
+  '@amplitude/plugin-page-view-tracking-browser@2.13.3':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/analytics-core': 2.68.0
       tslib: 2.9.1
 
-  '@amplitude/plugin-web-vitals-browser@1.2.14':
+  '@amplitude/plugin-web-vitals-browser@1.2.17':
     dependencies:
-      '@amplitude/analytics-core': 2.65.0
+      '@amplitude/analytics-core': 2.68.0
       tslib: 2.9.1
       web-vitals: 6.2.1
 
@@ -3194,13 +3246,23 @@ snapshots:
     dependencies:
       '@noble/hashes': 1.8.0
 
-  '@noble/curves@2.4.0':
+  '@noble/curves@2.5.0':
     dependencies:
-      '@noble/hashes': 2.4.0
+      '@noble/hashes': 2.5.0
+
+  '@noble/curves@2.5.1':
+    dependencies:
+      '@noble/hashes': 2.5.1
 
   '@noble/hashes@1.8.0': {}
 
-  '@noble/hashes@2.4.0': {}
+  '@noble/hashes@2.5.0': {}
+
+  '@noble/hashes@2.5.1': {}
+
+  '@noble/post-quantum@0.4.1':
+    dependencies:
+      '@noble/hashes': 1.8.0
 
   '@oxc-project/types@0.161.0': {}
 
@@ -3216,12 +3278,12 @@ snapshots:
 
   '@poppinss/exception@1.2.3': {}
 
-  '@preact/preset-vite@2.10.6(@babel/core@7.29.13)(preact@11.2.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))':
+  '@preact/preset-vite@2.10.6(@babel/core@7.29.13)(preact@11.3.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))':
     dependencies:
       '@babel/core': 7.29.13
       '@babel/plugin-transform-react-jsx': 7.29.7(@babel/core@7.29.13)
       '@babel/plugin-transform-react-jsx-development': 7.29.7(@babel/core@7.29.13)
-      '@prefresh/vite': 2.4.12(preact@11.2.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))
+      '@prefresh/vite': 2.4.12(preact@11.3.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))
       '@rollup/pluginutils': 5.5.1
       babel-plugin-transform-hook-names: 1.0.2(@babel/core@7.29.13)
       debug: 4.4.3
@@ -3239,20 +3301,20 @@ snapshots:
     dependencies:
       '@babel/core': 7.29.13
 
-  '@prefresh/core@1.5.11(preact@11.2.0)':
+  '@prefresh/core@1.5.11(preact@11.3.0)':
     dependencies:
-      preact: 11.2.0
+      preact: 11.3.0
 
   '@prefresh/utils@1.2.1': {}
 
-  '@prefresh/vite@2.4.12(preact@11.2.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))':
+  '@prefresh/vite@2.4.12(preact@11.3.0)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.28.2))':
     dependencies:
       '@babel/core': 7.29.13
       '@prefresh/babel-plugin': 0.5.4(@babel/core@7.29.13)
-      '@prefresh/core': 1.5.11(preact@11.2.0)
+      '@prefresh/core': 1.5.11(preact@11.3.0)
       '@prefresh/utils': 1.2.1
       '@rollup/pluginutils': 4.2.1
-      preact: 11.2.0
+      preact: 11.3.0
       vite: 8.4.2(@types/node@26.6.11)(esbuild@0.28.2)
     transitivePeerDependencies:
       - supports-color
@@ -3322,7 +3384,7 @@ snapshots:
 
   '@scure/base@1.2.6': {}
 
-  '@scure/base@2.4.0': {}
+  '@scure/base@2.5.1': {}
 
   '@scure/bip32@1.7.0':
     dependencies:
@@ -3330,20 +3392,20 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 
-  '@scure/bip32@2.4.0':
+  '@scure/bip32@2.5.0':
     dependencies:
-      '@noble/curves': 2.4.0
-      '@noble/hashes': 2.4.0
-      '@scure/base': 2.4.0
+      '@noble/curves': 2.5.0
+      '@noble/hashes': 2.5.0
+      '@scure/base': 2.5.1
 
   '@scure/bip39@1.6.0':
     dependencies:
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 
-  '@scure/bip39@2.4.0':
+  '@scure/bip39@2.5.0':
     dependencies:
-      '@noble/hashes': 2.4.0
+      '@noble/hashes': 2.5.0
 
   '@sindresorhus/is@7.2.0': {}
 
@@ -3806,7 +3868,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.11)
       undici: 7.30.2
       workerd: 1.20261127.1
-      ws: 8.23.1
+      ws: 8.23.4
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -3855,12 +3917,13 @@ snapshots:
 
   obug@3.0.0: {}
 
-  ox@0.14.67(typescript@7.0.2)(zod@4.6.6):
+  ox@0.16.7(typescript@7.0.2)(zod@4.6.6):
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
+      '@noble/post-quantum': 0.4.1
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.2)(zod@4.6.6)
@@ -3933,7 +3996,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  preact@11.2.0: {}
+  preact@11.3.0: {}
 
   qrcode-generator@2.0.4: {}
 
@@ -4027,7 +4090,7 @@ snapshots:
 
   tslib@2.9.1: {}
 
-  typebox@1.4.8: {}
+  typebox@1.4.10: {}
 
   typescript@7.0.2:
     optionalDependencies:
@@ -4068,7 +4131,7 @@ snapshots:
       escalade: 3.2.0
       picocolors: 1.1.1
 
-  viem@2.58.10(typescript@7.0.2)(zod@4.6.6):
+  viem@2.58.14(typescript@7.0.2)(zod@4.6.6):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -4076,12 +4139,13 @@ snapshots:
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.2)(zod@4.6.6)
       isows: 1.0.7(ws@8.23.1)
-      ox: 0.14.67(typescript@7.0.2)(zod@4.6.6)
+      ox: 0.16.7(typescript@7.0.2)(zod@4.6.6)
       ws: 8.23.1
     optionalDependencies:
       typescript: 7.0.2
     transitivePeerDependencies:
       - bufferutil
+      - fastslhdsa
       - utf-8-validate
       - zod
 
@@ -4185,6 +4249,8 @@ snapshots:
       - vitest
 
   ws@8.23.1: {}
+
+  ws@8.23.4: {}
 
   xtend@4.0.2: {}
 

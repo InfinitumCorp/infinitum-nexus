@@ -26,16 +26,16 @@
   "dependencies": {
     "@infinitum/conjure": "workspace:*",
     "@infinitum/metatron": "workspace:*",
-    "@noble/curves": "^2.4.0",
-    "@noble/hashes": "^2.4.0",
-    "@scure/base": "^2.4.0",
-    "@scure/bip32": "^2.4.0",
-    "@scure/bip39": "^2.4.0",
-    "preact": "^11.2.0",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "@scure/bip32": "^2.5.0",
+    "@scure/bip39": "^2.5.0",
+    "preact": "^11.3.0",
     "qrcode-generator": "^2.0.4",
-    "viem": "^2.58.10",
+    "viem": "^2.58.14",
     "@infinitum/i18n": "workspace:*",
     "@infinitum/geo-dat": "workspace:*",
-    "@amplitude/analytics-browser": "2.52.0"
+    "@amplitude/analytics-browser": "2.55.1"
   }
 }

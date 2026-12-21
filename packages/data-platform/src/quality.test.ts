@@ -165,3 +165,9 @@ test("an Invalid Date `now` does not throw and fails freshness checks", () => {
   assert.equal(r.results[1]!.ok, true);
   assert.ok(!Number.isNaN(Date.parse(r.checked_at)));
 });
+
+test("uniqueness treats -0 and 0 as the same value but keeps them distinct from NaN", () => {
+  const u = { kind: "uniqueness" as const, columns: ["a"] };
+  assert.equal(runChecks("d", [{ a: 0 }, { a: -0 }], [u], now).results[0]!.metric, 1);
+  assert.equal(runChecks("d", [{ a: 0 }, { a: Number.NaN }], [u], now).ok, true);
+});

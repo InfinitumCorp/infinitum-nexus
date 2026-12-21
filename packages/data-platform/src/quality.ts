@@ -66,6 +66,7 @@ function present(v: unknown): boolean {
 }
 
 export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Date = new Date()): QualityReport {
+  // An Invalid Date `now` makes toISOString throw; freshness checks fail on it (NaN age) and the stamp falls back to wall-clock.
   const results: CheckResult[] = [];
   for (const c of checks) {
     switch (c.kind) {
@@ -123,5 +124,5 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
       }
     }
   }
-  return { dataset, rows: rows.length, ok: results.every((r) => r.ok), checked_at: now.toISOString(), results };
+  return { dataset, rows: rows.length, ok: results.every((r) => r.ok), checked_at: (Number.isNaN(now.getTime()) ? new Date() : now).toISOString(), results };
 }

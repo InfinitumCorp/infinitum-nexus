@@ -158,3 +158,10 @@ test("range check counts NaN/Infinity values as out of range, even with no bound
   const unbounded = runChecks("d", rows, [{ kind: "range", column: "v" }], now).results[0]!;
   assert.equal(unbounded.metric, 3);
 });
+
+test("an Invalid Date `now` does not throw and fails freshness checks", () => {
+  const r = runChecks("d", [{ t: now }], [{ kind: "freshness", column: "t", maxAgeHours: 1 }, { kind: "row_count", min: 1 }], new Date(Number.NaN));
+  assert.equal(r.results[0]!.ok, false);
+  assert.equal(r.results[1]!.ok, true);
+  assert.ok(!Number.isNaN(Date.parse(r.checked_at)));
+});

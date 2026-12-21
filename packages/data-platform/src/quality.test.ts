@@ -209,3 +209,12 @@ test("uniqueness keeps undefined object properties distinct from missing ones", 
   assert.equal(runChecks("d", [{ a: { x: undefined } }, { a: {} }], [u]).ok, true);
   assert.equal(runChecks("d", [{ a: { x: undefined } }, { a: { x: undefined } }], [u]).ok, false);
 });
+
+test("completeness and uniqueness ignore inherited Object.prototype members", () => {
+  const rows = [{ id: 1 }, { id: 2 }];
+  const comp = runChecks("d", rows, [{ kind: "completeness", column: "constructor", min: 1 }]);
+  assert.equal(comp.results[0].ok, false);
+  assert.equal(comp.results[0].metric, 0);
+  const uniq = runChecks("d", [{ constructor: "a" }, { constructor: "b" }, {}], [{ kind: "uniqueness", columns: ["constructor"] }]);
+  assert.equal(uniq.results[0].ok, true);
+});

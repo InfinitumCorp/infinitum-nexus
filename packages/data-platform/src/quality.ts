@@ -67,6 +67,11 @@ function keyPart(v: unknown): string {
   }
 }
 
+/** Own-property lookup: a missing column named e.g. "constructor" must not resolve to Object.prototype members. */
+function cell(r: Row, col: string): unknown {
+  return Object.hasOwn(r, col) ? r[col] : undefined;
+}
+
 function present(v: unknown): boolean {
   if (typeof v === "number") return !Number.isNaN(v); // NaN is a missing numeric value
   if (v instanceof Date) return !Number.isNaN(v.getTime()); // Invalid Date carries no value
@@ -79,7 +84,7 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
   for (const c of checks) {
     switch (c.kind) {
       case "completeness": {
-        const metric = rows.length ? rows.filter((r) => present(r[c.column])).length / rows.length : 1;
+        const metric = rows.length ? rows.filter((r) => present(cell(r, c.column))).length / rows.length : 1;
         results.push({ check: c, ok: metric >= c.min, metric, message: `${c.column} complete ${(metric * 100).toFixed(1)}%` });
         break;
       }
@@ -89,7 +94,7 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
           results.push({ check: c, ok: false, metric: Number.NaN, message: "uniqueness check has no columns" });
           break;
         }
-        const keys = rows.map((r) => JSON.stringify(c.columns.map((col) => keyPart(r[col]))));
+        const keys = rows.map((r) => JSON.stringify(c.columns.map((col) => keyPart(cell(r, col)))));
         const dupes = keys.length - new Set(keys).size;
         results.push({ check: c, ok: dupes === 0, metric: dupes, message: `${dupes} duplicate ${c.columns.join("+")}` });
         break;

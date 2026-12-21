@@ -47,9 +47,9 @@ function keyPart(v: unknown): string {
     // Nested NaN/Infinity/invalid Dates would otherwise serialize as null, colliding with real nulls.
     const replacer = function (this: any, k: string, x: unknown): unknown {
       const raw = this[k];
-      if (typeof x === "bigint") return `b${x}`;
-      if (typeof raw === "number" && !Number.isFinite(raw)) return `n${raw}`;
-      if (raw instanceof Date && Number.isNaN(raw.getTime())) return "dNaN";
+      if (typeof x === "bigint") return { $big: String(x) }; // tagged object so it cannot collide with a plain string like "b1"
+      if (typeof raw === "number" && !Number.isFinite(raw)) return { $num: String(raw) };
+      if (raw instanceof Date && Number.isNaN(raw.getTime())) return { $date: "invalid" };
       return x instanceof Map ? ["Map", [...x]] : x instanceof Set ? ["Set", [...x]] : x;
     };
     return `j${JSON.stringify(v, replacer) ?? String(v)}`;

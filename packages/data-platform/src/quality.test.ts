@@ -171,3 +171,9 @@ test("uniqueness treats -0 and 0 as the same value but keeps them distinct from 
   assert.equal(runChecks("d", [{ a: 0 }, { a: -0 }], [u], now).results[0]!.metric, 1);
   assert.equal(runChecks("d", [{ a: 0 }, { a: Number.NaN }], [u], now).ok, true);
 });
+
+test("uniqueness keeps nested bigint/NaN/invalid Date distinct from look-alike strings", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  const rows = [{ a: [1n] }, { a: ["b1"] }, { a: [Number.NaN] }, { a: ["nNaN"] }, { a: [new Date("x")] }, { a: ["dNaN"] }];
+  assert.equal(runChecks("d", rows, [u]).ok, true);
+});

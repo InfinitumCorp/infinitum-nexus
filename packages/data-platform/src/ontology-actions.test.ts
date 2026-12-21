@@ -262,3 +262,17 @@ test("agent tool descriptors expose each live action with a JSON Schema input", 
   const r = svc.dryRun({ ...ALICE, agent: "nexus-assistant" }, "file.move", "f1", { folder_id: "x" });
   assert.equal(r.audit.agent, "nexus-assistant");
 });
+
+test("httpStatusOf maps every plan status to a distinct HTTP code", () => {
+  const map = {
+    ok: 200,
+    not_found: 404,
+    forbidden: 403,
+    invalid: 422,
+    precondition_failed: 409,
+  } as const;
+  for (const [status, code] of Object.entries(map)) {
+    assert.equal(httpStatusOf(status as keyof typeof map), code);
+  }
+  assert.equal(new Set(Object.values(map)).size, 5);
+});

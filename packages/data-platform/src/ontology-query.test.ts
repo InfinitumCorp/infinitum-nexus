@@ -177,3 +177,19 @@ test("OntologySnapshotStore uses compare-and-swap so concurrent writers cannot o
   await b.save(fresh);
   await b.save(fresh);
 });
+
+test("traversal is cycle-safe, enforces depth bounds and caps path counts", () => {
+  const o = seeded();
+  // Introduce a cycle raw -> srv (derived_from) on top of srv -> cur -> raw.
+  o.link({ type: "derived_from", from: "Dataset:raw", to: "Dataset:srv", tenant_id: "t1" });
+  const hits = traverse(o, u1, "Dataset:raw", 6);
+  const refs = hits.map((h) => `${h.object.type}:${h.object.id}`);
+  assert.equal(new Set(refs).size, refs.length, "each object is reported once despite the cycle");
+  assert.ok(!refs.includes("Dataset:raw"), "the start object is not revisited");
+  for (const bad of [0, -1, 7, 1.5]) {
+    assert.throws(() => traverse(o, u1, "Dataset:raw", bad), OntologyQueryError);
+    assert.throws(() => findPaths(o, u1, "Dataset:raw", "Dataset:srv", bad), OntologyQueryError);
+  }
+  const paths = findPaths(o, u1, "Dataset:raw", "Dataset:srv", 6, { maxPaths: 1 });
+  assert.equal(paths.length, 1);
+});

@@ -129,6 +129,12 @@ test("uniqueness distinguishes different Maps and Sets", () => {
   assert.equal(runChecks("d", [{ a: new Set([1]) }, { a: new Set([1]) }], [u]).ok, false);
 });
 
+test("uniqueness distinguishes nested NaN/Infinity/invalid Date from null", () => {
+  const u = { kind: "uniqueness", columns: ["a"] } as const;
+  assert.equal(runChecks("d", [{ a: [null] }, { a: [Number.NaN] }, { a: [Number.POSITIVE_INFINITY] }, { a: [new Date("x")] }], [u]).ok, true);
+  assert.equal(runChecks("d", [{ a: [Number.NaN] }, { a: [Number.NaN] }], [u]).ok, false);
+});
+
 test("NaN thresholds fail completeness, row_count and freshness instead of passing", () => {
   const now = new Date("2026-01-02T00:00:00Z");
   const rows = [{ a: 1, t: "2026-01-01T23:00:00Z" }];

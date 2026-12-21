@@ -44,7 +44,15 @@ function keyPart(v: unknown): string {
   if (v instanceof Date) return `d${v.getTime()}`;
   // Nested bigints (e.g. inside arrays/objects) would make JSON.stringify throw, so tag them.
   try {
-    return `j${JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `b${x}` : x instanceof Map ? ["Map", [...x]] : x instanceof Set ? ["Set", [...x]] : x)) ?? String(v)}`;
+    // Nested NaN/Infinity/invalid Dates would otherwise serialize as null, colliding with real nulls.
+    const replacer = function (this: any, k: string, x: unknown): unknown {
+      const raw = this[k];
+      if (typeof x === "bigint") return `b${x}`;
+      if (typeof raw === "number" && !Number.isFinite(raw)) return `n${raw}`;
+      if (raw instanceof Date && Number.isNaN(raw.getTime())) return "dNaN";
+      return x instanceof Map ? ["Map", [...x]] : x instanceof Set ? ["Set", [...x]] : x;
+    };
+    return `j${JSON.stringify(v, replacer) ?? String(v)}`;
   } catch {
     // Circular references or a throwing toJSON: fall back to identity-free string form rather than crash the run.
     return `s${String(v)}`;

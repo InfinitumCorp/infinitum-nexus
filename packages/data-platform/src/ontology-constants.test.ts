@@ -9,3 +9,32 @@ test("OBJECT_TYPES and LINK_TYPES are unique, non-empty and well-formed names", 
     for (const n of list) assert.match(n, /^[A-Za-z][A-Za-z0-9_]*$/);
   }
 });
+
+test("OBJECT_TYPES and LINK_TYPES names do not collide", () => {
+  const objs = new Set<string>(OBJECT_TYPES);
+  for (const l of LINK_TYPES) assert.ok(!objs.has(l), `link type ${l} collides with an object type`);
+});
+
+test("type name lists contain no leading/trailing whitespace or case-only duplicates", () => {
+  for (const list of [OBJECT_TYPES, LINK_TYPES] as readonly (readonly string[])[]) {
+    for (const n of list) assert.equal(n, n.trim());
+    assert.equal(new Set(list.map((n) => n.toLowerCase())).size, list.length);
+  }
+});
+
+test("link type names are snake_case and unique", () => {
+  assert.equal(new Set(LINK_TYPES).size, LINK_TYPES.length);
+  for (const t of LINK_TYPES) assert.match(t, /^[a-z]+(_[a-z]+)*$/);
+});
+
+test("object type names are unique and non-empty", () => {
+  assert.equal(new Set(OBJECT_TYPES).size, OBJECT_TYPES.length);
+  for (const t of OBJECT_TYPES) assert.ok(t.trim().length > 0);
+});
+
+test("object type names are PascalCase-leading and bounded in length", () => {
+  for (const t of OBJECT_TYPES) {
+    assert.match(t, /^[A-Z]/);
+    assert.ok(t.length <= 64);
+  }
+});

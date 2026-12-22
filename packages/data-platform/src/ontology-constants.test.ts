@@ -46,3 +46,9 @@ test("OBJECT_TYPES and LINK_TYPES are non-empty arrays of strings", () => {
     for (const t of list) assert.equal(typeof t, "string");
   }
 });
+
+test("core LINK_TYPES keep the documented relationships", () => {
+  for (const l of ["owns", "shared_with", "member_of", "derived_from", "licensed_by", "produced_by"]) {
+    assert.ok((LINK_TYPES as readonly string[]).includes(l), `missing core link type ${l}`);
+  }
+});

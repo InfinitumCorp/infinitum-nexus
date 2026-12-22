@@ -17,3 +17,11 @@ test("migrations are numbered, ordered and idempotent", () => {
     }
   }
 });
+
+test("migrations carry the Infinitum copyright header and no destructive statements", () => {
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql"))) {
+    const sql = readFileSync(new URL(f, dir), "utf8");
+    assert.match(sql.split("\n")[0], /Infinitum Corporation/, f);
+    assert.doesNotMatch(sql, /^\s*(drop\s+table|truncate)\b/im, f);
+  }
+});

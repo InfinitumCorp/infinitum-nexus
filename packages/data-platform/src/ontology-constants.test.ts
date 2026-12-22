@@ -66,3 +66,10 @@ test("OBJECT_TYPES and LINK_TYPES share no names", () => {
     assert.ok(!links.has(o), `name used as both object and link type: ${o}`);
   }
 });
+
+test("type names contain no whitespace and have no surrounding spaces", () => {
+  for (const n of [...OBJECT_TYPES, ...LINK_TYPES] as string[]) {
+    assert.equal(n, n.trim());
+    assert.ok(!/\s/.test(n), `whitespace in ${n}`);
+  }
+});

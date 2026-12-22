@@ -9,3 +9,8 @@ test("OBJECT_TYPES and LINK_TYPES are unique, non-empty and well-formed names", 
     for (const n of list) assert.match(n, /^[A-Za-z][A-Za-z0-9_]*$/);
   }
 });
+
+test("OBJECT_TYPES and LINK_TYPES names do not collide", () => {
+  const objs = new Set<string>(OBJECT_TYPES);
+  for (const l of LINK_TYPES) assert.ok(!objs.has(l), `link type ${l} collides with an object type`);
+});

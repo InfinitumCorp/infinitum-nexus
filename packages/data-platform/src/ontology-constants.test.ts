@@ -31,3 +31,10 @@ test("object type names are unique and non-empty", () => {
   assert.equal(new Set(OBJECT_TYPES).size, OBJECT_TYPES.length);
   for (const t of OBJECT_TYPES) assert.ok(t.trim().length > 0);
 });
+
+test("object type names are PascalCase-leading and bounded in length", () => {
+  for (const t of OBJECT_TYPES) {
+    assert.match(t, /^[A-Z]/);
+    assert.ok(t.length <= 64);
+  }
+});

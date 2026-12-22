@@ -14,3 +14,10 @@ test("OBJECT_TYPES and LINK_TYPES names do not collide", () => {
   const objs = new Set<string>(OBJECT_TYPES);
   for (const l of LINK_TYPES) assert.ok(!objs.has(l), `link type ${l} collides with an object type`);
 });
+
+test("type name lists contain no leading/trailing whitespace or case-only duplicates", () => {
+  for (const list of [OBJECT_TYPES, LINK_TYPES] as readonly (readonly string[])[]) {
+    for (const n of list) assert.equal(n, n.trim());
+    assert.equal(new Set(list.map((n) => n.toLowerCase())).size, list.length);
+  }
+});

@@ -26,3 +26,8 @@ test("link type names are snake_case and unique", () => {
   assert.equal(new Set(LINK_TYPES).size, LINK_TYPES.length);
   for (const t of LINK_TYPES) assert.match(t, /^[a-z]+(_[a-z]+)*$/);
 });
+
+test("object type names are unique and non-empty", () => {
+  assert.equal(new Set(OBJECT_TYPES).size, OBJECT_TYPES.length);
+  for (const t of OBJECT_TYPES) assert.ok(t.trim().length > 0);
+});

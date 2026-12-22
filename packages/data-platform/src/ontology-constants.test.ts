@@ -38,3 +38,11 @@ test("object type names are PascalCase-leading and bounded in length", () => {
     assert.ok(t.length <= 64);
   }
 });
+
+test("OBJECT_TYPES and LINK_TYPES are non-empty arrays of strings", () => {
+  for (const list of [OBJECT_TYPES, LINK_TYPES] as readonly (readonly unknown[])[]) {
+    assert.ok(Array.isArray(list));
+    assert.ok(list.length > 0);
+    for (const t of list) assert.equal(typeof t, "string");
+  }
+});

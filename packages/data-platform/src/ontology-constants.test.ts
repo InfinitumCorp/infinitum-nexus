@@ -21,3 +21,8 @@ test("type name lists contain no leading/trailing whitespace or case-only duplic
     assert.equal(new Set(list.map((n) => n.toLowerCase())).size, list.length);
   }
 });
+
+test("link type names are snake_case and unique", () => {
+  assert.equal(new Set(LINK_TYPES).size, LINK_TYPES.length);
+  for (const t of LINK_TYPES) assert.match(t, /^[a-z]+(_[a-z]+)*$/);
+});

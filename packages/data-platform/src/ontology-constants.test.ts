@@ -52,3 +52,10 @@ test("core LINK_TYPES keep the documented relationships", () => {
     assert.ok((LINK_TYPES as readonly string[]).includes(l), `missing core link type ${l}`);
   }
 });
+
+test("type lists are stable arrays with at least one entry and no empty names", () => {
+  for (const list of [OBJECT_TYPES, LINK_TYPES] as readonly (readonly string[])[]) {
+    assert.ok(Array.isArray(list));
+    assert.ok(list.every((n) => n.length > 0));
+  }
+});

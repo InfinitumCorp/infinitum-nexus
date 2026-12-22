@@ -59,3 +59,10 @@ test("type lists are stable arrays with at least one entry and no empty names", 
     assert.ok(list.every((n) => n.length > 0));
   }
 });
+
+test("OBJECT_TYPES and LINK_TYPES share no names", () => {
+  const links = new Set<string>(LINK_TYPES as readonly string[]);
+  for (const o of OBJECT_TYPES as readonly string[]) {
+    assert.ok(!links.has(o), `name used as both object and link type: ${o}`);
+  }
+});

@@ -276,3 +276,14 @@ test("httpStatusOf maps every plan status to a distinct HTTP code", () => {
   }
   assert.equal(new Set(Object.values(map)).size, 5);
 });
+
+test("audit log: fromJSON rejects malformed snapshots and round-trips an empty log", () => {
+  assert.throws(() => ActionAuditLog.fromJSON(null), /not an audit log snapshot/);
+  assert.throws(() => ActionAuditLog.fromJSON({ format: "other", entries: [] }), /not an audit log snapshot/);
+  assert.throws(() => ActionAuditLog.fromJSON({ format: "infinitum.ontology.audit/v1" }), /not an audit log snapshot/);
+  const empty = new ActionAuditLog();
+  const back = ActionAuditLog.fromJSON(empty.toJSON());
+  assert.equal(back.length, 0);
+  assert.deepEqual(back.verify(), { ok: true });
+  assert.equal(back.toJSON().head, GENESIS_HASH);
+});

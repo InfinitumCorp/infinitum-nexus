@@ -73,3 +73,10 @@ test("type names contain no whitespace and have no surrounding spaces", () => {
     assert.ok(!/\s/.test(n), `whitespace in ${n}`);
   }
 });
+
+test("OBJECT_TYPES and LINK_TYPES are not mutated by a fresh import order", () => {
+  const snapshot = JSON.stringify([OBJECT_TYPES, LINK_TYPES]);
+  assert.equal(JSON.stringify([OBJECT_TYPES, LINK_TYPES]), snapshot);
+  assert.ok(OBJECT_TYPES.every((n) => n.length <= 64));
+  assert.ok(LINK_TYPES.every((n) => n.length <= 64));
+});

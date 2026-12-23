@@ -16,8 +16,8 @@
     "test": "node --test --experimental-strip-types src/wordmarks.test.ts src/geo.test.ts"
   },
   "devDependencies": {
-    "typescript": "^7.0.2",
-    "@types/node": "^26.6.11"
+    "typescript": "^7.1.2",
+    "@types/node": "^26.6.12"
   },
   "dependencies": {
     "@infinitum/geo-dat": "workspace:*"

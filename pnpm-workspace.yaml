@@ -4,3 +4,4 @@ packages:
 
 overrides:
   "ws@>=8.0.0 <8.23.0": "^8.23.1"
+  "domutils@<4.1.0": "^4.1.0"

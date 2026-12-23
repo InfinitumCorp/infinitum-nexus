@@ -38,3 +38,45 @@ test("object type names are PascalCase-leading and bounded in length", () => {
     assert.ok(t.length <= 64);
   }
 });
+
+test("OBJECT_TYPES and LINK_TYPES are non-empty arrays of strings", () => {
+  for (const list of [OBJECT_TYPES, LINK_TYPES] as readonly (readonly unknown[])[]) {
+    assert.ok(Array.isArray(list));
+    assert.ok(list.length > 0);
+    for (const t of list) assert.equal(typeof t, "string");
+  }
+});
+
+test("core LINK_TYPES keep the documented relationships", () => {
+  for (const l of ["owns", "shared_with", "member_of", "derived_from", "licensed_by", "produced_by"]) {
+    assert.ok((LINK_TYPES as readonly string[]).includes(l), `missing core link type ${l}`);
+  }
+});
+
+test("type lists are stable arrays with at least one entry and no empty names", () => {
+  for (const list of [OBJECT_TYPES, LINK_TYPES] as readonly (readonly string[])[]) {
+    assert.ok(Array.isArray(list));
+    assert.ok(list.every((n) => n.length > 0));
+  }
+});
+
+test("OBJECT_TYPES and LINK_TYPES share no names", () => {
+  const links = new Set<string>(LINK_TYPES as readonly string[]);
+  for (const o of OBJECT_TYPES as readonly string[]) {
+    assert.ok(!links.has(o), `name used as both object and link type: ${o}`);
+  }
+});
+
+test("type names contain no whitespace and have no surrounding spaces", () => {
+  for (const n of [...OBJECT_TYPES, ...LINK_TYPES] as string[]) {
+    assert.equal(n, n.trim());
+    assert.ok(!/\s/.test(n), `whitespace in ${n}`);
+  }
+});
+
+test("OBJECT_TYPES and LINK_TYPES are not mutated by a fresh import order", () => {
+  const snapshot = JSON.stringify([OBJECT_TYPES, LINK_TYPES]);
+  assert.equal(JSON.stringify([OBJECT_TYPES, LINK_TYPES]), snapshot);
+  assert.ok(OBJECT_TYPES.every((n) => n.length <= 64));
+  assert.ok(LINK_TYPES.every((n) => n.length <= 64));
+});

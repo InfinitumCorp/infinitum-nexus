@@ -31,3 +31,12 @@ test("canRead enforces tenant, owner and reader lists", () => {
   assert.equal(o.canRead({ tenant_id: "t1", subject_id: "u3" }, obj), false);
   assert.equal(o.canRead({ tenant_id: "t2", subject_id: "u1" }, obj), false);
 });
+
+test("upsert merges source_events without duplicates and canRead denies other tenants", () => {
+  const o = new Ontology();
+  o.upsert(mk({ source_events: ["e1"] }));
+  const merged = o.upsert(mk({ source_events: ["e1", "e2"] }));
+  assert.deepEqual(merged.source_events, ["e1", "e2"]);
+  assert.equal(o.canRead({ tenant_id: "t2", subject_id: "u1" } as never, merged), false);
+  assert.equal(o.canRead({ tenant_id: "t1", subject_id: "u1" } as never, merged), true);
+});

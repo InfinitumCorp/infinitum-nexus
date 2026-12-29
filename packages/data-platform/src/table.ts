@@ -39,6 +39,7 @@ export interface TableMetadata {
   snapshots: Snapshot[];
 }
 
+const PARTITION_RE = /^[a-z_]+=[A-Za-z0-9_.-]+(\/[a-z_]+=[A-Za-z0-9_.-]+)*$/;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -141,7 +142,7 @@ export class Table {
       const groups = new Map<string, Row[]>();
       for (const r of rows) {
         const p = partitionOf(r);
-        if (!/^[a-z_]+=[A-Za-z0-9_.-]+(\/[a-z_]+=[A-Za-z0-9_.-]+)*$/.test(p)) throw new Error(`bad partition ${p}`);
+        if (!PARTITION_RE.test(p)) throw new Error(`bad partition ${p}`);
         let g = groups.get(p);
         if (!g) groups.set(p, (g = []));
         g.push(r);
@@ -220,14 +221,15 @@ export class Table {
   /** Replaces the whole table contents (used to rebuild curated tables). */
   overwrite(rows: Row[], partitionOf: (row: Row) => string, reason: string): Promise<void> {
     return this.exclusive(async () => {
-      const meta = await this.loadForCommit();
       const groups = new Map<string, Row[]>();
       for (const r of rows) {
         const p = partitionOf(r);
+        if (!PARTITION_RE.test(p)) throw new Error(`bad partition ${p}`);
         let g = groups.get(p);
         if (!g) groups.set(p, (g = []));
         g.push(r);
       }
+      const meta = await this.loadForCommit();
       const files: DataFile[] = [];
       for (const [p, g] of groups) files.push(await this.writeFile(p, g));
       const old = new Set<string>();

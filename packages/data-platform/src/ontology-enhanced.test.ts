@@ -82,3 +82,13 @@ test("legacy Ontology dry-run validates parameters", () => {
   assert.strictEqual(o.dryRunAction(v, "tag", "d1", { label: "x", extra: 1 }).allowed, false);
   assert.strictEqual(o.dryRunAction(v, "tag", "d1", { label: "x" }).allowed, true);
 });
+
+test("legacy Ontology registerAction rejects malformed definitions", () => {
+  const o = new Ontology();
+  const ok = () => true;
+  assert.throws(() => o.registerAction({ name: "do_it", description: "d", parameters: undefined as any, policy_check: ok, pre_conditions: ok }), /parameters object/);
+  assert.throws(() => o.registerAction({ name: "do_it", description: "d", parameters: [] as any, policy_check: ok, pre_conditions: ok }), /parameters object/);
+  assert.throws(() => o.registerAction({ name: "do_it", description: "d", parameters: {}, policy_check: undefined as any, pre_conditions: ok }), /policy_check/);
+  assert.throws(() => o.registerAction({ name: "do_it", description: "d", parameters: {}, policy_check: ok, pre_conditions: "x" as any }), /pre_conditions/);
+  o.registerAction({ name: "do_it", description: "d", parameters: {}, policy_check: ok, pre_conditions: ok });
+});

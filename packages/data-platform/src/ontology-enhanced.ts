@@ -64,6 +64,8 @@ export class Ontology extends BaseOntology {
 
   registerAction(a: ActionType) {
     if (!NAME.test(a.name)) throw new Error(`invalid action name: ${String(a.name)}`);
+    if (!a.parameters || typeof a.parameters !== "object" || Array.isArray(a.parameters)) throw new Error(`action ${a.name} needs a parameters object`);
+    if (typeof a.policy_check !== "function" || typeof a.pre_conditions !== "function") throw new Error(`action ${a.name} needs policy_check and pre_conditions functions`);
     for (const t of Object.values(a.parameters)) {
       if (!PARAM_TYPES.includes(t)) throw new Error(`unsupported parameter type: ${String(t)}`);
     }

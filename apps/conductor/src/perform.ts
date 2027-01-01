@@ -1,5 +1,5 @@
 /**
- * Conductor-facing Architect API. This entry does not load the Labyrinth proxy.
+ * Conductor-facing Conductor API. This entry does not load the Labyrinth proxy.
  */
 export { perform, registerInstrument } from "./executor.ts";
 export type { Instrument } from "./executor.ts";

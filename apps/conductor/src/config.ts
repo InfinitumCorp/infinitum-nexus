@@ -1,5 +1,5 @@
 /**
- * Architect production configuration.
+ * Conductor production configuration.
  */
 export const config = {
   port: Number(process.env.PORT ?? 3001),

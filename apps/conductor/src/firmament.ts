@@ -1,14 +1,14 @@
 /**
- * Record Architect performance evidence on Firmament.
+ * Record Conductor performance evidence on Firmament.
  */
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import type { Performance } from "./score.ts";
 
-export async function recordEvidence(ledger: Ledger, performance: Performance, actor = "cid:architect") {
+export async function recordEvidence(ledger: Ledger, performance: Performance, actor = "cid/cndctr/") {
   const signer = generateSigner();
   return ledger.append({
     type: "audit",
-    product: "architect",
+    product: "conductor",
     actor,
     subject: performance.scoreId,
     payload: {

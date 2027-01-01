@@ -12,7 +12,7 @@ importers:
 
   .: {}
 
-  apps/architect:
+  apps/conductor:
     dependencies:
       '@infinitum/ai':
         specifier: workspace:*
@@ -39,9 +39,9 @@ importers:
 
   apps/cndctr:
     dependencies:
-      '@infinitum/architect':
+      '@infinitum/conductor':
         specifier: workspace:*
-        version: link:../architect
+        version: link:../conductor
       '@infinitum/firmament':
         specifier: workspace:*
         version: link:../../packages/firmament
@@ -265,9 +265,9 @@ importers:
       '@infinitum/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@infinitum/architect':
+      '@infinitum/conductor':
         specifier: workspace:*
-        version: link:../architect
+        version: link:../conductor
       '@infinitum/cid':
         specifier: workspace:*
         version: link:../../packages/cid

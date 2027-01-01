@@ -62,7 +62,7 @@
 ✔ fabric: a call is recorded by thread and length (1.6486ms)
 ✔ eon: readings and fixes come from the wearable (2.4793ms)
 ✔ aether: a hop path is a node fact, not a message (2.3347ms)
-✔ architect: a run stage carries its score id (2.2352ms)
+✔ conductor: a run stage carries its score id (2.2352ms)
 ✔ scalvs: an agent task outcome (2.2278ms)
 ✔ metatron: a forecast vector is kept and can be scored (2.8455ms)
 ✔ cumulus: a vault change is a path and an action (1.6252ms)

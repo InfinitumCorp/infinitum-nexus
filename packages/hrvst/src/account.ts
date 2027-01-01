@@ -6,7 +6,7 @@
  */
 import type { SourceId } from "./source.ts";
 
-export type AccountProvider = "cumulus-mail" | "cumulus-cloud" | "spectre" | "scalvs" | "architect" | "metatron" | "hrvst";
+export type AccountProvider = "cumulus-mail" | "cumulus-cloud" | "spectre" | "scalvs" | "conductor" | "metatron" | "hrvst";
 export type AccountState = "connected" | "revoked" | "stale";
 
 export interface ConnectedAccount {

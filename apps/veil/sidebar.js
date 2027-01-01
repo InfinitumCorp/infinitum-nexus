@@ -148,12 +148,12 @@ $("ask-btn").onclick = async () => {
     const page = $("include-page").checked
       ? await chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => tab ? { title: tab.title, url: tab.url } : null)
       : null;
-    const result = await submitAsk({ origin: state.origins.architect, text, page });
+    const result = await submitAsk({ origin: state.origins.conductor, text, page });
     $("out").textContent = JSON.stringify(result, null, 2);
     say("Ready");
   } catch (err) {
-    $("out").textContent = `:\\ARCHITECT\\™ unreachable at ${state.origins.architect}.\n${err.message}`;
-    say(":\\ARCHITECT\\™ offline");
+    $("out").textContent = `/CNDCTR/™ unreachable at ${state.origins.conductor}.\n${err.message}`;
+    say("/CNDCTR/™ offline");
   }
 };
 

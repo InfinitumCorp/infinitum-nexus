@@ -5,7 +5,7 @@
  */
 
 export type ProductId =
-  | "argus" | "architect" | "cndctr" | "scalvs" | "flower" | "nemesis" | "orbis" | "pollen"
+  | "argus" | "conductor" | "cndctr" | "scalvs" | "flower" | "nemesis" | "orbis" | "pollen"
   | "eidetic" | "hrvst" | "metatron" | "spectre" | "odin" | "aether" | "aether-mil"
   | "eon" | "eon-mil" | "fabric" | "veil" | "firm" | "firm-wallet" | "firmament"
   | "cumulus-cloud" | "cumulus-id" | "throne" | "throne-mil" | "daemon" | "daemon-mil"
@@ -24,7 +24,7 @@ export interface Wordmark {
 export const WORDMARKS: readonly Wordmark[] = [
   { id: "argus", name: "Argus", mark: ">_ARGUS" },
   { id: "argus-mil", name: "Argus MIL", mark: ">_ARGUS", edition: "MIL" },
-  { id: "architect", name: "Architect", mark: ":\\ARCHITECT\\" },
+  { id: "conductor", name: "Conductor", mark: "/CNDCTR/" },
   { id: "cndctr", name: "Conductor", mark: "/CNDCTR/" },
   { id: "scalvs", name: "Scalvs", mark: "SCALVS.ai" },
   { id: "flower", name: "Flower", mark: "Flower" },

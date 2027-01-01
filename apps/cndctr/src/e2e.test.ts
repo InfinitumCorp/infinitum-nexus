@@ -141,7 +141,7 @@ async function listenEnv(idp: TestIdp): Promise<NodeJS.ProcessEnv> {
     CNDCTR_JWT_ISSUER: idp.issuer,
     CNDCTR_OIDC_CLIENT_ID: "cndctr",
     CNDCTR_OIDC_CLIENT_SECRET: secret,
-    ARCHITECT_RESEARCH_FIXTURE: "1",
+    CONDUCTOR_RESEARCH_FIXTURE: "1",
   });
 }
 

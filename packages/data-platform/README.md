@@ -75,7 +75,7 @@ import { Collector } from "@infinitum/data-platform/sdk";
 - Parquet data files (the table format already records `file_format`).
 - Live Postgres and R2 runs in CI. The Postgres and S3 code is tested against in-memory fakes, and SigV4 against AWS's published example.
 - Publishing offers into `@infinitum/data-exchange` (consent records and revenue share live there).
-- Contracts for the other products' events (ARCHITECT, EIDETIC, SPECTRE and others), defined with each product's owner.
+- Contracts for the other products' events (CONDUCTOR, EIDETIC, SPECTRE and others), defined with each product's owner.
 - Opting out of HRVST stops new collection immediately, but does not yet purge that person's earlier packets. Today the owner withdraws packets one by one (`packet.deleted`).
 
 ## Privacy gateway client

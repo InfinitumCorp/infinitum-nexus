@@ -105,9 +105,9 @@ feat/mail-polish
 feat/mail-scalus-clean
 feat/mail-tunnel
 feat/start-eon-argus-daemon-slug
-rename-architct
-rename-architect
-fix/architect-app-id
+rename-conductor
+rename-conductor
+fix/conductor-app-id
 product-delivery
 metatron-server
 veil-production

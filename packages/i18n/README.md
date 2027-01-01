@@ -79,4 +79,4 @@ The local Ollama fallback needs a context of at least 8k tokens. Ollama's defaul
 
 Static apps serve the runtime from `public/`. `copies.json` lists every copy in this repo. Run `pnpm --filter @infinitum/i18n sync` after editing `src/`, and the package test fails if a copy drifts.
 
-Standalone repos vendor `i18n.js` and `i18n.css` in `src/i18n/` and re-copy them by hand. Those repos are scalvs-ai, cumulus-mail, cumulus-exchange, architect, Conjure, eidetic and infinitum-academy.
+Standalone repos vendor `i18n.js` and `i18n.css` in `src/i18n/` and re-copy them by hand. Those repos are scalvs-ai, cumulus-mail, cumulus-exchange, conductor, Conjure, eidetic and infinitum-academy.

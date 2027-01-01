@@ -128,7 +128,7 @@ test("hosted Labyrinth: live CID onboarding, paid-plan gate, repository bearers 
   const one = host();
   const two = host();
   const owner = await signedIn(cid, "lab-owner");
-  const call = (h: LabyrinthHost, token: string, body: Record<string, unknown>) => h.run(token, { product: "architect", ...body });
+  const call = (h: LabyrinthHost, token: string, body: Record<string, unknown>) => h.run(token, { product: "conductor", ...body });
 
   assert.equal((await call(one, "x".repeat(40), { action: "session" })).status, 401);
   const before = await call(one, owner.token, { action: "session" });
@@ -136,7 +136,7 @@ test("hosted Labyrinth: live CID onboarding, paid-plan gate, repository bearers 
   assert.deepEqual(before.body, { cid: owner.account.cid, organization: null, delegated: false, scopes: [] });
 
   // Onboarding: first organization and explicit consent, both recorded by Cumulus ID itself.
-  const created = await call(one, owner.token, { action: "organization", name: "Architect client" });
+  const created = await call(one, owner.token, { action: "organization", name: "Conductor client" });
   assert.equal(created.status, 200);
   const orgId = (created.body as { id: string }).id;
   assert.equal((await cid.organizationMembership(owner.account.cid))?.id, orgId);
@@ -148,7 +148,7 @@ test("hosted Labyrinth: live CID onboarding, paid-plan gate, repository bearers 
   await pg.query("insert into lbrnth.entitlements (org_id, plan, source) values ($1, 'client', 'operator')", [orgId]);
   assert.equal((await call(one, owner.token, { action: "provision" })).status, 200);
 
-  // Architect's flow with a 15-minute repository-only bearer.
+  // Conductor's flow with a 15-minute repository-only bearer.
   const issued = await call(one, owner.token, { action: "token" });
   assert.equal(issued.status, 200);
   const bearer = (issued.body as { token: string }).token;
@@ -157,10 +157,10 @@ test("hosted Labyrinth: live CID onboarding, paid-plan gate, repository bearers 
   assert.equal(stored.length, 1);
   assert.notEqual(stored[0].token_hash, bearer);
 
-  const repo = await call(two, bearer, { action: "create", name: "architect" }); // another instance
+  const repo = await call(two, bearer, { action: "create", name: "conductor" }); // another instance
   assert.equal(repo.status, 200);
   const repoId = (repo.body as { id: string }).id;
-  const saved = await call(one, bearer, { action: "save", repo: repoId, path: "runs/r1.json", content: "{\"ok\":true}", expectedHead: null, message: "Architect run" });
+  const saved = await call(one, bearer, { action: "save", repo: repoId, path: "runs/r1.json", content: "{\"ok\":true}", expectedHead: null, message: "Conductor run" });
   assert.equal(saved.status, 200);
   const head = (saved.body as { id: string }).id;
   assert.equal((await call(two, bearer, { action: "save", repo: repoId, path: "runs/r2.json", content: "{}", expectedHead: null })).status, 409);
@@ -175,7 +175,7 @@ test("hosted Labyrinth: live CID onboarding, paid-plan gate, repository bearers 
 
   // A restarted host reads everything back from Postgres.
   const restarted = host();
-  assert.equal(((await call(restarted, bearer, { action: "list" })).body as { name: string }[])[0].name, "architect");
+  assert.equal(((await call(restarted, bearer, { action: "list" })).body as { name: string }[])[0].name, "conductor");
 
   // Revoking the plan or the parent Cumulus ID session cuts access immediately.
   await pg.query("update lbrnth.entitlements set active = false where org_id = $1", [orgId]);
@@ -199,7 +199,7 @@ test("hosted Labyrinth: a second instance picks up the first one's commit before
   const make = () => new LabyrinthHost({ db, masterKey: new Uint8Array(32).fill(9), directory, clock, entitledOrgs: () => [org.id] });
   const a = make();
   const b = make();
-  const call = (h: LabyrinthHost, body: Record<string, unknown>) => h.run(owner.token, { product: "architect", ...body });
+  const call = (h: LabyrinthHost, body: Record<string, unknown>) => h.run(owner.token, { product: "conductor", ...body });
   assert.equal((await call(a, { action: "provision" })).status, 200);
   const repoId = ((await call(a, { action: "create", name: "shared" })).body as { id: string }).id;
   assert.equal((await call(b, { action: "list" })).status, 200); // b now caches the current state

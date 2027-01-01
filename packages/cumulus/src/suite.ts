@@ -148,7 +148,7 @@ export class CumulusSuite {
           `• Cumulus://Mail at ${account.mailAddress} (${this.mailOrigin})`,
           `• Cumulus://Cloud storage: ${FREE_ENTITLEMENTS.storageGb} GB, shared between Mail and Cloud (${this.cloudOrigin})`,
           `• A FIRM Wallet: ${wallet.address}`,
-          "• SCALVS.ai and :\\ARCHITECT\\ on the free plan, and the METATRON dashboard",
+          "• SCALVS.ai and /CNDCTR/ on the free plan, and the METATRON dashboard",
           "",
           "One account signs you in to every Infinitum product. Security notices, Cloud shares and wallet receipts will arrive here.",
           "",

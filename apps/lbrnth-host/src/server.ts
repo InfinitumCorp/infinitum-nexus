@@ -17,7 +17,7 @@ const SECURITY_HEADERS = {
  *   POST /api/labyrinth   the authoritative Labyrinth API (bearer only, no cookies, no CORS)
  *   GET  /health          liveness (Cloud Run reserves /healthz); says whether the API is configured, never why not
  *   everything else       404
- * Product relays (ARCHITECT, Cumulus ID, Mail) call it server to server, so no browser
+ * Product relays (CONDUCTOR, Cumulus ID, Mail) call it server to server, so no browser
  * origin is ever allowed.
  */
 export function labyrinthHostServer(host: LabyrinthHost | undefined): Server {

@@ -1,5 +1,5 @@
 /**
- * Architect Spectre adapter.
+ * Conductor Spectre adapter.
  * Thin wrapper around the HTTP instrument for Spectre endpoints.
  */
 export interface SpectreCall {

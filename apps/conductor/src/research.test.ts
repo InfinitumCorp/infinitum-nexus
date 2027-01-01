@@ -1,4 +1,4 @@
-/** Architect's research instrument runs the real Infinitum Search pipeline (stub engine, reader, model). */
+/** Conductor's research instrument runs the real Infinitum Search pipeline (stub engine, reader, model). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSearch } from "@infinitum/ai/search";

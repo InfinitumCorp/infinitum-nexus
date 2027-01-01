@@ -42,7 +42,7 @@ required before a hold is released, and the release is never exchangeable. The p
 product stays outside that list; its MIL workspace is `spectre-mil` in `@infinitum/mil`.
 
 Per-product heads sit next to the registry: `veil.ts`, `spectre.ts`, `eidetic.ts`, `fabric.ts`,
-`cumulus.ts`, `metatron.ts`, `eon.ts`, `aether.ts`, `odin.ts`, `architect.ts`, `scalvs.ts`,
+`cumulus.ts`, `metatron.ts`, `eon.ts`, `aether.ts`, `odin.ts`, `conductor.ts`, `scalvs.ts`,
 `firm.ts`, `firmament.ts`, `exchange.ts`.
 
 ## Testing

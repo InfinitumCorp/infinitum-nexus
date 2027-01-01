@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { createLabyrinthClient, LABYRINTH_PRODUCTS, labyrinthEndpointFor, labyrinthProduct, proxyLabyrinthRequest, useLabyrinthServiceBinding } from "./index.ts";
 
 test("every website brand is registered and aliases share the canonical namespace", () => {
-  const brands = ["FIRM", "DAEMON", "ARCHITECT", "VEIL", "THRONE", "SPECTRE", "SLUG", "SERAPHIM", "SCALUS", "tokens", "POLLEN", "ORBIS", "ODIN", "METATRON", "HRVST", "FLOWER", "firmament-network", "FABRIC", "EON", "EIDETIC", "Cumulus Exchange", "CHERUBIM", "AZRAIL", "ARGUS", "AETHER", "NEMESIS", "firm-wallet", "CNDCTR"];
+  const brands = ["FIRM", "DAEMON", "CONDUCTOR", "VEIL", "THRONE", "SPECTRE", "SLUG", "SERAPHIM", "SCALUS", "tokens", "POLLEN", "ORBIS", "ODIN", "METATRON", "HRVST", "FLOWER", "firmament-network", "FABRIC", "EON", "EIDETIC", "Cumulus Exchange", "CHERUBIM", "AZRAIL", "ARGUS", "AETHER", "NEMESIS", "firm-wallet", "CNDCTR"];
   for (const brand of brands) assert.ok(labyrinthProduct(brand));
-  assert.equal(labyrinthProduct("CNDCTR"), "architect"); assert.equal(labyrinthProduct("SCALUS"), "scalvs");
+  assert.equal(labyrinthProduct("CNDCTR"), "architect"); assert.equal(labyrinthProduct("CONDUCTOR"), "architect"); assert.equal(labyrinthProduct("SCALUS"), "scalvs");
   assert.equal(LABYRINTH_PRODUCTS.filter(p => p.implementation === null).length, 5);
   assert.throws(() => labyrinthProduct("__proto__"));
 });

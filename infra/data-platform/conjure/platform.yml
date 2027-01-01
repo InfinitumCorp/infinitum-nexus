@@ -7,7 +7,7 @@ types:
     default-package: app.infinitum.cumulus.data.platform
     objects:
       ProductId:
-        docs: Product slug, e.g. spectre, cumulus-mail, fabric, architect.
+        docs: Product slug, e.g. spectre, cumulus-mail, fabric, conductor.
         alias: string
       TenantId:
         alias: string

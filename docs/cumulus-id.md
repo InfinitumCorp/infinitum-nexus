@@ -179,7 +179,7 @@ returns to the page the person is on.
 | Cumulus://Cloud | `cumulus-cloud` | `https://drive.cumuluscloud.app` (also `cloud.cumuluscloud.app`, `cumuluscloud.app`, `www`) |
 | Cumulus://Mail | `cumulus-mail` | `https://mail.cumuluscloud.app` (also `ru.mail.cumuluscloud.app`) |
 | SCALVS | `scalvs` | `https://scalvs.app`, `https://www.scalvs.app`, `https://ru.scalvs.app` |
-| Architect | `architect` | `https://rchtch.app` (also `www`) |
+| Conductor | `conductor` | `https://rchtch.app` (also `www`) |
 | VEIL | `veil` | `https://infinitumveil.app` (also `www`) |
 | VEIL VPN | `veil-vpn` | `https://infinitumveilvpn.app` (also `www`) |
 | Fabric | `fabric` | `https://infinitumfabric.app` (callback `/api/auth/callback`) |
@@ -355,7 +355,7 @@ host; after step (d) nothing should point at them, and with `CID_OIDC_SIGNING_KE
 
 Every nexus web UI people use carries the Cumulus://ID account bar (`<div data-cumulus-bar>`) at
 the right of its header: +SPCTR, VEIL web (index and search), CNDCTR, FABRIC, $FIRM Wallet,
-Cumulus://Mail and Drive, and the :\ARCHITECT\ Podium. Their CSPs allow scripts only from
+Cumulus://Mail and Drive, and the /CNDCTR/ Podium. Their CSPs allow scripts only from
 `'self'`, so they load a vendored copy of `public/id/bar.js` from `InfinitumCorp/cumulus-id`: the
 canonical copy is `packages/ui/cumulus-bar.js`, `packages/ui/copies.json` lists the copies, `node
 packages/ui/scripts/sync.mjs` rewrites them and the `@infinitum/ui` tests fail if one drifts. The

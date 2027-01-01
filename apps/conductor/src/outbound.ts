@@ -1,5 +1,5 @@
 /**
- * Guard rails for requests an Architect Score sends out.
+ * Guard rails for requests an Conductor Score sends out.
  * A Score's URL or path is untrusted: it must not reach this host, the private network or cloud
  * metadata, and it must not be able to swap the configured Spectre host for another one.
  */

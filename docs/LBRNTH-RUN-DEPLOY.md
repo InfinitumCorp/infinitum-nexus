@@ -41,7 +41,7 @@ PR #26 is the whole integration. Nothing from the orbital or CONJURE stacks (PR 
 | Optional `CumulusSuite.labyrinth` | +SPCTR and Cumulus Mail pass the deployment config into the existing account suite. |
 | `packages/*/src/labyrinth.ts` and the app adapters | Explicit save/load clients. The existing Conjure package only re-exports `createConjureLabyrinth`. The scenario engine is untouched. |
 | `POST /api/labyrinth` on +SPCTR and Cumulus Mail | Authenticated repository route. Without `LBRNTH_MASTER_KEY` the route returns 503. |
-| Architect `serveNodeLabyrinthProxy` | Relay only. It forwards an explicit bearer to `LBRNTH_ENDPOINT` and does not open its own snapshot. |
+| Conductor `serveNodeLabyrinthProxy` | Relay only. It forwards an explicit bearer to `LBRNTH_ENDPOINT` and does not open its own snapshot. |
 | `@infinitum/firmament` and `@infinitum/cid` | Already on `main`. CID sessions and the ledger are how sign-in works. This is not the orbital planner. |
 | `typescript` 5.9.3 (Apache-2.0), `@types/node` 22.20.5 and `undici-types` 6.21.0 (MIT) | Existing dev dependencies. `pnpm licenses list` showed no other third-party packages. No new runtime npm dependency. |
 
@@ -58,7 +58,7 @@ PR #26 is the whole integration. Nothing from the orbital or CONJURE stacks (PR 
 - Private per-organization repositories, CID session checks on every call, and no public read.
 - Encrypted single-writer snapshot for a long-lived +SPCTR or Cumulus Mail process.
 - Operator key plus an explicit org allowlist. No free plan and no generated key in the repo.
-- Product artifact adapters and the Architect-style bearer relay.
+- Product artifact adapters and the Conductor-style bearer relay.
 - Tests, typecheck, dependency and license scan, secrets scan, and a packable tarball.
 
 ## Blockers
@@ -88,7 +88,7 @@ pnpm security:labyrinth
 
 Generate a 32-byte key outside the repo and check that `Buffer.from(value, "base64")` is 32 bytes and that `toString("base64")` returns the same string. Export it as `LBRNTH_MASTER_KEY`. Export `LBRNTH_ENTITLED_ORGS` as a comma-separated list of real CID org ids. Leave both unset to keep `/api/labyrinth` at 503.
 
-+SPCTR reads those variables in `apps/spectre/src/server/main.ts` and stores the snapshot at `$SPECTRE_DATA_DIR/labyrinth.json`. Cumulus Mail does the same under its data directory. Start either process with Node 22.18 or newer. Architect, and any other relay, additionally needs `LBRNTH_ENDPOINT` aimed at that one writer. The relay does not accept a CID cookie as a substitute for an explicit bearer.
++SPCTR reads those variables in `apps/spectre/src/server/main.ts` and stores the snapshot at `$SPECTRE_DATA_DIR/labyrinth.json`. Cumulus Mail does the same under its data directory. Start either process with Node 22.18 or newer. Conductor, and any other relay, additionally needs `LBRNTH_ENDPOINT` aimed at that one writer. The relay does not accept a CID cookie as a substitute for an explicit bearer.
 
 A denied allowlist entry returns 403. A wrong key on the next process start refuses to load. After a crash, confirm no writer is running before removing `labyrinth.json.lock`.
 

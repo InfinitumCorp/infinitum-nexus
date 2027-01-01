@@ -7,7 +7,7 @@ hosted use.
 ## Shape
 
 ```
-browser ── rchtch.app (ARCHITECT Worker) ──┐  bearer relay, product pinned
+browser ── rchtch.app (CONDUCTOR Worker) ──┐  bearer relay, product pinned
 browser ── id.cumuluscloud.app (CID)  ─────┤  CID cookie forwarded as bearer (same CID store)
 browser ── mail.cumuluscloud.app ──────────┘  explicit bearer only
                      │ POST /api/labyrinth
@@ -51,7 +51,7 @@ schema were retired on 2026-11-12. Both were empty.
 | Server `/etc/lbrnth/cid-directory-key` | `CID_DIRECTORY_KEY` | piped from Secret Manager `lbrnth-cid-directory-key` |
 | Server (optional) | `LBRNTH_ENTITLED_ORGS` | `/etc/lbrnth/entitled-orgs` |
 | CID Worker secret | `CID_DIRECTORY_KEY_SHA256` | hex SHA-256 of `CID_DIRECTORY_KEY` |
-| CID, Mail, ARCHITECT secret | `LBRNTH_ENDPOINT` | `https://lbrnth.cumuluscloud.app/api/labyrinth` |
+| CID, Mail, CONDUCTOR secret | `LBRNTH_ENDPOINT` | `https://lbrnth.cumuluscloud.app/api/labyrinth` |
 
 `lbrnth.cumuluscloud.app` is a DNS-only A record to the server's IP, which is dynamic until a
 static IP is attached. If it changes, update the record and re-run setup.

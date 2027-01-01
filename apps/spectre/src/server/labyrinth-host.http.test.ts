@@ -58,10 +58,10 @@ test("Cumulus ID relays to the hosted Labyrinth, which checks sessions live thro
     await pg.query("insert into lbrnth.entitlements (org_id, plan, source) values ($1, 'client', 'operator')", [org.body.id]);
     assert.equal((await viaId({ action: "provision", product: "spectre" })).status, 200);
 
-    // Architect's path: a repository-only bearer straight to the host.
-    const token = (await viaId({ action: "token", product: "architect" })).body.token as string;
-    const direct = (body: Record<string, unknown>, bearer = token) => fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-labyrinth": "1", authorization: `Bearer ${bearer}` }, body: JSON.stringify({ product: "architect", ...body }) }).then(async r => ({ status: r.status, body: await r.json() }));
-    const repo = await direct({ action: "create", name: "architect" });
+    // Conductor's path: a repository-only bearer straight to the host.
+    const token = (await viaId({ action: "token", product: "conductor" })).body.token as string;
+    const direct = (body: Record<string, unknown>, bearer = token) => fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-labyrinth": "1", authorization: `Bearer ${bearer}` }, body: JSON.stringify({ product: "conductor", ...body }) }).then(async r => ({ status: r.status, body: await r.json() }));
+    const repo = await direct({ action: "create", name: "conductor" });
     assert.equal(repo.status, 200);
     const saved = await direct({ action: "save", repo: repo.body.id, path: "runs/1.json", content: "{\"run\":1}", expectedHead: null });
     assert.equal(saved.status, 200);

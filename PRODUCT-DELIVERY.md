@@ -10,7 +10,7 @@ Maps every product advertised on https://infinitumcorporation.ai/#products to cu
 |---|---|---|---|
 | Cumulus://ID / +SPCTR™ | https://id.cumuluscloud.app | Sign in with Cumulus://ID for the product sites (passkeys, and Google when its secrets are set). The CRM is the same Worker. A newer build adds the free Workers AI binding for Ask Spectre; that build is not deployed until `wrangler deploy` runs. Payments and the $SPCTR token are off. Mirror: https://ru.id.cumuluscloud.app. The issuer moves to its own repo `InfinitumCorp/cumulus-id` at a cut-over a person runs (DEPLOY.md); +SPCTR then moves to https://spectre.infinitumcorporation.ai. | `apps/spectre` Worker `cumulus-id` |
 | SCALVS.ai | https://scalvs.app | Full web app: agents and CONJURE forecasts on Workers AI (no provider key), rate-limited API | InfinitumCorp/scalvs-ai (Worker `scalvs-ai`), not `packages/scalus` |
-| :\ARCHITECT\ | https://rchtch.app | Public site | InfinitumCorp/architect |
+| /CNDCTR/ | https://rchtch.app | Public site | InfinitumCorp/conductor |
 | Firmament Network / FIRM Wallet | https://firmnetwork.app, https://firmwallet.app | Public sites | InfinitumCorp/firmament-launch |
 | VEIL</> | https://infinitumveil.app | Static site with browser APK and extension downloads | `apps/veil-web` (PR #52) |
 | Cumulus://Cloud | https://cumuluscloud.app | Landing page only, marked in development | InfinitumCorp/cumulus-exchange `landing/` |
@@ -37,22 +37,22 @@ Each public domain needs a "(public)" Cloudflare Access bypass app; the account-
 | Product | Advertised task | Status | Evidence | Next steps |
 |---------|-----------------|--------|----------|------------|
 | **+SPCTR™ (Spectre)** | AI intelligent CRM. | Partial | Full `app.ts` on the live Cumulus://ID Worker. METATRON is default-on. Ask Spectre, research, and agents use the free Workers AI binding `AI`, then `OMNIROUTE_*`, then the not-connected message. ei·det·ic returns "not configured". Payments and the $SPCTR token are off. | Deploy `cumulus-id` with the command in DEPLOY.md. Do not turn payments or $SPCTR on in that deploy. |
-| **:\ARCHITECT\\** | Intent → Score → perform → verify. | Partial | Score, executor, autonomy | Deploy via Docker/Vercel. ArchitectCollector ready. |
-| **SCALVS.ai** | AI workforce platform. | Scaffolded | Agent + Context Vault + tools + Team + Architect evidence + Firmament vault + NEXT.md | See packages/scalus/NEXT.md. ScalusCollector ready. |
+| **/CNDCTR/** | Intent → Score → perform → verify. | Partial | Score, executor, autonomy | Deploy via Docker/Vercel. ConductorCollector ready. |
+| **SCALVS.ai** | AI workforce platform. | Scaffolded | Agent + Context Vault + tools + Team + Conductor evidence + Firmament vault + NEXT.md | See packages/scalus/NEXT.md. ScalusCollector ready. |
 | **METATRON** | Prediction + analytics. | Partial | Default scorer + learned logistic scorer (explainable odds-ratio factors) + time-ordered backtests (Brier, log loss, AUC, calibration). **"What if?" scenario engine**: Monte Carlo over JSON models with uncertain variables, per-step shocks, agent populations, interventions compared on common random numbers, event odds and tornado sensitivity, written in a safe formula language. Four templates: rate decision, supply delay, product adoption, cash runway. Auto-selected forecasts (naive, drift, Holt, Holt-Winters) with ranges from their own backtest errors. Anomalies, level shifts and a ranked "what changed" digest. Live in Spectre: learned model per workspace once 30+ closed deals; pipeline outlook (bookings range, target odds, stage what-if); `/api/metatron/*` routes and the METATRON¹⁰⁰ page. Saved scenarios per workspace (save, rename, run by id, delete; Firmament trail). | Standalone mttrn.app command center (outside Spectre). Feed signals from the other suite products (HRVST, VEIL, $FIRM Wallet). MetatronCollector ready; HRVST wired: forecast feature vectors are recorded and graded, `src/hrvst.ts`. |
 | **HRVST** | Capture → privacy filter → Harvest Packet. | Core logic + collection core | `packages/hrvst`: consent ledger with per-source scopes, redactor, quality scoring, budget, catchers, Personal Silo (512-bit at rest), licensing with withdrawal, Firmament provenance, drop reasons, coach and survivor selection, the gateway push with an outbox, and a catcher/gate funnel. `apps/hrvst` runs it: opt-in collector API, live ticker, durable state. Every product has a collector head and a test. | Wire the heads into live product runtimes (only +SPCTR, VEIL and ei·det·ic are wired today); production storage; see [docs/HRVST.md](docs/HRVST.md). |
 | **ei·det·ic** | Identity-intelligence (authorized use only). | Partial | `packages/eidetic`: an authorized-source registry (public records, owner mail headers, licensed feed, military feed) with class, lawful basis and answers; a resolver that only uses authorized sources and explains every skip; watches with thresholds; and an HRVST dispenser that keeps each dossier as a packet. 16 tests. | No live source is connected — the resolver is a deterministic shape resolver. Connect one authorized feed. |
 | **FIRM + FIRM Wallet** | Ecosystem token, wallet, DEX. | Partial | EVM client + wallet signing + DEX + router calldata + contracts + deploy scripts + compile.sh + deploy-helper.md | See DEPLOY.md and packages/firm/scripts/deploy-helper.md. Compile and deploy. FirmCollector ready. |
 | **Project-specific tokens** | $HRVST, $ARCT, $SPCTR, $SCLV. | Scaffolded | tokens.ts + ProjectToken.sol + deploy.ts. $SPCTR is not live in the +SPCTR Worker. | Compile and deploy when a token launch is requested. TokensCollector ready. |
 | **Cumulus://Cloud** | Storage, licensing, agent runtime, **Data Exchange** | Partial (exchange) | packages/cloud + packages/data-exchange + apps/data-exchange | Wire CumulusCollector; object store production; CDAT settlement. HRVST wired: vault changes recorded by path and action, `src/hrvst.ts`. |
-| **Cumulus://Mail** | Free email on every CID, alex@cumuluscloud.app, encrypted at rest, end-to-end between Cumulus accounts, SCALVS briefs, Architect tasks, Drive files, snooze, rules, signature. | Core logic + inside-network delivery | `packages/mail` + `apps/cumulus-mail` | SMTP handoff for the outbox. SCALVS when `XAI_API_KEY` is set. |
+| **Cumulus://Mail** | Free email on every CID, alex@cumuluscloud.app, encrypted at rest, end-to-end between Cumulus accounts, SCALVS briefs, Conductor tasks, Drive files, snooze, rules, signature. | Core logic + inside-network delivery | `packages/mail` + `apps/cumulus-mail` | SMTP handoff for the outbox. SCALVS when `XAI_API_KEY` is set. |
 
 ## Supporting / infrastructure concepts
 
 | Product | Notes | Software path |
 |---------|-------|---------------|
 | Cumulus://Cloud | Storage, licensing, agent runtime, data exchange | Partial for exchange (API + collectors) |
-| VEIL</> | Tor-first browser + sidebar | Partial — v0.5.0 anonymous/signed-in workspaces, Cumulus account + unread badge, Nexus app launcher, Tor + WebRTC hardening, New Identity, $VEIL rewards at the published policy with claim receipts, CID sign-in, Architect Ask | See apps/veil/NEXT.md + PACKAGING.md. HRVST wired: `server/hrvst.ts` sidebar window with a load glyph; VeilCollector ready. |
+| VEIL</> | Tor-first browser + sidebar | Partial — v0.5.0 anonymous/signed-in workspaces, Cumulus account + unread badge, Nexus app launcher, Tor + WebRTC hardening, New Identity, $VEIL rewards at the published policy with claim receipts, CID sign-in, Conductor Ask | See apps/veil/NEXT.md + PACKAGING.md. HRVST wired: `server/hrvst.ts` sidebar window with a load glyph; VeilCollector ready. |
 | FABRIC | Encrypted calls/messaging | Scaffolded — AES-256-GCM AEAD + session. HRVST wired: thread counts and call lengths only, `src/hrvst.ts`. FabricCollector ready. |
 | >_ARGUS | AI sensor fusion & ISR | Core logic — `packages/argus`: multi-sensor fusion with chi-square gating, global-nearest-neighbour association, 2D constant-velocity Kalman filter, tentative/confirmed/coasting/dropped lifecycle and per-track sensor provenance (6 tests). Next: 3D + bearing-only sensors, sign each picture on Firmament, feed ODIN°. Excluded from public Data Exchange. |
 | ÆTHER™ | Distributed communications | Partial — M1 protocol core: signed packets, flooding + store-and-forward, receipts, simulator (100% delivery, 100 nodes, 20% churn). No encryption or device transports yet. AetherCollector ready. | See packages/aether/README.md |
@@ -77,9 +77,9 @@ These cannot be fully built as software. Data from these is excluded from public
 
 ## Immediate next build
 
-See **DEPLOY.md**, **apps/spectre/src/server/RESTORE-APP.md**, **packages/firm/scripts/deploy-helper.md**, **apps/architect/DEPLOY.md**, **apps/veil/NEXT.md**, and **packages/scalus/NEXT.md**.  
+See **DEPLOY.md**, **apps/spectre/src/server/RESTORE-APP.md**, **packages/firm/scripts/deploy-helper.md**, **apps/conductor/DEPLOY.md**, **apps/veil/NEXT.md**, and **packages/scalus/NEXT.md**.  
 - Spectre: server is the full `app.ts`. Deploy the `cumulus-id` Worker with the command in DEPLOY.md. Workers AI is the free model path. Leave payments and $SPCTR off.  
-- Architect: deploy.  
+- Conductor: deploy.  
 - FIRM: compile then deploy.  
 - METATRON enabled by default in Spectre.  
 - VEIL: real key management + deploy $VEIL claim.
@@ -88,7 +88,7 @@ See **DEPLOY.md**, **apps/spectre/src/server/RESTORE-APP.md**, **packages/firm/s
 ## Acceptance criteria (for "performs as advertised")
 
 - Spectre: full CRM + AI + audit.  
-- Architect: Score execution with evidence.  
+- Conductor: Score execution with evidence.  
 - SCALVS: agent with tools and memory.  
 - Data Exchange: opt-in packaging, listing, sale with 85% rev-share, Firmament consent audit, collectors for all software products.  
 - All new code type-checks and has tests.  

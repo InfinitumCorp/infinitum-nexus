@@ -32,9 +32,9 @@
     "@infinitum/hrvst": "workspace:*"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.3",
-    "@types/node": "^26.6.11",
-    "typescript": "^7.0.2",
+    "@electric-sql/pglite": "0.6.4",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
     "@types/pg": "^8.23.1"
   }
 }

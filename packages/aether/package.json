@@ -13,8 +13,8 @@
     "sim": "node --experimental-strip-types src/sim/cli.ts"
   },
   "devDependencies": {
-    "typescript": "^7.0.2",
-    "@types/node": "^26.6.11"
+    "typescript": "^7.1.2",
+    "@types/node": "^26.6.12"
   },
   "dependencies": {
     "@infinitum/lbrnth-client": "workspace:*",

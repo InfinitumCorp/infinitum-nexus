@@ -4,7 +4,7 @@
 import { Ledger, generateSigner } from "@infinitum/firmament";
 import type { Performance } from "./score.ts";
 
-export async function recordEvidence(ledger: Ledger, performance: Performance, actor = "cid/cndctr/") {
+export async function recordEvidence(ledger: Ledger, performance: Performance, actor = "cid:architect") {
   const signer = generateSigner();
   return ledger.append({
     type: "audit",

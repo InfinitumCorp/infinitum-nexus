@@ -2,7 +2,7 @@
 export const LABYRINTH_PRODUCTS = [
   { id: "firm", name: "FIRM", implementation: "packages/firm" },
   { id: "daemon", name: "DAEMON", implementation: "packages/hardware + packages/autonomy" },
-  { id: "architect", name: "ARCHITECT", implementation: "apps/architect; InfinitumCorp/architect" },
+  { id: "architect", name: "CONDUCTOR", implementation: "apps/conductor; InfinitumCorp/conductor" },
   { id: "veil", name: "VEIL", implementation: "apps/veil" },
   { id: "throne", name: "THRONE", implementation: null },
   { id: "spectre", name: "SPECTRE", implementation: "apps/spectre" },
@@ -27,7 +27,7 @@ export const LABYRINTH_PRODUCTS = [
   { id: "aether", name: "AETHER", implementation: "packages/aether" },
   { id: "nemesis", name: "NEMESIS", implementation: null },
   { id: "firm-wallet", name: "FIRM Wallet", implementation: "packages/firm + packages/cumulus" },
-  // CNDCTR is an earlier name of ARCHITECT, not a second client-data namespace.
+  // CNDCTR is an earlier name of CONDUCTOR, not a second client-data namespace.
   { id: "cndctr", name: "CNDCTR", implementation: "architect alias", aliasOf: "architect" },
   { id: "cumulus-mail", name: "Cumulus Mail", implementation: "apps/cumulus-mail; InfinitumCorp/cumulus-mail" },
   { id: "cumulus", name: "Cumulus", implementation: "packages/cumulus" },
@@ -38,7 +38,7 @@ export const LABYRINTH_PRODUCTS = [
   { id: "openclaw", name: "OpenClaw", implementation: "packages/lbrnth-openclaw", external: true },
 ] as const;
 export type LabyrinthProduct = (typeof LABYRINTH_PRODUCTS)[number]["id"];
-const aliases: Readonly<Record<string, LabyrinthProduct>> = Object.freeze({ scalus: "scalvs", cndctr: "architect", architct: "architect", "project-tokens": "tokens", "firmament-network": "firmament", "e(o)n": "eon", "cumulus exchange": "cumulus-exchange" });
+const aliases: Readonly<Record<string, LabyrinthProduct>> = Object.freeze({ scalus: "scalvs", cndctr: "architect", architct: "architect", conductor: "architect", "project-tokens": "tokens", "firmament-network": "firmament", "e(o)n": "eon", "cumulus exchange": "cumulus-exchange" });
 export function labyrinthProduct(value: string): LabyrinthProduct {
   if (typeof value !== "string") throw new Error("Unknown Labyrinth product");
   const id = value.toLowerCase();

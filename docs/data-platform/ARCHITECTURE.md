@@ -29,7 +29,7 @@ is copied into this repository.
 ## How data moves
 
 ```
- Products (+SPCTR, Mail, FABRIC, Architect, ...)          people sign in with Cumulus ID
+ Products (+SPCTR, Mail, FABRIC, Conductor, ...)          people sign in with Cumulus ID
       |  Conjure CollectionService (service token, per product)
       v
  Collection gateway (packages/data-platform, Workers)  -- schema + consent check

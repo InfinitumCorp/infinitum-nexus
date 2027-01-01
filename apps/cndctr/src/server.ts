@@ -17,7 +17,7 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ledger, MemoryStore } from "@infinitum/firmament";
-import { registerDefaultInstruments } from "@infinitum/architect/perform";
+import { registerDefaultInstruments } from "@infinitum/conductor/perform";
 import { loadConfig } from "./config.ts";
 import { createHandler } from "./http.ts";
 import { loadGeoRouting } from "./geo-config.ts";

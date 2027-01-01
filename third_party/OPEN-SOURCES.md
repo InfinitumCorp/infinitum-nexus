@@ -42,7 +42,7 @@ These stay upstream. `@infinitum/sense` speaks to them. We do not copy the trees
 | Flock Safety | No company source. Public repos are third-party camera detectors. | Those detectors are not Infinitum code and are not imported. |
 | Oracle | GraalVM, database drivers, OpenGrok | Not a sensor, voice, geo, or drone stack. |
 | Snap | Valdi (UI), KeyDB | Not applied. UI is unchanged. |
-| TikTok / ByteDance | Agent harnesses (deer-flow, UI-TARS) | Not merged. They would replace ARCHITECT rather than help it. |
+| TikTok / ByteDance | Agent harnesses (deer-flow, UI-TARS) | Not merged. They would replace CONDUCTOR rather than help it. |
 | Telegram | `tdlib/td` (BSL-1.0) | Not merged into Infinitum apps. |
 | CERN | ROOT, Geant4, tomography toolboxes | Scientific codes with incompatible or mixed licenses. Not a product fit. |
 | Palantir Gotham / Foundry | Not published. Blueprint is a UI kit. | See above. |

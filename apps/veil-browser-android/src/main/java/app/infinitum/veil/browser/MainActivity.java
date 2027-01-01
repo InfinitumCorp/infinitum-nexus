@@ -420,7 +420,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- App side panel ----------------
-    // Infinitum apps (:\ARCHITCT\, SCALVS.ai, FABRIC++) open in a panel that slides in
+    // Infinitum apps (/CNDCTR/, SCALVS.ai, FABRIC++) open in a panel that slides in
     // from the left over the page, like a chat sidebar. It is its own WebView because
     // those sites refuse to be framed (X-Frame-Options: DENY).
 

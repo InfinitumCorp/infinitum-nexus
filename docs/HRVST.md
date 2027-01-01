@@ -142,7 +142,7 @@ A collector exposes `collect`, `keep`, `licensePacket`, `withdraw`, `off_`/`on` 
 off and back on), `stats`, `drops_`,
 `qualityReport`, `selectSurvivors`, `coach`, `budget`/`purchase`/`usage`, `recordProvenance` and
 `flush`. Heads for every product sit next to the registry (`veil.ts`, `spectre.ts`, `fabric.ts`,
-`eon.ts`, `aether.ts`, `architect.ts`, `scalvs.ts`, `metatron.ts`, `cumulus.ts`, `firm.ts`,
+`eon.ts`, `aether.ts`, `conductor.ts`, `scalvs.ts`, `metatron.ts`, `cumulus.ts`, `firm.ts`,
 `firmament.ts`, `eidetic.ts`, `odin.ts`, `exchange.ts`) and `wiring.ts` lists them.
 
 The service layers on top: `Monitor` (consent, silo, transport per process), `SurveillanceService`

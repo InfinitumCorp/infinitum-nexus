@@ -15,7 +15,7 @@ import { spectreCollector, captureDealOutcome } from "./spectre.ts";
 import { fabricCollector, captureCall } from "./fabric.ts";
 import { eonCollector, captureReading } from "./eon.ts";
 import { aetherCollector, captureHopPath } from "./aether.ts";
-import { architectCollector, captureRun } from "./architect.ts";
+import { conductorCollector, captureRun } from "./conductor.ts";
 import { scalvsCollector, captureAgentTask } from "./scalvs.ts";
 import { metatronCollector, captureForecast, scoreAgainst } from "./metatron.ts";
 import { cumulusCollector, captureVaultChange } from "./cumulus.ts";
@@ -120,8 +120,8 @@ test("aether: a hop path is a node fact, not a message", async () => {
   if (r.ok) assert.equal(r.packet.payload.nodeHops, 7);
 });
 
-test("architect: a run stage carries its score id", async () => {
-  const { collector } = collectorFor("architect");
+test("conductor: a run stage carries its score id", async () => {
+  const { collector } = collectorFor("conductor");
   const r = await captureRun(collector, "score_9", "verified", 1_200);
   assert.equal(r.ok && r.packet.payload.scoreId, "score_9");
 });
@@ -202,6 +202,6 @@ test("odin: mission facts are tagged with the mission", async () => {
 });
 
 test("heads: every product has a collector factory of its own", () => {
-  const fn = [veilCollector, spectreCollector, fabricCollector, eonCollector, aetherCollector, architectCollector, scalvsCollector, metatronCollector, cumulusCollector, firmCollector, firmamentCollector, eideticCollector, exchangeCollector, odinCollector];
+  const fn = [veilCollector, spectreCollector, fabricCollector, eonCollector, aetherCollector, conductorCollector, scalvsCollector, metatronCollector, cumulusCollector, firmCollector, firmamentCollector, eideticCollector, exchangeCollector, odinCollector];
   assert.equal(new Set(fn).size, 14);
 });

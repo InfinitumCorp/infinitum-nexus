@@ -75,12 +75,12 @@ export const ID_CLIENTS: Record<string, IdClient> = {
     origins: ["https://mttrn.app", "https://www.mttrn.app"],
   },
   architect: {
-    name: ":\\ARCHITECT\\",
+    name: "/CNDCTR/",
     app: "architect",
     origins: [
       "https://rchtch.app",
       "https://www.rchtch.app",
-      // The :\ARCHITECT\ Chrome extension (chrome.identity.launchWebAuthFlow).
+      // The /CNDCTR/ Chrome extension (chrome.identity.launchWebAuthFlow).
       "https://ldhkkbpfacheloapjlgnalmbaciameec.chromiumapp.org",
     ],
   },

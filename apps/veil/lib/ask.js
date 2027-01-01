@@ -1,11 +1,11 @@
 /**
- * VEIL Ask. The sidebar sends the text to CNDCTR (apps/architect) and does not
+ * VEIL Ask. The sidebar sends the text to CNDCTR (apps/conductor) and does not
  * run packages/scalus. Autonomy is rehearsal: the extension cannot raise it.
  */
 import { resolveOrigins } from "./nexus.js";
 
 export async function submitAsk({ origin, text, page, fetchImpl = globalThis.fetch, dev }) {
-  const base = resolveOrigins({ architect: origin }, { dev }).architect;
+  const base = resolveOrigins({ conductor: origin }, { dev }).conductor;
   const intent = page
     ? `${text}\n\n(Page the user shared: ${page.title ?? ""} — ${page.url ?? ""})`
     : String(text ?? "");
@@ -16,6 +16,6 @@ export async function submitAsk({ origin, text, page, fetchImpl = globalThis.fet
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ intent, autonomy: "rehearsal" }),
   });
-  if (!response.ok) throw new Error(`Architect answered ${response.status}`);
+  if (!response.ok) throw new Error(`Conductor answered ${response.status}`);
   return response.json();
 }

@@ -107,7 +107,7 @@ to a model server). No UI changes; Claude and Workers AI paths untouched.
 
 ## Where these patterns fit Infinitum products
 
-- **scalvs-ai / architect / Conjure**: the resilience layer (today), plus observability hooks —
+- **scalvs-ai / conductor / Conjure**: the resilience layer (today), plus observability hooks —
   a Prometheus/OTel-style metrics export from the endpoint pool is the natural next step.
 - **1mind / ODIN**: Signal's client architecture and Element's Matrix stack are the reference
   implementations for Fabric and ÆTHER; Temporal's durable-execution model fits Argus workflow

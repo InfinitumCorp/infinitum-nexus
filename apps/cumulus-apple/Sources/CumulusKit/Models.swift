@@ -520,7 +520,7 @@ public enum ExchangePolicy {
         ExchangeProduct(id: "cumulus-mail", mark: "Cumulus://Mail"),
         ExchangeProduct(id: "cumulus-id", mark: "Cumulus://ID"),
         ExchangeProduct(id: "scalvs", mark: "SCALVS.ai"),
-        ExchangeProduct(id: "architect", mark: ":\\ARCHITECT\\"),
+        ExchangeProduct(id: "conductor", mark: "/CNDCTR/"),
         ExchangeProduct(id: "metatron", mark: "METATRON¹⁰⁰"),
         ExchangeProduct(id: "veil", mark: "VEIL</>"),
         ExchangeProduct(id: "firm-wallet", mark: "FIRM Wallet"),

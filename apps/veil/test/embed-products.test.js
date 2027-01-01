@@ -34,10 +34,10 @@ test("VEIL opens SCALVS.ai only after sign-in, and drops credentials in a stored
 });
 
 test("VEIL Ask posts a rehearsal to the CNDCTR server and omits credentials", async () => {
-  const server = fileURLToPath(new URL("../../architect/src/server.ts", import.meta.url));
+  const server = fileURLToPath(new URL("../../conductor/src/server.ts", import.meta.url));
   const port = 18771;
   const child = spawn(process.execPath, ["--experimental-strip-types", server], {
-    env: { ...process.env, PORT: String(port), ARCHITECT_RESEARCH_FIXTURE: "1" },
+    env: { ...process.env, PORT: String(port), CONDUCTOR_RESEARCH_FIXTURE: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let logs = "";
@@ -46,7 +46,7 @@ test("VEIL Ask posts a rehearsal to the CNDCTR server and omits credentials", as
   child.stderr.on("data", take);
   try {
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`architect did not listen\n${logs}`)), 8000);
+      const timer = setTimeout(() => reject(new Error(`conductor did not listen\n${logs}`)), 8000);
       const ready = (chunk) => {
         take(chunk);
         if (!logs.includes("listening")) return;
@@ -63,7 +63,7 @@ test("VEIL Ask posts a rehearsal to the CNDCTR server and omits credentials", as
       }
       child.once("exit", (code) => {
         clearTimeout(timer);
-        reject(new Error(`architect exited ${code}\n${logs}`));
+        reject(new Error(`conductor exited ${code}\n${logs}`));
       });
     });
     const calls = [];

@@ -6,7 +6,7 @@ export { spectreCollector } from "./spectre.ts";
 export { fabricCollector } from "./fabric.ts";
 export { eonCollector } from "./eon.ts";
 export { aetherCollector } from "./aether.ts";
-export { architectCollector } from "./architect.ts";
+export { conductorCollector } from "./conductor.ts";
 export { scalvsCollector } from "./scalvs.ts";
 export { metatronCollector } from "./metatron.ts";
 export { cumulusCollector } from "./cumulus.ts";

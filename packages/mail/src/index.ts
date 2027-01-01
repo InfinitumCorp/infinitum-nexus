@@ -4,7 +4,7 @@ export type {
   FolderId,
   BoxId,
   MailMessage,
-  ArchitectTask,
+  ConductorTask,
   Contact,
   CalEvent,
   ViewId,

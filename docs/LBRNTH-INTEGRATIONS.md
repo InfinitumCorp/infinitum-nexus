@@ -50,7 +50,7 @@ repository route returns **503**, never an in-memory/free fallback. Without an
 org in the entitlement authority all repository operations fail closed. Hosts may
 instead inject a trusted billing callback and durable storage via `CumulusConfig`.
 
-Separate ODIN/EON/ARCHITECT/Mail servers use operator-configured `LBRNTH_ENDPOINT`
+Separate ODIN/EON/CONDUCTOR/Mail servers use operator-configured `LBRNTH_ENDPOINT`
 pointing to one authoritative Cumulus-backed `/api/labyrinth` service. Their thin
 relays preserve the explicit CID/repository bearer and pin their own product id.
 They do not reinterpret Access JWTs, shared product tokens, Better Auth ids,
@@ -62,7 +62,7 @@ crypto/key-store or filesystem dependency. Typed clients expose explicit
 `repositories`, `createRepository`, `save`, `load`, `history` and `diff` calls;
 central-session clients additionally expose `consent`, `provision` and `sessionToken`.
 Save/load paths are server-namespaced under `products/<canonical-id>/`. CNDCTR and
-ARCHITCT alias ARCHITECT; SCALUS aliases SCALVS. Existing head CAS and role/plan
+CONDUCTOR alias CONDUCTOR; SCALUS aliases SCALVS. Existing head CAS and role/plan
 checks remain authoritative. HTTP artifacts support UTF-8 text and explicit canonical base64 for binary bytes,
 plus atomic multi-file commits. The shared `/labyrinth` UI supports text editing
 and file import/download. See [workspace guide](LBRNTH-BUILD.md). HTTP bodies are capped at 2 MiB,
@@ -80,7 +80,7 @@ upload. “Runtime relay” adds a concrete repository HTTP route.
 |---|---|---|
 | FIRM | `packages/firm` SDK adapter | Wallet/contract engine; repository calls require CID |
 | DAEMON | `packages/hardware`, `packages/autonomy` SDK adapters | No standalone login/firmware; host-selected artifacts only |
-| ARCHITECT | Nexus app SDK + runtime relay; standalone `architect` SDK + runtime relay | Legacy APIs unchanged; new route requires CID bearer |
+| CONDUCTOR | Nexus app SDK + runtime relay; standalone `conductor` SDK + runtime relay | Legacy APIs unchanged; new route requires CID bearer |
 | VEIL | Protected extension-page message handler + cookie-backed save/load helper | Signed-in workspace only; anonymous mode never calls |
 | THRONE | **Registry-only** | No implementation found |
 | SPECTRE | App SDK + real cookie-authenticated HTTP route | Existing Cumulus ID login |
@@ -105,7 +105,7 @@ upload. “Runtime relay” adds a concrete repository HTTP route.
 | AETHER | `packages/aether` SDK adapter | Mesh node keys are not client CID; standalone repo is empty |
 | NEMESIS | **Registry-only** | No implementation found |
 | FIRM Wallet | `packages/firm` SDK adapter; shared Cumulus host | Existing CID suite, not an on-chain address as identity |
-| CNDCTR | Canonical ARCHITECT adapter and namespace | Earlier product name, not a second repository identity |
+| CNDCTR | Canonical CONDUCTOR adapter and namespace | Earlier product name, not a second repository identity |
 
 Also connected: Cumulus Mail/Cloud, the Cumulus suite and Conjure. Standalone
 `cumulus-mail` exposes an app-data adapter and a Nitro same-origin relay requiring

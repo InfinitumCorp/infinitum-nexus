@@ -16,7 +16,7 @@
     "./cumulus": "./src/cumulus.ts",
     "./firm": "./src/firm.ts",
     "./firmament": "./src/firmament.ts",
-    "./architect": "./src/architect.ts",
+    "./conductor": "./src/conductor.ts",
     "./scalvs": "./src/scalvs.ts",
     "./aether": "./src/aether.ts",
     "./odin": "./src/odin.ts",

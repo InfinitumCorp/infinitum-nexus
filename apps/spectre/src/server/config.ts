@@ -6,8 +6,8 @@ export const config = {
   workspace: process.env.SPECTRE_WORKSPACE ?? "demo",
   actor: process.env.SPECTRE_ACTOR ?? "cid:demo-user",
   logLevel: process.env.LOG_LEVEL ?? "info",
-  /** CNDCTR public host, hosted on Cloudflare. ARCHITECT_URL overrides it. */
-  architectUrl: process.env.ARCHITECT_URL ?? "https://rchtch.app",
+  /** CNDCTR public host, hosted on Cloudflare. CONDUCTOR_URL overrides it. */
+  conductorUrl: process.env.CONDUCTOR_URL ?? "https://rchtch.app",
   /** SCALVS.ai public host, hosted on Cloudflare. SCALVS_URL overrides it. */
   scalvsUrl: process.env.SCALVS_URL ?? "https://scalvs.app",
 };

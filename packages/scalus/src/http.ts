@@ -27,7 +27,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAgent, type Agent, type Tool } from "./agent.ts";
-import { runAndRecord } from "./architect.ts";
+import { runAndRecord } from "./conductor.ts";
 import { createCumulusAuth, isKeysUnavailable, type CumulusAuth } from "./cumulus-auth.ts";
 import { sharedRouter, type AiRouter } from "@infinitum/ai";
 import { LlmError, runLlmAgent, type LlmTool } from "./llm.ts";

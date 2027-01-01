@@ -1,9 +1,9 @@
 /**
- * Minimal Architect web app: a single HTML page that lets a user
+ * Minimal Conductor web app: a single HTML page that lets a user
  * submit a Score intent and see the performance result.
  * In production this would be a real UI; this is a self-contained scaffold.
  * Uses the shared app shell (packages/ui/app-shell.css): Helvetica Neue,
- * white palette, and the :\ARCHITECT\™ wordmark.
+ * white palette, and the /CNDCTR/™ wordmark.
  */
 /** The shared app shell stylesheet, served at /app-shell.css. */
 export { appShellCss } from "./app-shell-css.ts";
@@ -13,7 +13,7 @@ export const webHtml = `<!DOCTYPE html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>:\\ARCHITECT\\™</title>
+  <title>/CNDCTR/™</title>
   <link rel="stylesheet" href="/app-shell.css" />
   <style>
     #intent { min-height: 8rem; }
@@ -24,7 +24,7 @@ export const webHtml = `<!DOCTYPE html>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="app-bar">
-    <a class="app-wordmark" href="/">:\\ARCHITECT\\<sup class="tm">™</sup></a>
+    <a class="app-wordmark" href="/">/CNDCTR/<sup class="tm">™</sup></a>
     <nav class="app-nav" aria-label="Main">
       <a href="/" aria-current="page">Home</a>
     </nav>
@@ -33,7 +33,7 @@ export const webHtml = `<!DOCTYPE html>
   <main id="main" class="app-main">
     <div class="app-head">
       <div>
-        <h1>:\\ARCHITECT\\</h1>
+        <h1>/CNDCTR/</h1>
         <p>Write a Score intent in plain text. The executor will plan and simulate.</p>
       </div>
     </div>
@@ -43,7 +43,7 @@ export const webHtml = `<!DOCTYPE html>
     <button id="run" class="btn primary" type="button">Perform</button>
     <pre id="out"></pre>
   </main>
-  <script src="https://id.cumuluscloud.app/id/bar.js" data-client="architect" defer></script>
+  <script src="https://id.cumuluscloud.app/id/bar.js" data-client="conductor" defer></script>
   <script>
     document.getElementById("run").onclick = async () => {
       const intent = document.getElementById("intent").value;

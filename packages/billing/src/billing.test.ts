@@ -54,9 +54,9 @@ test("surfaces API errors, including non-JSON ones", async () => {
 });
 
 test("merges paid plans over the CID free tier", () => {
-  const free = { storageGb: 15, scalvs: "free", architect: "free" };
+  const free = { storageGb: 15, scalvs: "free", conductor: "free" };
   assert.deepEqual(effectiveEntitlements(free), {
-    storageGb: 15, plans: { scalvs: "scalvs_free", architect: "cndctr_free" }, features: [], creditsCents: 0,
+    storageGb: 15, plans: { scalvs: "scalvs_free", conductor: "cndctr_free" }, features: [], creditsCents: 0,
   });
 
   const p = (product: string, plan: string, status: string, extra: Partial<ProductEntitlement> = {}): ProductEntitlement =>
@@ -71,7 +71,7 @@ test("merges paid plans over the CID free tier", () => {
   assert.equal(eff.storageGb, 200);
   assert.equal(extraStorageGb(15, eff), 185);
   assert.equal(eff.plans.scalvs, "scalvs_pro");
-  assert.equal(eff.plans.architect, "cndctr_free");
+  assert.equal(eff.plans.conductor, "cndctr_free");
   assert.equal(eff.plans.cloud, "cumulus_drive_200");
   assert.equal(eff.plans.firmWallet, "firm_suite");
   assert.deepEqual(eff.features, ["priority"]);

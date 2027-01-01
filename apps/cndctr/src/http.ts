@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import { perform, planScore, recordEvidence, type Autonomy } from "@infinitum/architect/perform";
+import { perform, planScore, recordEvidence, type Autonomy } from "@infinitum/conductor/perform";
 import { Ledger } from "@infinitum/firmament";
 import { CndctrAuthError, isPublicSigningKey, verifyCndctrToken, type CndctrIdentity, type Jwk } from "./auth.ts";
 import type { CndctrConfig } from "./config.ts";

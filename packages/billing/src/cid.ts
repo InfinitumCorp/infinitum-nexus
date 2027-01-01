@@ -4,10 +4,10 @@
  */
 import { RevenueClient, type Entitlements, type ProductEntitlement } from "./client.ts";
 
-/** CID product ids to revenue product ids. ARCHITECT is "cndctr" in the revenue catalog. */
+/** CID product ids to revenue product ids. CONDUCTOR is "cndctr" in the revenue catalog. */
 export const REVENUE_PRODUCT: Record<string, string> = {
   scalvs: "scalvs",
-  architect: "cndctr",
+  conductor: "cndctr",
   cloud: "cumulus",
   mail: "cumulus",
   firmWallet: "firm_wallet",
@@ -81,7 +81,7 @@ const PAID = new Set(["trialing", "active", "past_due", "bundled"]);
 
 export interface EffectiveEntitlements {
   storageGb: number;
-  /** Plan id per CID product, e.g. { scalvs: "scalvs_pro", architect: "cndctr_free" }. */
+  /** Plan id per CID product, e.g. { scalvs: "scalvs_pro", conductor: "cndctr_free" }. */
   plans: Record<string, string>;
   features: string[];
   creditsCents: number;
@@ -92,12 +92,12 @@ export interface EffectiveEntitlements {
  * the free allowance and the Cumulus plan's included GB: a paid plan never reduces what the free tier gives.
  */
 export function effectiveEntitlements(
-  free: { storageGb: number; scalvs?: string; architect?: string },
+  free: { storageGb: number; scalvs?: string; conductor?: string },
   ent?: Entitlements,
 ): EffectiveEntitlements {
   const plans: Record<string, string> = {};
   if (free.scalvs) plans.scalvs = `scalvs_${free.scalvs}`;
-  if (free.architect) plans.architect = `cndctr_${free.architect}`;
+  if (free.conductor) plans.conductor = `cndctr_${free.conductor}`;
   const features = new Set<string>();
   const byProduct = new Map<string, ProductEntitlement>((ent?.products ?? []).map((p) => [p.product, p]));
   for (const [cidProduct, revenueProduct] of Object.entries(REVENUE_PRODUCT)) {

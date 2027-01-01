@@ -113,7 +113,7 @@ export {
   wireFabric,
   wireEon,
   wireAether,
-  wireArchitect,
+  wireConductor,
   wireScalvs,
   wireMetatron,
   wireCumulus,
@@ -157,7 +157,7 @@ export { spectreCollector, captureDealOutcome, captureMailVolume, captureWorkspa
 export { fabricCollector, captureCall, captureThread } from "./fabric.ts";
 export { eonCollector, captureReading, captureIntent, captureWearableFix } from "./eon.ts";
 export { aetherCollector, captureHopPath, captureNodeFix, captureNodeReading } from "./aether.ts";
-export { architectCollector, captureRun } from "./architect.ts";
+export { conductorCollector, captureRun } from "./conductor.ts";
 export { scalvsCollector, captureAgentTask } from "./scalvs.ts";
 export { metatronCollector, captureForecast, scoreAgainst } from "./metatron.ts";
 export { cumulusCollector, captureVaultChange, captureVaultMedia } from "./cumulus.ts";

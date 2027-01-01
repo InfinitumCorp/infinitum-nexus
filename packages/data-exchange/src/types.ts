@@ -6,7 +6,7 @@ export type ProductId =
   | "cumulus" 
   | "scalus" 
   | "spectre" 
-  | "architect" 
+  | "conductor" 
   | "veil" 
   | "fabric" 
   | "aether" 

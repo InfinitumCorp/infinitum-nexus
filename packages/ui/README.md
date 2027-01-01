@@ -39,7 +39,7 @@ One layout for every Infinitum product app. Built from `RULES/BUILD_RULES.md` an
 
 ## Wordmarks
 
-Write each product name exactly as `RULES/brand/wordmarks.md` gives it, followed by `<sup class="tm">™</sup>`: `:\ARCHITECT\`, `+SPCTR`, `Cumulus://Mail`, `ODIN°`, `FABRIC`, `VEIL&lt;/&gt;`, `SCALVS.ai`, `E(O)N`, `ÆTHER`, `[HRVST]`, `ei·det·ic`. Inside JS/TS string literals and JSON, double each backslash (`":\\ARCHITECT\\"`). No ™ in `<title>`.
+Write each product name exactly as `RULES/brand/wordmarks.md` gives it, followed by `<sup class="tm">™</sup>`: `/CNDCTR/`, `+SPCTR`, `Cumulus://Mail`, `ODIN°`, `FABRIC`, `VEIL&lt;/&gt;`, `SCALVS.ai`, `E(O)N`, `ÆTHER`, `[HRVST]`, `ei·det·ic`. Inside JS/TS string literals and JSON, double each backslash (`"/CNDCTR/"`). No ™ in `<title>`.
 
 ## Using it
 

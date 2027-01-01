@@ -34,7 +34,7 @@ export const wireSpectre = head("spectre");
 export const wireFabric = head("fabric");
 export const wireEon = head("eon");
 export const wireAether = head("aether");
-export const wireArchitect = head("architect");
+export const wireConductor = head("conductor");
 export const wireScalvs = head("scalvs");
 export const wireMetatron = head("metatron");
 export const wireCumulus = head("cumulus");
@@ -51,7 +51,7 @@ export const WIRE = Object.freeze({
   fabric: wireFabric,
   eon: wireEon,
   aether: wireAether,
-  architect: wireArchitect,
+  conductor: wireConductor,
   scalvs: wireScalvs,
   metatron: wireMetatron,
   cumulus: wireCumulus,

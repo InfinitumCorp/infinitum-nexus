@@ -5,12 +5,34 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  ws@>=8.0.0 <8.23.0: ^8.23.1
+  ws@>=8.0.0 <8.23.4: ^8.23.4
   domutils@<4.1.0: ^4.1.0
 
 importers:
 
   .: {}
+
+  apps/cndctr:
+    dependencies:
+      '@infinitum/conductor':
+        specifier: workspace:*
+        version: link:../conductor
+      '@infinitum/firmament':
+        specifier: workspace:*
+        version: link:../../packages/firmament
+      '@infinitum/geo-dat':
+        specifier: workspace:*
+        version: link:../../packages/geo-dat
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
 
   apps/conductor:
     dependencies:
@@ -33,28 +55,6 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  apps/cndctr:
-    dependencies:
-      '@infinitum/conductor':
-        specifier: workspace:*
-        version: link:../conductor
-      '@infinitum/firmament':
-        specifier: workspace:*
-        version: link:../../packages/firmament
-      '@infinitum/geo-dat':
-        specifier: workspace:*
-        version: link:../../packages/geo-dat
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.11
-        version: 26.6.11
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -265,12 +265,12 @@ importers:
       '@infinitum/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@infinitum/conductor':
-        specifier: workspace:*
-        version: link:../conductor
       '@infinitum/cid':
         specifier: workspace:*
         version: link:../../packages/cid
+      '@infinitum/conductor':
+        specifier: workspace:*
+        version: link:../conductor
       '@infinitum/conjure':
         specifier: workspace:*
         version: link:../../packages/conjure
@@ -2186,7 +2186,7 @@ packages:
   isows@1.0.7:
     resolution: {integrity: sha512-I1fSfDCZL5P0v33sVqeTDSpcstAg/N+wF5HS033mogOVIp4B+oHC7oOCsA3axAbBSGTJ8QubbNmnIRN/h8U7hg==}
     peerDependencies:
-      ws: ^8.23.1
+      ws: ^8.23.4
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -2683,8 +2683,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3734,9 +3734,9 @@ snapshots:
     dependencies:
       ms: 2.1.3
 
-  isows@1.0.7(ws@8.23.1):
+  isows@1.0.7(ws@8.23.4):
     dependencies:
-      ws: 8.23.1
+      ws: 8.23.4
 
   js-tokens@4.0.0: {}
 
@@ -3823,7 +3823,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.11)
       undici: 7.30.2
       workerd: 1.20261127.1
-      ws: 8.23.1
+      ws: 8.23.4
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -3838,7 +3838,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.11)
       undici: 7.30.2
       workerd: 1.20261207.1
-      ws: 8.23.1
+      ws: 8.23.4
       youch: 4.1.0-beta.10
       zod: 4.6.6
     transitivePeerDependencies:
@@ -4092,9 +4092,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.2)(zod@4.6.6)
-      isows: 1.0.7(ws@8.23.1)
+      isows: 1.0.7(ws@8.23.4)
       ox: 0.14.67(typescript@7.0.2)(zod@4.6.6)
-      ws: 8.23.1
+      ws: 8.23.4
     optionalDependencies:
       typescript: 7.0.2
     transitivePeerDependencies:
@@ -4201,7 +4201,7 @@ snapshots:
       - utf-8-validate
       - vitest
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xtend@4.0.2: {}
 

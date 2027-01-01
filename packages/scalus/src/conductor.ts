@@ -1,6 +1,6 @@
 /**
  * SCALVS ↔ Conductor integration.
- * Runs an agent and records the result as an Conductor-style evidence note.
+ * Runs an agent and records the result as a Conductor-style evidence note.
  */
 import { runAgent, type Agent, type RunResult } from "./agent.ts";
 

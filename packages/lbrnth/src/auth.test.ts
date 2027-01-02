@@ -159,11 +159,11 @@ test("repeated existing consent does not append duplicate Firmament grants", asy
 
 test("mirror credentials: admin-issued, write-only, outlive the session but not membership, expiry or revocation", async () => {
   const s = await authenticatedSetup();
-  const issued = labyrinthCommand(s.auth, s.token, { action: "mirror-token", product: "architect", label: "github" }) as { token: string; label: string; expiresAt: string };
+  const issued = labyrinthCommand(s.auth, s.token, { action: "mirror-token", product: "conductor", label: "github" }) as { token: string; label: string; expiresAt: string };
   assert.match(issued.token, /^lbrnth_mirror_/);
   assert.equal(issued.label, "github");
   assert.equal(await s.cid.authenticate(issued.token), null, "a mirror credential cannot sign in to CID");
-  const cmd = (action: string, extra: Record<string, unknown> = {}) => labyrinthCommand(s.auth, issued.token, { action, product: "architect", ...extra });
+  const cmd = (action: string, extra: Record<string, unknown> = {}) => labyrinthCommand(s.auth, issued.token, { action, product: "conductor", ...extra });
   assert.equal((cmd("session") as { mirror: boolean }).mirror, true);
   const repo = cmd("create", { name: "mirrored" }) as { id: string };
   const c = cmd("commit", { repo: repo.id, expectedHead: null, message: "GitHub abc1234: first", changes: { "a.txt": "hi" } }) as { id: string };

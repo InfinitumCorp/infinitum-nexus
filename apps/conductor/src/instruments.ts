@@ -1,5 +1,5 @@
 /**
- * Architect instrument adapters.
+ * Conductor instrument adapters.
  * Real adapters (browser, HTTP APIs, Spectre, etc.) register here.
  */
 import { searchFromEnv, type Search } from "@infinitum/ai/search";
@@ -32,7 +32,7 @@ export function createResearchInstrument(getSearch: () => Search | null = search
     async execute(input) {
       const query = String(input.query ?? "").trim().slice(0, 1000);
       if (!query) return { output: { error: "empty query" }, evidence: [] };
-      if (process.env.ARCHITECT_RESEARCH_FIXTURE === "1") {
+      if (process.env.CONDUCTOR_RESEARCH_FIXTURE === "1") {
         return { output: { summary: "fixture", titles: ["fixture"], query }, evidence: [`research:${query}`] };
       }
       const search = getSearch();
@@ -50,7 +50,7 @@ export function createResearchInstrument(getSearch: () => Search | null = search
       }
       try {
         const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-        const res = await fetch(url, { headers: { "user-agent": "InfinitumArchitect/0.1" } });
+        const res = await fetch(url, { headers: { "user-agent": "InfinitumConductor/0.1" } });
         const html = await res.text();
         const titles = [...html.matchAll(/<a[^>]*class="result__a"[^>]*>([^<]+)<\/a>/gi)].map((m) => m[1]!.trim()).slice(0, 5);
         return {

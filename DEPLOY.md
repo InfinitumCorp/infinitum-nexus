@@ -60,8 +60,8 @@ The issuer moves to its own repository and Worker, `InfinitumCorp/cumulus-id` (`
 - [ ] (c) Move the `id.cumuluscloud.app` custom domain from `cumulus-id` to `cumulus-id-v2`, and point the `ru.id.cumuluscloud.app` mirror at the new Worker.
 - [ ] (d) Merge and deploy branch `cumulus-id-cutover-spectre-route` (one wrangler commit), which moves this Worker to `spectre.infinitumcorporation.ai`. Only at cut-over: deployed earlier it takes `id.cumuluscloud.app` away from the live issuer. Set `SPECTRE_AUTH=oidc` in the same deploy (plain var); `CID_ISSUER` and `CID_CLIENT_ID` default to `https://id.cumuluscloud.app/realms/cumulus` and `spectre`. Without it, +SPCTR keeps its own diverging account store after the move and its passkeys stop working on the new host.
 
-## Architect (:\ARCHITECT\\)
-- [x] `pnpm --filter @infinitum/architect typecheck`
+## Conductor (/CNDCTR/)
+- [x] `pnpm --filter @infinitum/conductor typecheck`
 - [ ] Deploy via Docker or Vercel
 
 ## FIRM

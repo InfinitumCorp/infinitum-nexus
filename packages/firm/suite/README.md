@@ -12,7 +12,7 @@ Ethereum and Base, firmwallet.app) and Firmament Network™ (the CPO, firmnetwor
 <firm-suite product="cumulus-mail" wallet-endpoint="/api/wallet" signin-href="/"></firm-suite>
 ```
 
-- `product`: registry key (`scalvs`, `architect`, `spectre`, `metatron`, `fabric`, `cumulus-cloud`,
+- `product`: registry key (`scalvs`, `conductor`, `spectre`, `metatron`, `fabric`, `cumulus-cloud`,
   `cumulus-mail`, `cumulus-exchange`, `veil`, `eidetic`, `hrvst`, ...). Shows the product's token next to `$FIRM`.
 - Wallet: set `el.wallet = { address, balances }`, pass a `wallet` JSON attribute, or a same-origin
   `wallet-endpoint` (401/403 shows "Sign in with Cumulus://ID"). Without a wallet it links to early access.

@@ -5,7 +5,7 @@ One SwiftUI app for the Cumulus suite, plus the `CumulusKit` package the screens
 | Product | What the app shows |
 |---|---|
 | Cumulus://ID™ | Sign-in with Cumulus://ID, then the account, aliases, plan and Cumulus Tunnel |
-| Cumulus://Mail™ | Inbox, folders, labels, reader, composer, Clean, FIRM Wallet, People and Architect |
+| Cumulus://Mail™ | Inbox, folders, labels, reader, composer, Clean, FIRM Wallet, People and Conductor |
 | Cumulus://Cloud™ | Cumulus://Drive (browse, upload, download, share links, versions, trash) and Cumulus Exchange opt-in licensing |
 | Download | The Cumulus://Mail download page |
 

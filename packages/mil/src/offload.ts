@@ -82,7 +82,7 @@ const PUBLIC_PRODUCT_IDS: readonly string[] = [
   "cumulus",
   "scalus",
   "spectre",
-  "architect",
+  "conductor",
   "fabric",
   "metatron",
   "hrvst",

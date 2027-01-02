@@ -11,7 +11,7 @@ import { ConsentRequiredError, saleCents, type DataExchange, type ProductId } fr
 export const MAX_BODY_BYTES = 64 * 1024;
 
 const PRODUCTS: Record<ProductId, true> = {
-  cumulus: true, scalus: true, spectre: true, architect: true, veil: true,
+  cumulus: true, scalus: true, spectre: true, conductor: true, veil: true,
   fabric: true, aether: true, metatron: true, hrvst: true, eidetic: true,
   firm: true, firmament: true, tokens: true, eon: true, other: true,
 };

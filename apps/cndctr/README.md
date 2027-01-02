@@ -1,6 +1,6 @@
 # CNDCTR
 
-Conductor, the former Architect product, by Infinitum Corporation®. This is the standalone server and web UI. It reuses `@infinitum/architect` to plan a score, perform it, and record the result. VEIL Ask posts `{ "intent", "autonomy": "rehearsal" }` to `/api/perform`.
+Conductor by Infinitum Corporation®. This is the standalone server and web UI. It reuses `@infinitum/conductor` to plan a score, perform it, and record the result. VEIL Ask posts `{ "intent", "autonomy": "rehearsal" }` to `/api/perform`.
 
 The intended public origin is `https://cndctr.app`. This package does not deploy, change DNS, or spend anything.
 

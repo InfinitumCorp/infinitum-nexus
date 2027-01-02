@@ -9,7 +9,7 @@ import { VEIL_DEV } from "./build.js";
 /** Production hosts. Stored overrides cannot replace these. */
 export const PINNED_ORIGINS = Object.freeze({
   scalvs: "https://scalvs.app",
-  architect: "https://rchtch.app",
+  conductor: "https://rchtch.app",
   metatron: "https://mttrn.app",
   veil: "https://infinitumveil.app",
 });
@@ -18,7 +18,7 @@ export const PINNED_ORIGINS = Object.freeze({
 export const DEFAULT_ORIGINS = Object.freeze({
   cid: "http://localhost:3000",      // +SPCTR server hosts Cumulus://ID sign-in today
   mail: "http://localhost:3010",     // apps/cumulus-mail
-  architect: PINNED_ORIGINS.architect,
+  conductor: PINNED_ORIGINS.conductor,
   scalvs: PINNED_ORIGINS.scalvs,
   metatron: PINNED_ORIGINS.metatron,
   veil: PINNED_ORIGINS.veil, // VEIL browser control plane, hosted on Cloudflare
@@ -41,7 +41,7 @@ export const APPS = Object.freeze([
   { id: "mail", name: "Cumulus://Mail", blurb: "Free email at you@cumuluscloud.app", origin: "mail" },
   { id: "cloud", name: "Cumulus://Cloud", blurb: "15 GB of Drive storage and a free cloud tier" },
   { id: "scalvs", name: "SCALVS.ai", blurb: "Free AI agents beside every page", origin: "scalvs" },
-  { id: "architect", name: ":\\ARCHITECT\\", blurb: "Turn a page, an email or an idea into finished work", origin: "architect" },
+  { id: "conductor", name: "/CNDCTR/", blurb: "Turn a page, an email or an idea into finished work", origin: "conductor" },
   { id: "metatron", name: "METATRON¹⁰⁰", blurb: "The open-source dashboard for everything you follow", origin: "metatron" },
   { id: "wallet", name: "FIRM Wallet", blurb: "Hold, send and swap every Infinitum token", panel: "wallet" },
 ]);

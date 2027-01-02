@@ -25,7 +25,7 @@ import { BillingLinkStore, RevenueClient, RevenueError, billingFor, effectiveEnt
 /** Plan id -> product name shown on the sign-in page. Self-serve, paid plans only. */
 export const SELLABLE: Record<string, string> = {
   scalvs_pro: "SCALVS.ai",
-  cndctr_pro: ":\\ARCHITECT\\",
+  cndctr_pro: "/CNDCTR/",
   metatron_personal: "METATRON¹⁰⁰",
   metatron_family: "METATRON¹⁰⁰",
   metatron_annual: "METATRON¹⁰⁰",
@@ -38,7 +38,7 @@ export const SELLABLE: Record<string, string> = {
   veil_premium: "VEIL",
   // Business plans (self-serve): the buyer's billing org becomes a business org first.
   scalvs_team: "SCALVS.ai",
-  cndctr_business: ":\\ARCHITECT\\",
+  cndctr_business: "/CNDCTR/",
   spectre_starter: "+SPCTR",
   spectre_growth: "+SPCTR",
   fabric_business: "FABRIC",

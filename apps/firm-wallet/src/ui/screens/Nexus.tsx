@@ -12,7 +12,7 @@ export function NexusScreen() {
     <div class="stack">
       <p class="eyebrow">VEIL Nexus</p>
       <h1>Connections</h1>
-      <p class="muted small">One sign-in for the whole ecosystem. Cumulus://Cloud™, SCALVS.ai™, :\ARCHITECT\™, METATRON¹⁰⁰™ and the other products can ask this wallet to sign you in or to pay. Every request shows exactly what you're approving, and only Infinitum product sites can ask.</p>
+      <p class="muted small">One sign-in for the whole ecosystem. Cumulus://Cloud™, SCALVS.ai™, /CNDCTR/™, METATRON¹⁰⁰™ and the other products can ask this wallet to sign you in or to pay. Every request shows exactly what you're approving, and only Infinitum product sites can ask.</p>
       <section class="card stack">
         <h3>Connected products</h3>
         {!prefs.connections.length && <p class="small muted">Nothing connected yet.</p>}

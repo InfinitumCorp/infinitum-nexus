@@ -9,7 +9,7 @@ import { PRODUCTS, acceptConnect, connectUrl, esc, links, loadWallet, newNonce, 
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("every commercial product is in the registry; no military edition is", () => {
-  for (const id of ["scalvs", "architect", "spectre", "metatron", "fabric", "cumulus-cloud", "cumulus-mail", "cumulus-exchange", "veil", "eidetic", "hrvst"]) {
+  for (const id of ["scalvs", "conductor", "spectre", "metatron", "fabric", "cumulus-cloud", "cumulus-mail", "cumulus-exchange", "veil", "eidetic", "hrvst"]) {
     assert.ok(PRODUCTS[id], id);
   }
   for (const [id, p] of Object.entries(PRODUCTS) as [string, { wordmark: string }][]) {

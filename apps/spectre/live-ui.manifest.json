@@ -72,8 +72,8 @@
     {
       "path": "/firm-suite.js",
       "urlPath": "/firm-suite.js",
-      "sha256": "285530d1e898852086af9220d46175ffeff0d2eed575302bca66c1be1ce63dd2",
-      "bytes": 8451,
+      "sha256": "0aa0a83230b356bd3fda1910f6638391a52b1cce42448cdc74c6e459cc26e32d",
+      "bytes": 8535,
       "contentType": "text/javascript",
       "refs": []
     },
@@ -202,10 +202,10 @@
     {
       "path": "/id/bar.js",
       "source": "apps/spectre/public/id/bar.js",
-      "sha256": "f408bc2104310c6a43b3bb92b2adb7af9c1dfa2e2d3a5ec9ceb30cbee70c89b5",
-      "bytes": 16147,
+      "sha256": "2ac7761f340fed5712c06dce314072b27c681e042aff61db0f0f886031c9fded",
+      "bytes": 16141,
       "contentType": "text/javascript",
-      "note": "The Cumulus account bar that Drive, Exchange and ARCHITECT load from this host. The live host answered 404 for it (see excluded); embedded from the repository so the next deploy serves it."
+      "note": "The Cumulus account bar that Drive, Exchange and CONDUCTOR load from this host. The live host answered 404 for it (see excluded); embedded from the repository so the next deploy serves it."
     },
     {
       "path": "/signin.html",

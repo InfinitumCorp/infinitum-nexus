@@ -65,8 +65,8 @@ export const POLICIES: Readonly<Record<string, CollectionPolicy>> = Object.freez
           extraFields: { sensor: ["nodeHops", "latencyMs"] },
         }),
         base({
-          product: "architect",
-          display: ":\\ARCHITECT\\",
+          product: "conductor",
+          display: "/CNDCTR/",
           selfServe: false,
           licence: "standard",
           sources: ["app_activity"],

@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@infinitum/ai": "workspace:*",
-    "@infinitum/architect": "workspace:*",
+    "@infinitum/conductor": "workspace:*",
     "@infinitum/cid": "workspace:*",
     "@infinitum/conjure": "workspace:*",
     "@infinitum/cumulus": "workspace:*",

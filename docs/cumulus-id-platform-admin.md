@@ -74,5 +74,5 @@ to verify the token as above before it treats him as platform super-admin.
 | InfinitumCorp/Conjure and 1MIND | They still decide admins with `CID_OWNERS` and a staff list (`id-clients.ts`). Accept this claim as a platform admin that those lists cannot remove. |
 | InfinitumCorp/fabric-ru | Synapse sign-in is already a Cumulus://ID client. Workspace owner/admin is a separate role. Map `platform_admin` to the product's super-admin if Fabric has one. |
 | InfinitumCorp/hrvst-ru, InfinitumCorp/zerkalo-ru, InfinitumCorp/node | Public clients. Login works. Admin actions, if any, must honor the claim. |
-| SCALVS, VEIL, VEIL VPN, METATRON, Architect, FIRM Wallet, Firmament, CNDCTR, Defense, the developer portal, ei·det·ic | Registered clients in this repo. No super-admin check lives next to their login here. Add one in the product repo that serves that app. |
+| SCALVS, VEIL, VEIL VPN, METATRON, Conductor, FIRM Wallet, Firmament, CNDCTR, Defense, the developer portal, ei·det·ic | Registered clients in this repo. No super-admin check lives next to their login here. Add one in the product repo that serves that app. |
 | Cumulus://Cloud and Cumulus://Mail in this repo | They accept the issuer's tokens for the signed-in person's own mailbox and drive. They have no platform-admin console to wire. |

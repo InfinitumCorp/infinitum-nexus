@@ -1,5 +1,5 @@
 /**
- * Architect server: serves the web app and /api/perform.
+ * Conductor server: serves the web app and /api/perform.
  * Records evidence on Firmament.
  */
 import { createServer } from "node:http";
@@ -17,11 +17,11 @@ registerDefaultInstruments();
 
 const server = createServer(createHandler({
   ledger: new Ledger(new MemoryStore()),
-  allowedAutonomy: allowedAutonomyFromEnv(process.env.ARCHITECT_ALLOWED_AUTONOMY),
+  allowedAutonomy: allowedAutonomyFromEnv(process.env.CONDUCTOR_ALLOWED_AUTONOMY),
   labyrinthEndpoint: process.env.LBRNTH_ENDPOINT,
-  performLimit: performLimitFromEnv(process.env.ARCHITECT_RATE_LIMIT),
+  performLimit: performLimitFromEnv(process.env.CONDUCTOR_RATE_LIMIT),
 }));
 
 server.listen(PORT, () => {
-  log("info", `:\\ARCHITECT\\ listening on http://localhost:${PORT}`);
+  log("info", `/CNDCTR/ listening on http://localhost:${PORT}`);
 });

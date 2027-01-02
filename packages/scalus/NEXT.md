@@ -1,6 +1,6 @@
 # SCALVS.ai Next Steps
 
-- Production integration with Architect evidence
+- Production integration with Conductor evidence
 - Context Vault persistence
 - Tool registry expansion
 - Team orchestration

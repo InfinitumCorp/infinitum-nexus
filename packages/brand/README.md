@@ -17,7 +17,7 @@ One brand source for every Infinitum Corporation® product UI. It matches https:
 |---|---|
 | `apps/spectre` | `public/brand.css`, linked before `app.css` |
 | `apps/veil` sidebar | `brand.css` next to the HTML |
-| `apps/architect` podium | inlined from this package at startup |
+| `apps/conductor` podium | inlined from this package at startup |
 | `odin` repo console | copy in `src/styles/brand.css`, Tailwind tokens in `src/styles/theme.css` |
 
 Static UIs hold copies. After editing `brand.css`, run:

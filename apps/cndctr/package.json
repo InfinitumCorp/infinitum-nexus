@@ -1,7 +1,7 @@
 {
   "name": "@infinitum/cndctr",
   "version": "0.1.0",
-  "description": "CNDCTR (Conductor): standalone server and web UI for the former Architect product. Infinitum Corporation®.",
+  "description": "CNDCTR (Conductor): standalone server and web UI for the Conductor product. Infinitum Corporation®.",
   "type": "module",
   "private": true,
   "engines": {
@@ -15,7 +15,7 @@
     "test": "node --test --experimental-strip-types --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@infinitum/architect": "workspace:*",
+    "@infinitum/conductor": "workspace:*",
     "@infinitum/firmament": "workspace:*",
     "@infinitum/geo-dat": "workspace:*"
   },

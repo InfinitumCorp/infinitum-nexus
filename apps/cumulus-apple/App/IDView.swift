@@ -33,7 +33,7 @@ struct IDView: View {
                         Text("Mail · \(session.mailbox?.account?.mailAddress ?? session.mailbox?.me.email ?? "")")
                         Text("Cloud · \(session.mailbox?.account?.storage?.label ?? session.mailbox?.quota.label ?? "")")
                         Text("FIRM Wallet")
-                        Text("SCALVS Clean, SCALVS.ai and :\\ARCHITECT\\")
+                        Text("SCALVS Clean, SCALVS.ai and /CNDCTR/")
                     }
                     .font(CumulusFont.text(16))
                     section("Cumulus Tunnel")

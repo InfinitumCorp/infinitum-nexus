@@ -13,7 +13,7 @@ const spectreMe = {
 };
 
 test("Ask uses the CNDCTR public host by default", () => {
-  assert.equal(DEFAULT_ORIGINS.architect, "https://rchtch.app");
+  assert.equal(DEFAULT_ORIGINS.conductor, "https://rchtch.app");
 });
 
 test("SCALVS.ai uses the purchased public host by default", () => {
@@ -30,7 +30,7 @@ test("METATRON¹⁰⁰ opens its canonical host mttrn.app", () => {
 });
 
 test("lists the seven free-tier products from the product page", () => {
-  assert.deepEqual(APPS.map((a) => a.id), ["cid", "mail", "cloud", "scalvs", "architect", "metatron", "wallet"]);
+  assert.deepEqual(APPS.map((a) => a.id), ["cid", "mail", "cloud", "scalvs", "conductor", "metatron", "wallet"]);
   assert.equal(PRODUCTION_ORIGINS.cid, "https://id.cumuluscloud.app");
   assert.equal(PRODUCTION_ORIGINS.cloud, "https://cloud.cumuluscloud.app");
   assert.equal(PRODUCTION_ORIGINS.mail, "https://mail.cumuluscloud.app");
@@ -47,13 +47,13 @@ test("only plain http(s) origins are accepted", () => {
 test("production pins VEIL, CNDCTR, and SCALVS and ignores stored hosts", () => {
   const stored = {
     veil: "https://evil.example",
-    architect: "http://127.0.0.1:3001",
+    conductor: "http://127.0.0.1:3001",
     scalvs: "https://user:secret@scalvs.app/path",
     mail: "https://mail.example/",
   };
   const o = resolveOrigins(stored);
   assert.equal(o.veil, "https://infinitumveil.app");
-  assert.equal(o.architect, "https://rchtch.app");
+  assert.equal(o.conductor, "https://rchtch.app");
   assert.equal(o.scalvs, "https://scalvs.app");
   assert.equal(o.mail, "https://mail.example");
 });
@@ -61,14 +61,14 @@ test("production pins VEIL, CNDCTR, and SCALVS and ignores stored hosts", () => 
 test("dev builds accept only localhost and 127.0.0.1 for pinned products", () => {
   const o = resolveOrigins({
     veil: "http://localhost:3000",
-    architect: "https://127.0.0.1:3001",
+    conductor: "https://127.0.0.1:3001",
     scalvs: "https://evil.example",
   }, { dev: true });
   assert.equal(o.veil, "http://localhost:3000");
-  assert.equal(o.architect, "https://127.0.0.1:3001");
+  assert.equal(o.conductor, "https://127.0.0.1:3001");
   assert.equal(o.scalvs, "https://scalvs.app");
-  const v6 = resolveOrigins({ architect: "http://[::1]:3001" }, { dev: true });
-  assert.equal(v6.architect, "https://rchtch.app");
+  const v6 = resolveOrigins({ conductor: "http://[::1]:3001" }, { dev: true });
+  assert.equal(v6.conductor, "https://rchtch.app");
 });
 
 test("stored origins override defaults only when valid", () => {
@@ -112,7 +112,7 @@ test("launcher uses the account's mail origin, unread badge and storage", () => 
   assert.match(by.cloud.blurb, /1\.2 MB of 15 GB/);
   assert.equal(by.cloud.url, null);
   assert.equal(by.wallet.panel, "wallet");
-  assert.equal(by.architect.url, DEFAULT_ORIGINS.architect);
+  assert.equal(by.conductor.url, DEFAULT_ORIGINS.conductor);
 });
 
 test("launcher works before sign-in", () => {

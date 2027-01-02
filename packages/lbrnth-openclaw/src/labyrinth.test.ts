@@ -11,7 +11,7 @@ type Call = { url: string; init: RequestInit; body: Record<string, unknown> };
 /** A fake relay holding one repository, with the server's prefixing and compare-and-swap rules. */
 function relay(options: { status?: number } = {}) {
   const calls: Call[] = [];
-  const files = new Map<string, string>([["products/openclaw/notes/a.md", "hello"], ["products/architect/secret-plan.md", "x"]]);
+  const files = new Map<string, string>([["products/openclaw/notes/a.md", "hello"], ["products/conductor/secret-plan.md", "x"]]);
   let head: string | null = "c1";
   const fake = async (url: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -79,7 +79,7 @@ test("history shows only this agent's files", async () => {
   const tools = new LabyrinthTools({ token: TOKEN }, { fetch: r.fetch, env: {} });
   const [commit] = await tools.history("work");
   assert.deepEqual(commit.paths, ["notes/a.md"]);
-  assert.equal(JSON.stringify(commit).includes("architect"), false);
+  assert.equal(JSON.stringify(commit).includes("conductor"), false);
   assert.equal("author" in commit, false);
 });
 

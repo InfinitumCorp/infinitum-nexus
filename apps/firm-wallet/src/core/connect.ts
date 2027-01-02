@@ -1,5 +1,5 @@
 /**
- * VEIL Nexus connections: how Cumulus://Cloud, SCALVS.ai, :\ARCHITECT\, METATRON¹⁰⁰ and the other
+ * VEIL Nexus connections: how Cumulus://Cloud, SCALVS.ai, /CNDCTR/, METATRON¹⁰⁰ and the other
  * Infinitum products sign people in, ask for payment and get approvals from $FIRM Wallet™.
  *
  * A product opens  https://firmwallet.app/#/connect?origin=<its https origin>&nonce=<random>

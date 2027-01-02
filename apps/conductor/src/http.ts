@@ -1,5 +1,5 @@
 /**
- * HTTP surface for Architect: web app, health, status and /api/perform.
+ * HTTP surface for Conductor: web app, health, status and /api/perform.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { serveNodeLabyrinthProxy } from "@infinitum/lbrnth";
@@ -36,7 +36,7 @@ class HttpError extends Error {
 }
 
 /**
- * Parses ARCHITECT_ALLOWED_AUTONOMY (comma separated). Unset means every level.
+ * Parses CONDUCTOR_ALLOWED_AUTONOMY (comma separated). Unset means every level.
  * An unknown level is a configuration error, so the server refuses to start.
  */
 export function allowedAutonomyFromEnv(value: string | undefined): Set<Autonomy> {
@@ -44,16 +44,16 @@ export function allowedAutonomyFromEnv(value: string | undefined): Set<Autonomy>
   return new Set(
     value.split(",").map((item) => {
       const level = item.trim();
-      if (!isAutonomy(level)) throw new Error(`ARCHITECT_ALLOWED_AUTONOMY: unknown level "${level}"`);
+      if (!isAutonomy(level)) throw new Error(`CONDUCTOR_ALLOWED_AUTONOMY: unknown level "${level}"`);
       return level;
     }),
   );
 }
 
-/** Parses ARCHITECT_RATE_LIMIT. Anything but a whole number refuses to start. */
+/** Parses CONDUCTOR_RATE_LIMIT. Anything but a whole number refuses to start. */
 export function performLimitFromEnv(value: string | undefined): number {
   if (value === undefined || value.trim() === "") return DEFAULT_PERFORM_LIMIT;
-  if (!/^\d{1,6}$/.test(value.trim())) throw new Error("ARCHITECT_RATE_LIMIT: expected a whole number");
+  if (!/^\d{1,6}$/.test(value.trim())) throw new Error("CONDUCTOR_RATE_LIMIT: expected a whole number");
   return Number(value);
 }
 
@@ -88,7 +88,7 @@ export function createHandler(deps: HandlerDeps): (req: IncomingMessage, res: Se
     try {
       // The base is fixed: the Host header is caller-controlled and must not be parsed.
       try {
-        path = new URL(req.url ?? "/", "http://architect.local").pathname;
+        path = new URL(req.url ?? "/", "http://conductor.local").pathname;
       } catch {
         throw new HttpError(400, "bad request");
       }
@@ -96,9 +96,9 @@ export function createHandler(deps: HandlerDeps): (req: IncomingMessage, res: Se
         await serveNodeLabyrinthProxy(req, res, deps.labyrinthEndpoint, "architect");
         return;
       }
-      if (path === "/health") return json(res, 200, { ok: true, service: "architect", uptime: process.uptime() });
+      if (path === "/health") return json(res, 200, { ok: true, service: "conductor", uptime: process.uptime() });
       if (path === "/api/status") {
-        return json(res, 200, { service: "architect", ledgerEntries: (await deps.ledger.entries()).length, autonomyLevels: AUTONOMY.filter((level) => ceiling.has(level)) });
+        return json(res, 200, { service: "conductor", ledgerEntries: (await deps.ledger.entries()).length, autonomyLevels: AUTONOMY.filter((level) => ceiling.has(level)) });
       }
       if (path === "/") return text(res, "text/html; charset=utf-8", webHtml);
       if (path === "/app-shell.css") return text(res, "text/css; charset=utf-8", appShellCss);

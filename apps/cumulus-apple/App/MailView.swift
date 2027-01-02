@@ -80,7 +80,7 @@ struct MailView: View {
             nav("Clean", current: session.mailSection == .clean) { session.mailSection = .clean }
             nav("Wallet", current: session.mailSection == .wallet) { session.mailSection = .wallet }
             nav("People", current: session.mailSection == .people) { session.mailSection = .people }
-            nav("Architect", current: session.mailSection == .tasks) { session.mailSection = .tasks }
+            nav("Conductor", current: session.mailSection == .tasks) { session.mailSection = .tasks }
             if let labels = session.mailbox.map({ MailboxIndex.labels(in: $0.messages) }), !labels.isEmpty {
                 Rectangle().fill(CumulusColor.line).frame(height: 1).padding(.vertical, 8)
                 Text("Labels").font(CumulusFont.text(12)).foregroundStyle(CumulusColor.muted).padding(.leading, 24)

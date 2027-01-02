@@ -1,6 +1,6 @@
 {
-  ":\\ARCHITECT\\™ offline": ":\\ARCHITECT\\™ offline",
-  ":\\ARCHITECT\\™ unreachable at {0}. {1}": ":\\ARCHITECT\\™ unreachable at {0}. {1}",
+  "/CNDCTR/™ offline": "/CNDCTR/™ offline",
+  "/CNDCTR/™ unreachable at {0}. {1}": "/CNDCTR/™ unreachable at {0}. {1}",
   "· no VEIL entitlement": "· no VEIL entitlement",
   "· VEIL plan active": "· VEIL plan active",
   "{0} · DNS goes through the proxy. WebRTC non-proxied UDP is off.": "{0} · DNS goes through the proxy. WebRTC non-proxied UDP is off.",
@@ -19,7 +19,7 @@
   "Anonymous": "Anonymous",
   "Apps": "Apps",
   "Ask": "Ask",
-  "Ask (via :\\ARCHITECT\\": "Ask (via :\\ARCHITECT\\",
+  "Ask (via /CNDCTR/": "Ask (via /CNDCTR/",
   "Base": "Base",
   "Block trackers, ad networks and data brokers": "Block trackers, ad networks and data brokers",
   "Blocking is off": "Blocking is off",

@@ -6,7 +6,7 @@ import { Ledger, MemoryStore } from "@infinitum/firmament";
 import { allowedAutonomyFromEnv, createHandler, MAX_BODY_BYTES, performLimitFromEnv, type HandlerDeps } from "./http.ts";
 import { registerDefaultInstruments } from "./instruments.ts";
 
-process.env.ARCHITECT_RESEARCH_FIXTURE = "1";
+process.env.CONDUCTOR_RESEARCH_FIXTURE = "1";
 registerDefaultInstruments();
 
 async function withServer(deps: Partial<HandlerDeps>, run: (origin: string, port: number) => Promise<void>) {

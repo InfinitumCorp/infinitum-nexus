@@ -46,7 +46,7 @@ export const INFINITUM_APPS = [
 export type AppId = (typeof INFINITUM_APPS)[number];
 
 /** Earlier ids for the same app, still accepted for one release. */
-const LEGACY_APP_IDS: Record<string, AppId> = { architct: "architect", cndctr: "architect", scalus: "scalvs" };
+const LEGACY_APP_IDS: Record<string, AppId> = { architct: "architect", cndctr: "architect", conductor: "architect", scalus: "scalvs" };
 
 /**
  * Canonical web origins of apps on their own domains (METATRON¹⁰⁰: https://mttrn.app).

@@ -1,5 +1,5 @@
 /**
- * Intent → Score. The Conductor server and the Architect server share this planner.
+ * Intent → Score. The Conductor server and the Conductor server share this planner.
  */
 import type { Autonomy, Score } from "./score.ts";
 

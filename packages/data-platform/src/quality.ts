@@ -62,8 +62,10 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
           const t = Date.parse(String(r[c.column] ?? ""));
           if (!Number.isNaN(t) && t > newest) newest = t;
         }
-        const ageH = rows.length && newest ? (now.getTime() - newest) / 3_600_000 : 0;
-        results.push({ check: c, ok: ageH <= c.maxAgeHours, metric: ageH, message: `newest ${c.column} is ${ageH.toFixed(1)}h old` });
+        // Fail closed: rows without any parseable timestamp cannot be shown fresh.
+        const unknown = rows.length > 0 && newest === 0;
+        const ageH = rows.length && newest ? (now.getTime() - newest) / 3_600_000 : unknown ? Infinity : 0;
+        results.push({ check: c, ok: !unknown && ageH <= c.maxAgeHours, metric: ageH, message: unknown ? `no parseable ${c.column} timestamps` : `newest ${c.column} is ${ageH.toFixed(1)}h old` });
         break;
       }
       case "row_count": {
@@ -72,6 +74,9 @@ export function runChecks(dataset: string, rows: Row[], checks: Check[], now: Da
         results.push({ check: c, ok, metric: n, message: `${n} rows` });
         break;
       }
+      default:
+        // Fail closed on unknown check kinds instead of silently passing.
+        results.push({ check: c, ok: false, metric: 0, message: `unknown check kind ${String((c as { kind?: unknown }).kind)}` });
     }
   }
   return { dataset, rows: rows.length, ok: results.every((r) => r.ok), checked_at: now.toISOString(), results };

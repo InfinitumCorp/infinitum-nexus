@@ -25,14 +25,14 @@ export class PrivacyBudget {
   private spent = new Map<string, number>();
   readonly total: number;
   constructor(totalEpsilon: number) {
-    if (!(totalEpsilon > 0)) throw new Error("budget must be positive");
+    if (!(Number.isFinite(totalEpsilon) && totalEpsilon > 0)) throw new Error("budget must be positive");
     this.total = totalEpsilon;
   }
   remaining(dataset: string): number {
     return this.total - (this.spent.get(dataset) ?? 0);
   }
   charge(dataset: string, epsilon: number): void {
-    if (!(epsilon > 0)) throw new Error("epsilon must be positive");
+    if (!(Number.isFinite(epsilon) && epsilon > 0)) throw new Error("epsilon must be positive");
     if (epsilon > this.remaining(dataset) + 1e-12) throw new Error(`privacy budget exhausted for ${dataset}`);
     this.spent.set(dataset, (this.spent.get(dataset) ?? 0) + epsilon);
   }
@@ -57,6 +57,9 @@ export interface DpCountOptions<T> {
 /** Noisy count of distinct people per group. */
 export function dpCountDistinct<T>(rows: T[], o: DpCountOptions<T>): Map<string, number> {
   const k = o.maxGroupsPerPerson ?? 1;
+  // Validate before charging so a bad call never burns privacy budget.
+  if (!Number.isInteger(k) || k < 1) throw new Error("maxGroupsPerPerson must be a positive integer");
+  if (!(Number.isFinite(o.epsilon) && o.epsilon > 0)) throw new Error("epsilon must be positive");
   o.budget.charge(o.dataset, o.epsilon);
   const perPerson = new Map<string, Set<string>>();
   for (const r of rows) {

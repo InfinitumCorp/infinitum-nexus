@@ -141,3 +141,13 @@ test("replay rebuilds the ontology from the raw zone", async () => {
 test("curated file checks cover completeness, uniqueness and size range", () => {
   assert.deepEqual(CURATED_FILE_CHECKS.map((c) => c.kind).sort(), ["completeness", "completeness", "range", "uniqueness"]);
 });
+
+test("out-of-order envelopes are applied by occurred_at, so the newest upload wins", async () => {
+  const older = env({ occurred_at: "2026-12-01T10:00:01.000Z", payload: { size_bytes: 10, media_type: "text/plain" } });
+  const newer = env({ occurred_at: "2026-12-01T10:00:02.000Z", payload: { size_bytes: 20, media_type: "text/plain" } });
+  const { pipeline, ontology } = await setup([older, newer]);
+  const s = await pipeline.process([newer, older]);
+  assert.equal(s.normalized, 2);
+  const f = ontology.raw("File", "f1", "t1")!;
+  assert.equal(f.properties.size_bytes, 20);
+});

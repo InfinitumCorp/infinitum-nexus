@@ -15,10 +15,13 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 export const SIGNATURE_VERSION = "v1";
 
 export function sign(secret: string, timestamp: number, nonce: string, body: string): string {
+  if (typeof secret !== "string" || secret.length === 0) throw new Error("signing secret must be a non-empty string");
   return createHmac("sha256", secret).update([SIGNATURE_VERSION, String(timestamp), nonce, body].join("\n")).digest("hex");
 }
 
 export function verify(secret: string, timestamp: number, nonce: string, body: string, signature: string): boolean {
+  if (typeof secret !== "string" || secret.length === 0) return false;
+  if (typeof signature !== "string" || typeof nonce !== "string") return false;
   if (!/^[0-9a-f]{64}$/.test(signature) || !/^[0-9a-f]{16,64}$/.test(nonce)) return false;
   const want = Buffer.from(sign(secret, timestamp, nonce, body), "hex");
   return timingSafeEqual(want, Buffer.from(signature, "hex"));

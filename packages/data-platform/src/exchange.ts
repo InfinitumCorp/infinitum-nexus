@@ -69,6 +69,11 @@ export interface OfferInput {
 
 export function prepareOffer(i: OfferInput): ExchangeOffer {
   const reasons: string[] = [];
+  if (typeof i.priceUsd !== "number" || !Number.isFinite(i.priceUsd) || i.priceUsd < 0) {
+    reasons.push("priceUsd must be a finite non-negative number");
+  }
+  if (typeof i.licenseTerms !== "string" || !i.licenseTerms.trim()) reasons.push("licenseTerms must be non-empty");
+  if (typeof i.title !== "string" || !i.title.trim()) reasons.push("title must be non-empty");
   const d = i.catalog.get(i.datasetId);
   if (!d) throw new ExportRefused([`unknown dataset ${i.datasetId}`]);
   if (EXCLUDED_PRODUCTS.has(i.product)) reasons.push("military and defense products are excluded");

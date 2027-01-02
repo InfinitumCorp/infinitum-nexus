@@ -87,6 +87,9 @@ export class PolicyService {
   put(record: PolicyRecord): void {
     if (EXCLUDED_PRODUCTS.has(record.product)) throw new Error(`${record.product} is excluded from the data platform`);
     if (!CONTRACTS[record.product]) throw new Error(`no collection contract for ${record.product}`);
+    if (record.retentionDays !== undefined && (!Number.isInteger(record.retentionDays) || record.retentionDays < 1)) {
+      throw new Error("retentionDays must be a positive integer");
+    }
     this.store.set(this.key(record.tenant_id, record.product), { ...record, purposes: [...record.purposes] });
   }
 

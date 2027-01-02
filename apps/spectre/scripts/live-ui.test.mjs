@@ -53,21 +53,13 @@ describe("live public UI snapshot", () => {
     const redesigned = new Set(["/app.css", "/brand.css", "/embed.css", "/id/button.js", "/id/bar.js"]);
     const previousLive = {
       "/id/bar.js": "6f66396b77bc5c509b40dfa669cb84f9232df0cda2e3698bc5d3e0d3137e93c8",
-      // firm-suite.js in the snapshot now shows /CNDCTR/; the live host serves the previous bytes until the next deploy.
-      "/firm-suite.js": "285530d1e898852086af9220d46175ffeff0d2eed575302bca66c1be1ce63dd2",
     };
-    const pendingDeploy = new Set(["/firm-suite.js"]);
     for (const row of manifest.files) {
       const response = await fetch(LIVE_ORIGIN + row.urlPath, { redirect: "manual" });
       assert.equal(response.status, 200, row.urlPath);
       assert.equal(response.headers.get("location"), null);
       if (redesigned.has(row.urlPath)) continue;
       const body = Buffer.from(await response.arrayBuffer());
-      if (pendingDeploy.has(row.urlPath)) {
-        // Either already deployed (snapshot bytes) or still the recorded previous live bytes.
-        assert.ok(sha256(body) === row.sha256 || sha256(body) === previousLive[row.urlPath], `${row.urlPath} is neither the snapshot nor the previous live bytes`);
-        continue;
-      }
       assert.equal(sha256(body), row.sha256, row.urlPath);
     }
     for (const row of manifest.excluded) {
